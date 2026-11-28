@@ -45,6 +45,28 @@ const config: StorybookConfig = {
         // Expo modules read process.env.EXPO_PUBLIC_*; no story talks to a backend.
         'process.env.EXPO_PUBLIC_CONVEX_URL': JSON.stringify(''),
       },
+      optimizeDeps: {
+        esbuildOptions: {
+          plugins: [
+            {
+              // vite-plugin-rnw enables rollup's shimMissingExports in build mode, but
+              // Vite's dev pre-bundler (esbuild) has no equivalent and chokes on these
+              // two type-only / native-only files.
+              name: 'storybook-rnw-dev-shims',
+              setup(build) {
+                build.onLoad(
+                  { filter: /expo-modules-core[\\/]build[\\/]ts-declarations[\\/]global\.js$/ },
+                  () => ({ contents: '', loader: 'js' })
+                )
+                build.onLoad(
+                  { filter: /react-native-svg[\\/]lib[\\/]module[\\/]fabric[\\/]NativeSvgSoundModule\.js$/ },
+                  () => ({ contents: 'export default null;', loader: 'js' })
+                )
+              },
+            },
+          ],
+        },
+      },
     }),
 }
 
