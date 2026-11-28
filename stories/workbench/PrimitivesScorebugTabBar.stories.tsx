@@ -117,6 +117,12 @@ function ScorebugVariantsView() {
 function TabBarInteractiveView() {
   const { sport, scheme, palette } = useFrame()
   const [activeTab, setActiveTab] = useState<SystemTabId>('today')
+  const [selectCount, setSelectCount] = useState(0)
+
+  const handleSelect = (tab: SystemTabId) => {
+    setActiveTab(tab)
+    setSelectCount((n) => n + 1)
+  }
 
   return (
     <YStack flex={1} bg={palette.background} testID="tabbar-interactive-screen">
@@ -138,7 +144,7 @@ function TabBarInteractiveView() {
           color={palette.text}
           opacity={MUTED_ALPHA}
         >
-          Active tab: {activeTab}
+          {`Active tab: ${activeTab} · Selections: ${selectCount}`}
         </Text>
       </YStack>
 
@@ -171,7 +177,7 @@ function TabBarInteractiveView() {
         </YStack>
         <TabBar
           activeTab={activeTab}
-          onSelect={setActiveTab}
+          onSelect={handleSelect}
           sport={sport}
           scheme={scheme}
           testID="tabbar-instrument"
@@ -202,7 +208,7 @@ function TabBarInteractiveView() {
         </YStack>
         <TabBar
           activeTab={activeTab}
-          onSelect={setActiveTab}
+          onSelect={handleSelect}
           sport={sport}
           scheme={scheme}
           testID="tabbar-board"
@@ -261,6 +267,9 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
     await expect(board.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '0')
     await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '-1')
+    await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+      'Active tab: today · Selections: 0',
+    )
 
     // Arrow key navigation moves focus and activates next/prev tab inside the single-Tab-stop tablist.
     instrument.getByTestId('tab-today').focus()
@@ -269,18 +278,36 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
     await expect(instrument.getByTestId('tab-program')).toHaveAttribute('aria-selected', 'true')
     await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '0')
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '-1')
+    await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+      'Active tab: program · Selections: 1',
+    )
 
     await userEvent.keyboard('{ArrowLeft}')
     await expect(instrument.getByTestId('tab-today')).toHaveFocus()
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+      'Active tab: today · Selections: 2',
+    )
 
+    // Single Enter and single Space each fire onSelect exactly once (no double-fire).
+    await userEvent.keyboard('{Enter}')
+    await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+      'Active tab: today · Selections: 3',
+    )
+    await userEvent.keyboard(' ')
+    await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+      'Active tab: today · Selections: 4',
+    )
+
+    let count = 4
     const sequence: SystemTabId[] = ['program', 'history', 'profile', 'today']
     for (const next of sequence) {
+      count += 1
       await userEvent.click(instrument.getByTestId(`tab-${next}`))
       await expect(instrument.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
       await expect(board.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
       await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-        `Active tab: ${next}`,
+        `Active tab: ${next} · Selections: ${count}`,
       )
     }
   },

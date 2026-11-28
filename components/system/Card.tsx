@@ -236,7 +236,7 @@ export function ChoiceRow({
           tabIndex: disabled ? -1 : selected ? 0 : -1,
           onKeyDown: (event: { key: string; preventDefault: () => void; currentTarget: unknown }) => {
             if (disabled) return
-            if (event.key === ' ' || event.key === 'Enter') {
+            if (event.key === ' ') {
               event.preventDefault()
               onPress()
               return

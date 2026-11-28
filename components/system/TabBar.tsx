@@ -52,7 +52,7 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
   const dividerColor = hexToRgba(wordsHex, MUTED_ALPHA)
 
   const handleWebKeyDown = (index: number, id: SystemTabId, event: { key: string; preventDefault: () => void }) => {
-    if (event.key === ' ' || event.key === 'Enter') {
+    if (event.key === ' ') {
       event.preventDefault()
       onSelect(id)
       return

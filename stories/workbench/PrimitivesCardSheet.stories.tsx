@@ -21,6 +21,7 @@ function CardsAndChoicesDemo() {
   const { sport, scheme, palette } = useFrame()
   const insets = useSafeAreaInsets()
   const [selectedDays, setSelectedDays] = useState<string>('3-days')
+  const [choiceActivations, setChoiceActivations] = useState(0)
 
   const wordsColor = palette.text as ColorTokens
   const mutedColor = hexWithAlpha(palette.text, MUTED_ALPHA)
@@ -99,11 +100,23 @@ function CardsAndChoicesDemo() {
                 label={option.label}
                 supporting={option.supporting}
                 selected={selectedDays === option.id}
-                onPress={() => setSelectedDays(option.id)}
+                onPress={() => {
+                  setSelectedDays(option.id)
+                  setChoiceActivations((n) => n + 1)
+                }}
                 testID={`choice-${option.id}`}
               />
             ))}
           </YStack>
+          <Text
+            testID="choice-activation-count"
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.caption.size}
+            lineHeight={TYPE_SCALE.caption.lineHeight}
+            color={mutedColor}
+          >
+            {`Selections: ${choiceActivations}`}
+          </Text>
         </YStack>
       </YStack>
     </ScrollView>
@@ -270,13 +283,16 @@ export const CardsAndChoices: StoryObj<typeof meta> = {
     const option3 = canvas.getByTestId('choice-3-days')
     const option4 = canvas.getByTestId('choice-4-days')
     const option5 = canvas.getByTestId('choice-5-days')
+    const count = canvas.getByTestId('choice-activation-count')
 
     await expect(option3).toHaveAttribute('aria-checked', 'true')
     await expect(option4).toHaveAttribute('aria-checked', 'false')
+    await expect(count).toHaveTextContent('Selections: 0')
 
     // Click selection + roving tabIndex check (only checked radio is a Tab stop).
     await userEvent.click(option4)
     await waitFor(() => expect(option4).toHaveAttribute('aria-checked', 'true'))
+    await expect(count).toHaveTextContent('Selections: 1')
     await expect(option3).toHaveAttribute('aria-checked', 'false')
     await expect(option4).toHaveAttribute('tabindex', '0')
     await expect(option3).toHaveAttribute('tabindex', '-1')
@@ -287,9 +303,17 @@ export const CardsAndChoices: StoryObj<typeof meta> = {
     await userEvent.keyboard('{ArrowRight}')
     await waitFor(() => expect(option5).toHaveAttribute('aria-checked', 'true'))
     await expect(option5).toHaveFocus()
+    await expect(count).toHaveTextContent('Selections: 2')
     await userEvent.keyboard('{ArrowLeft}')
     await waitFor(() => expect(option4).toHaveAttribute('aria-checked', 'true'))
     await expect(option4).toHaveFocus()
+    await expect(count).toHaveTextContent('Selections: 3')
+
+    // Single Enter and single Space each fire onPress exactly once (no double-fire).
+    await userEvent.keyboard('{Enter}')
+    await expect(count).toHaveTextContent('Selections: 4')
+    await userEvent.keyboard(' ')
+    await expect(count).toHaveTextContent('Selections: 5')
   },
 }
 
