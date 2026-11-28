@@ -1,0 +1,54 @@
+import * as boards from '../../lib/sportBoards'
+import * as slots from '../../lib/drawingSlots'
+import { boardSourceFiles, checkSources, checkSpec, runChecks } from './check.mjs'
+
+const basketball = boards.BOARD_SPECS.basketball
+const swimming = boards.BOARD_SPECS.swimming
+
+describe('boards check', () => {
+  it('passes every registered pilot board', () => {
+    const { specs, variants, problems } = runChecks(boards, slots, boardSourceFiles())
+    expect(problems).toEqual([])
+    expect([specs, variants]).toEqual([5, 9])
+  })
+
+  it('catches a line off the 340×700 board', () => {
+    const spec = { ...basketball, lines: [...basketball.lines, { d: 'M12 64 H360' }] }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/leaves 0 0 340 700/)
+  })
+
+  it('catches a board that breaks SLOT_TABLE', () => {
+    const spec = { ...swimming, finish: 'scoring' }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/finish slot is line/)
+    const noBall = { ...basketball, ballProp: undefined }
+    expect(checkSpec(noBall, boards, slots).join('\n')).toMatch(/ball sport with no ball prop/)
+  })
+
+  it('catches a broken route', () => {
+    const legs = ['M58 394 Q26 316 66 232', 'M80 232 Q150 318 254 268', 'M254 268 Q302 214 214 172']
+    const spec = { ...basketball, route: { ...basketball.route, legs } }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/leg 1 ends at/)
+  })
+
+  it('catches a ball prop colour that is not an allowed accent', () => {
+    const prop = { ...basketball.ballProp, parts: [{ kind: 'circle', r: 7, fill: '#2563EB', stroke: '#2A1206', strokeWidth: 1 }] }
+    expect(checkSpec({ ...basketball, ballProp: prop }, boards, slots).join('\n')).toMatch(/#2563EB is not an allowed prop accent/)
+  })
+
+  it('catches a play too tall to frame', () => {
+    const legs = ['M60 690 V400', 'M60 400 Q170 300 280 400', 'M280 400 V20']
+    const spec = { ...basketball, route: { ...basketball.route, legs } }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/off the board in the 370×360 frame|does not fit its subject/)
+  })
+
+  it('allows a raw hex only in a sport file, and only an allowed accent', () => {
+    const problems = checkSources([
+      { file: 'components/board/SportBoard.tsx', text: "const c = '#2563EB'" },
+      { file: 'lib/sportBoards/sports/x.ts', text: "fill: '#E8762D'\nfill: '#3F8F5A'" },
+    ])
+    expect(problems).toEqual([
+      'components/board/SportBoard.tsx:1: raw colour #2563EB; paint with a sportTheme role',
+      'lib/sportBoards/sports/x.ts:2: raw colour #3F8F5A is not an allowed ball prop accent',
+    ])
+  })
+})
