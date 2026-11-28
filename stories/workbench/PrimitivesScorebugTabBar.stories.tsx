@@ -1,0 +1,273 @@
+import React, { useState } from 'react'
+import { ScrollView } from 'react-native'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import { Text, YStack } from 'tamagui'
+import { Scorebug } from '../../components/system/Scorebug'
+import { TabBar, type SystemTabId } from '../../components/system/TabBar'
+import { MUTED_ALPHA } from '../../lib/sportTokens'
+import { TODAY_SAMPLES } from '../../lib/todayScorebug'
+import { TYPE_SCALE } from '../../lib/typeScale'
+import { figmaDesign } from './frame/design'
+import { useFrame } from './frame/StoryFrame'
+
+const FORBIDDEN_COPY = [/\b1[23]\s*weeks\b/i, /\$35\b/, /\b[GS]PP\b/, /\bSSP\b/] as const
+
+function ScorebugVariantsView() {
+  const { sport, scheme, palette } = useFrame()
+  const [opens, setOpens] = useState(0)
+
+  return (
+    <ScrollView
+      testID="scorebug-variants-screen"
+      contentContainerStyle={{
+        flexGrow: 1,
+        paddingTop: 68,
+        paddingBottom: 40,
+        paddingHorizontal: 16,
+        gap: 14,
+      }}
+    >
+      <YStack gap="$0.5">
+        <Text
+          fontFamily="$display"
+          fontSize={TYPE_SCALE.display.size}
+          lineHeight={TYPE_SCALE.display.lineHeight}
+          fontWeight="700"
+          color={palette.text}
+        >
+          SCOREBUG
+        </Text>
+        <Text
+          fontFamily="$body"
+          fontSize={TYPE_SCALE.supporting.size}
+          lineHeight={TYPE_SCALE.supporting.lineHeight}
+          color={palette.text}
+          opacity={MUTED_ALPHA}
+        >
+          Four season readouts and Today interactive press
+        </Text>
+      </YStack>
+
+      {TODAY_SAMPLES.map(({ caption, input }, index) => (
+        <YStack key={caption} gap="$1.5">
+          <Text
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.caption.size}
+            lineHeight={TYPE_SCALE.caption.lineHeight}
+            fontWeight="700"
+            letterSpacing={0.96}
+            color={palette.text}
+            opacity={MUTED_ALPHA}
+          >
+            {caption.toUpperCase()}
+          </Text>
+          <Scorebug
+            sport={sport}
+            scheme={scheme}
+            week={input.week}
+            phase={input.phase}
+            phaseStep={input.phaseStep}
+            phaseOf={input.phaseOf}
+            season={input.season}
+            surface={index === 2 ? 'board' : 'instrument'}
+            testID={`scorebug-sample-${index}`}
+          />
+        </YStack>
+      ))}
+
+      <YStack gap="$1.5" pt="$1">
+        <Text
+          fontFamily="$body"
+          fontSize={TYPE_SCALE.caption.size}
+          lineHeight={TYPE_SCALE.caption.lineHeight}
+          fontWeight="700"
+          letterSpacing={0.96}
+          color={palette.text}
+          opacity={MUTED_ALPHA}
+        >
+          TODAY INTERACTIVE
+        </Text>
+        <Scorebug
+          sport={sport}
+          scheme={scheme}
+          week={4}
+          phase="Build"
+          phaseStep={1}
+          phaseOf={3}
+          season={{ kind: 'dated', daysToGame: 56 }}
+          onPress={() => setOpens((count) => count + 1)}
+          testID="scorebug-interactive"
+        />
+        <Text
+          testID="scorebug-tap-count"
+          fontFamily="$body"
+          fontSize={TYPE_SCALE.supporting.size}
+          lineHeight={TYPE_SCALE.supporting.lineHeight}
+          color={palette.text}
+          opacity={MUTED_ALPHA}
+        >
+          Program opens: {opens}
+        </Text>
+      </YStack>
+    </ScrollView>
+  )
+}
+
+function TabBarInteractiveView() {
+  const { sport, scheme, palette } = useFrame()
+  const [activeTab, setActiveTab] = useState<SystemTabId>('today')
+
+  return (
+    <YStack flex={1} bg={palette.background} testID="tabbar-interactive-screen">
+      <YStack px="$4" pt={68} pb="$4" gap="$1">
+        <Text
+          fontFamily="$display"
+          fontSize={TYPE_SCALE.display.size}
+          lineHeight={TYPE_SCALE.display.lineHeight}
+          fontWeight="700"
+          color={palette.text}
+        >
+          TAB BAR
+        </Text>
+        <Text
+          testID="active-tab-readout"
+          fontFamily="$body"
+          fontSize={TYPE_SCALE.supporting.size}
+          lineHeight={TYPE_SCALE.supporting.lineHeight}
+          color={palette.text}
+          opacity={MUTED_ALPHA}
+        >
+          Active tab: {activeTab}
+        </Text>
+      </YStack>
+
+      <YStack
+        flex={1}
+        justify="space-between"
+        bg={palette.background}
+        testID="tabbar-ground-instrument"
+      >
+        <YStack px="$4" pt="$4" gap="$1">
+          <Text
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.caption.size}
+            lineHeight={TYPE_SCALE.caption.lineHeight}
+            fontWeight="700"
+            letterSpacing={0.96}
+            color={palette.text}
+            opacity={MUTED_ALPHA}
+          >
+            INSTRUMENT GROUND
+          </Text>
+          <Text
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.body.size}
+            lineHeight={TYPE_SCALE.body.lineHeight}
+            color={palette.text}
+          >
+            Today, History, Profile
+          </Text>
+        </YStack>
+        <TabBar
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          sport={sport}
+          scheme={scheme}
+          testID="tabbar-instrument"
+        />
+      </YStack>
+
+      <YStack flex={1} justify="space-between" bg={palette.board} testID="tabbar-ground-board">
+        <YStack px="$4" pt="$4" gap="$1">
+          <Text
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.caption.size}
+            lineHeight={TYPE_SCALE.caption.lineHeight}
+            fontWeight="700"
+            letterSpacing={0.96}
+            color={palette.text}
+            opacity={MUTED_ALPHA}
+          >
+            BOARD GROUND
+          </Text>
+          <Text
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.body.size}
+            lineHeight={TYPE_SCALE.body.lineHeight}
+            color={palette.text}
+          >
+            Program
+          </Text>
+        </YStack>
+        <TabBar
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          sport={sport}
+          scheme={scheme}
+          testID="tabbar-board"
+        />
+      </YStack>
+    </YStack>
+  )
+}
+
+const meta = {
+  title: 'Primitives/Scorebug & TabBar',
+  component: ScorebugVariantsView,
+  parameters: figmaDesign('0:1'),
+} satisfies Meta<typeof ScorebugVariantsView>
+
+export default meta
+
+export const ScorebugVariants: StoryObj<typeof meta> = {
+  render: () => <ScorebugVariantsView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+
+    await expect(canvas.getAllByText(/^week$/i).length).toBeGreaterThanOrEqual(4)
+    await expect(canvas.getAllByText(/^phase$/i).length).toBeGreaterThanOrEqual(4)
+    await expect(canvas.getAllByText(/^1st game$/i).length).toBeGreaterThanOrEqual(2)
+    await expect(canvas.getByText(/^plan$/i)).toBeVisible()
+    await expect(canvas.getByText(/^season$/i)).toBeVisible()
+
+    await expect(canvas.getAllByText('8 wks').length).toBeGreaterThanOrEqual(1)
+    await expect(canvas.getByText('10 days')).toBeVisible()
+    await expect(canvas.getByText('4 of 12')).toBeVisible()
+    await expect(canvas.getByText('In season, week 1')).toBeVisible()
+
+    const fullText = canvasElement.textContent ?? ''
+    for (const pattern of FORBIDDEN_COPY) {
+      expect(fullText).not.toMatch(pattern)
+    }
+
+    const interactive = canvas.getByTestId('scorebug-interactive')
+    const counter = canvas.getByTestId('scorebug-tap-count')
+    await expect(counter).toHaveTextContent('Program opens: 0')
+
+    await userEvent.click(interactive)
+    await expect(counter).toHaveTextContent('Program opens: 1')
+  },
+}
+
+export const TabBarInteractive: StoryObj<typeof meta> = {
+  render: () => <TabBarInteractiveView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const instrument = within(canvas.getByTestId('tabbar-instrument'))
+    const board = within(canvas.getByTestId('tabbar-board'))
+
+    await expect(instrument.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
+    await expect(board.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
+
+    const sequence: SystemTabId[] = ['program', 'history', 'profile', 'today']
+    for (const next of sequence) {
+      await userEvent.click(instrument.getByTestId(`tab-${next}`))
+      await expect(instrument.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
+      await expect(board.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
+      await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
+        `Active tab: ${next}`,
+      )
+    }
+  },
+}
