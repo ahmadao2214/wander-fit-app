@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -50,8 +50,9 @@ export function reassessmentSummary(completed: number, planned: number): string 
 
 /**
  * Reassessment, step 3 of 3 (DESIGN.md: Instrument). The result in words.
- * When the athlete moves on, the next leg draws on this same screen
- * (`SportBoard` variant `nextLeg`). That moment is not a second route.
+ * The finished play stays still while they choose. Confirm draws the next
+ * leg on this same screen (`SportBoard` variant `nextLeg`). That moment is
+ * not a second route.
  * Phases are words; no phase fill.
  */
 export function ReassessmentScreen({
@@ -66,6 +67,8 @@ export function ReassessmentScreen({
   testID = 'reassessment',
 }: ReassessmentScreenProps) {
   const movingOn = nextStep === 'move-on'
+  // The leg that has actually been confirmed. Choosing a row does not draw.
+  const [drawn, setDrawn] = useState<NextStepChoice | null>(null)
 
   return (
     <RecordShell
@@ -79,7 +82,10 @@ export function ReassessmentScreen({
       footer={
         <ActionButton
           label={movingOn ? 'Confirm & start Train' : 'Confirm & repeat Build'}
-          onPress={onConfirm}
+          onPress={() => {
+            setDrawn(nextStep)
+            onConfirm?.()
+          }}
           testID={`${testID}-confirm`}
         />
       }
@@ -99,8 +105,8 @@ export function ReassessmentScreen({
       <SportBoard
         sport={sport}
         scheme={scheme}
-        variant="nextLeg"
-        nextLeg={movingOn ? 1 : 0}
+        variant={drawn === null ? 'program' : 'nextLeg'}
+        nextLeg={drawn === 'repeat' ? 0 : 1}
         testID={`${testID}-board`}
         style={{ borderRadius: RADIUS_ROLES.container }}
       />

@@ -56,7 +56,7 @@ function KeyRow({ figure, label, testID }: { figure: string; label: string; test
  * of Training Science; not its own route). 1RM and a worked example in
  * words. No play.
  */
-export function UnderstandingNumbersScreen({
+export function UnderstandingNumbersBody({
   sport,
   scheme,
   liftName = 'back squat',
@@ -64,21 +64,12 @@ export function UnderstandingNumbersScreen({
   percent = 75,
   sets = 4,
   reps = 8,
-  onBack,
   testID = 'understanding-numbers',
-}: UnderstandingNumbersScreenProps) {
+}: Omit<UnderstandingNumbersScreenProps, 'onBack'>) {
   const load = workingLoad(oneRepMax, percent)
 
   return (
-    <RecordShell
-      sport={sport}
-      scheme={scheme}
-      title="Understanding your numbers"
-      supporting="How to read a prescription"
-      onBack={onBack}
-      contextLabel="Training Science"
-      testID={testID}
-    >
+    <>
       <SurfaceCard sport={sport} scheme={scheme} testID={`${testID}-one-rep-max`}>
         <YStack gap="$2">
           <Overline>1RM · One-rep max</Overline>
@@ -124,6 +115,26 @@ export function UnderstandingNumbersScreen({
       </SurfaceCard>
 
       <Supporting>Most Build sets land at RPE 7: you finish with three good reps left.</Supporting>
+    </>
+  )
+}
+
+export function UnderstandingNumbersScreen({
+  onBack,
+  testID = 'understanding-numbers',
+  ...rest
+}: UnderstandingNumbersScreenProps) {
+  return (
+    <RecordShell
+      sport={rest.sport}
+      scheme={rest.scheme}
+      title="Understanding your numbers"
+      supporting="How to read a prescription"
+      onBack={onBack}
+      contextLabel="Training Science"
+      testID={testID}
+    >
+      <UnderstandingNumbersBody {...rest} testID={testID} />
     </RecordShell>
   )
 }

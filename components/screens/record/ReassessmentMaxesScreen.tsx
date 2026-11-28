@@ -13,7 +13,7 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../../system'
-import { formatPounds, parsePounds, type CoreMax } from './maxes'
+import { formatPounds, isSavableMax, parsePounds, sanitizePoundsDraft, type CoreMax } from './maxes'
 import { RecordShell } from './RecordShell'
 
 export interface ReassessmentMaxesScreenProps {
@@ -49,6 +49,10 @@ export function ReassessmentMaxesScreen({
   const roles = systemRoles(sport, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [focused, setFocused] = useState<CoreMax['slug'] | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(maxes.map((max) => [max.slug, String(max.value)])),
+  )
+  const canContinue = maxes.every((max) => isSavableMax(parsePounds(drafts[max.slug] ?? '')))
 
   return (
     <RecordShell
@@ -61,7 +65,12 @@ export function ReassessmentMaxesScreen({
       testID={testID}
       footer={
         <>
-          <ActionButton label="Continue" onPress={onContinue} testID={`${testID}-continue`} />
+          <ActionButton
+            label="Continue"
+            onPress={onContinue}
+            disabled={!canContinue}
+            testID={`${testID}-continue`}
+          />
           <TextAction
             label="Skip, keep current maxes"
             onPress={onSkip}
@@ -99,13 +108,16 @@ export function ReassessmentMaxesScreen({
                 >
                   <TextInput
                     testID={`${testID}-${max.slug}-input`}
-                    value={String(max.value)}
-                    onChangeText={(raw) => onChangeMax(max.slug, parsePounds(raw))}
+                    value={drafts[max.slug] ?? ''}
+                    onChangeText={(raw) => {
+                      const draft = sanitizePoundsDraft(raw)
+                      setDrafts((prev) => ({ ...prev, [max.slug]: draft }))
+                      onChangeMax(max.slug, parsePounds(draft))
+                    }}
                     onFocus={() => setFocused(max.slug)}
                     onBlur={() => setFocused((prev) => (prev === max.slug ? null : prev))}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    maxLength={4}
+                    keyboardType="decimal-pad"
+                    inputMode="decimal"
                     accessibilityLabel={`${max.name} one-rep max in pounds`}
                     aria-label={`${max.name} one-rep max in pounds`}
                     selectTextOnFocus

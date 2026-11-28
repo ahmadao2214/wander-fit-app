@@ -25,6 +25,8 @@ export interface RecordRowProps {
   /** Value at full opacity (a number the athlete lifts) rather than muted. */
   strongValue?: boolean
   onPress?: () => void
+  /** Set when the row opens a section in place. */
+  expanded?: boolean
   accessibilityLabel?: string
   testID: string
 }
@@ -41,6 +43,7 @@ export function RecordRow({
   numericValue = false,
   strongValue = false,
   onPress,
+  expanded,
   accessibilityLabel,
   testID,
 }: RecordRowProps) {
@@ -100,6 +103,8 @@ export function RecordRow({
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      aria-expanded={expanded}
       accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
       style={({ pressed }) => ({
         minHeight: RECORD_ROW_MIN_HEIGHT,

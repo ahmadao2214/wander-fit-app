@@ -206,6 +206,7 @@ describe('CheckInScreen', () => {
 describe('ReassessmentMaxesScreen', () => {
   it('parses typed pounds to digits only', () => {
     expect(parsePounds('135')).toBe(135)
+    expect(parsePounds('82.5')).toBe(82.5)
     expect(parsePounds('1a4b0')).toBe(140)
     expect(parsePounds('')).toBeNull()
     expect(parsePounds('123456')).toBe(1234)
@@ -238,6 +239,15 @@ describe('ReassessmentMaxesScreen', () => {
     const input = rendered.getByTestId('reassessment-maxes-back_squat-input')
     expect(input.props.value).toBe('135')
     expect(flatStyle(input).fontVariant).toEqual(['tabular-nums'])
+    fireEvent.changeText(input, '82.5')
+    expect(onChangeMax).toHaveBeenCalledWith('back_squat', 82.5)
+    expect(input.props.value).toBe('82.5')
+    fireEvent.changeText(input, '')
+    expect(onChangeMax).toHaveBeenLastCalledWith('back_squat', null)
+    expect(input.props.value).toBe('')
+    expect(rendered.getByTestId('reassessment-maxes-continue').props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
     fireEvent.changeText(input, '145')
     expect(onChangeMax).toHaveBeenCalledWith('back_squat', 145)
 
@@ -289,23 +299,25 @@ describe('ReassessmentScreen', () => {
     expect(flatStyle(rendered.getByTestId('reassessment-count')).fontVariant).toEqual(['tabular-nums'])
     expect(rendered.getByText('You trained every planned session in this phase.')).toBeTruthy()
 
-    // One nextLeg board on this same screen.
+    // The finished play stays still until Confirm. Choosing a row does not draw.
     const board = rendered.getByTestId('reassessment-board')
-    expect(board.props.accessibilityLabel).toMatch(/moved to Train/)
+    expect(board.props.accessibilityLabel).not.toMatch(/moved to/)
     expect(boardsOf(rendered)).toHaveLength(1)
 
     fireEvent.press(rendered.getByTestId('reassessment-next-repeat'))
     expect(onChangeNextStep).toHaveBeenCalledWith('repeat')
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
 
     const cta = rendered.getByTestId('reassessment-confirm')
     expect(flatStyle(cta).backgroundColor).toBe(theme.button.hex)
     expect(rendered.getByText('Confirm & start Train')).toBeTruthy()
     fireEvent.press(cta)
     expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
     expectNoForbiddenCopy(rendered)
   })
 
-  it('redraws the Build leg when repeating Build', () => {
+  it('draws the Build leg only after confirming a repeat', () => {
     const rendered = render(
       <ReassessmentScreen
         sport="basketball"
@@ -315,7 +327,9 @@ describe('ReassessmentScreen', () => {
       />,
       { wrapper: AllTheProviders },
     )
-    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build/)
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
     expect(rendered.getByText('Confirm & repeat Build')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('reassessment-confirm'))
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build/)
   })
 })

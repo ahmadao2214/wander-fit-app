@@ -152,8 +152,9 @@ describe('MaxSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('stops decreasing at zero', () => {
+  it('stops decreasing at zero and will not save it', () => {
     const onChangeValue = jest.fn()
+    const onSave = jest.fn()
     const rendered = render(
       <MaxSheet
         open
@@ -162,6 +163,29 @@ describe('MaxSheet', () => {
         scheme="chalkboard"
         lift={SAMPLE_MAXES[0]}
         value={0}
+        onChangeValue={onChangeValue}
+        onSave={onSave}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
+    expect(onChangeValue).not.toHaveBeenCalled()
+    const save = rendered.getByTestId('max-sheet-save')
+    expect(save.props.accessibilityState).toMatchObject({ disabled: true })
+    fireEvent.press(save)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('does not step a 5 lb max down to zero', () => {
+    const onChangeValue = jest.fn()
+    const rendered = render(
+      <MaxSheet
+        open
+        onOpenChange={jest.fn()}
+        sport="basketball"
+        scheme="chalkboard"
+        lift={SAMPLE_MAXES[0]}
+        value={5}
         onChangeValue={onChangeValue}
       />,
       { wrapper: AllTheProviders },
@@ -197,8 +221,13 @@ describe('TrainingScienceScreen', () => {
     expect(flatStyle(current).color).toBe(theme.marker.hex)
     expect(flatStyle(current).backgroundColor).toBeUndefined()
 
+    expect(rendered.queryByText('The most weight you can lift once, with good form.')).toBeNull()
     fireEvent.press(rendered.getByTestId('training-science-numbers-row'))
     expect(onOpenNumbers).toHaveBeenCalledTimes(1)
+    expect(rendered.getByText('The most weight you can lift once, with good form.')).toBeTruthy()
+    expect(rendered.getByTestId('training-science-numbers-body-prescription').props.children).toBe(
+      '4 × 8 @ 100 lb',
+    )
     expectNoForbiddenCopy(rendered)
   })
 })

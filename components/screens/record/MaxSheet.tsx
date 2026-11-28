@@ -17,7 +17,7 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../../system'
-import { MAX_STEP_LB, type CoreMax } from './maxes'
+import { isSavableMax, MAX_STEP_LB, type CoreMax } from './maxes'
 
 export interface MaxSheetProps {
   open: boolean
@@ -96,6 +96,8 @@ export function MaxSheet({
 }: MaxSheetProps) {
   const roles = systemRoles(sport, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const canSave = isSavableMax(value)
+  const nextLower = value - MAX_STEP_LB
 
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
@@ -149,8 +151,8 @@ export function MaxSheet({
         <StepperButton
           label={`− ${MAX_STEP_LB} lb`}
           accessibilityLabel={`Decrease by ${MAX_STEP_LB} pounds`}
-          onPress={() => onChangeValue(Math.max(0, value - MAX_STEP_LB))}
-          disabled={value <= 0}
+          onPress={() => onChangeValue(nextLower)}
+          disabled={nextLower <= 0}
           borderColor={String(mutedColor)}
           testID={`${testID}-decrease`}
         />
@@ -169,7 +171,8 @@ export function MaxSheet({
 
       <ActionButton
         label="Save max"
-        onPress={onSave}
+        onPress={canSave ? onSave : undefined}
+        disabled={!canSave}
         sport={sport}
         scheme={scheme}
         testID={`${testID}-save`}

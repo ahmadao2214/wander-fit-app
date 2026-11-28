@@ -14,7 +14,7 @@ Ten screens in `components/screens/record/`, composed from `components/system` a
 | History | `HistoryScreen` | Instrument | `46:3024` |
 | Check-in | `CheckInScreen` | Instrument | `46:3119` |
 | Reassessment maxes | `ReassessmentMaxesScreen` | Instrument | `46:3189` |
-| Reassessment | `ReassessmentScreen` | Instrument, `SportBoard variant="nextLeg"` on the same screen | `46:3252` |
+| Reassessment | `ReassessmentScreen` | Instrument. The finished play stays `variant="program"` until Confirm, then `variant="nextLeg"` on this same screen | `46:3252` |
 | Profile | `ProfileScreen` | Instrument | `46:3387` |
 | Max sheet | `MaxSheet` (a `SystemSheet` on Profile) | Instrument | `46:3506` / `46:3602` |
 | Training Science | `TrainingScienceScreen` | Instrument | `46:3631` |
@@ -73,3 +73,12 @@ Every play asserts the visible sample copy, `assertNoForbiddenCopy`, the screen 
 
 - Plus Jakarta Sans 500/600/700 render at regular weight on web: `bodyFont` in `tamagui.config.ts` has no `face` map, and `stories/workbench/frame/fonts.ts` registers each weight as its own family at 400. It affects every screen, Page 01 included.
 - Keyboard focus on web shows the browser's default blue ring on system controls (no focus style in `components/system`).
+
+## Astra review, round 1
+
+Review of `b36fb1ac` requested four behavior fixes. Rechecked after the fix: `bunx tsc --noEmit -p .storybook` passes, `bun run test -- components/screens/record` is 2 suites and 30 tests, and `bun run proto:check -- --filter page-03` is 20/20.
+
+1. `parsePounds('82.5')` stays `82.5`. An empty max field stays empty, and Continue stays disabled until every field is a positive number at or under 2000. The story no longer writes `0` for a cleared field.
+2. Reassessment opens on the finished program play. Choosing Repeat Build or Move on does not draw or announce. Confirm draws `nextLeg` (Build for a repeat, Train for move on). The story play confirms before the screenshot, so the PNG is the Train leg.
+3. Training Science expands "Understanding your numbers" in place. The play opens it, checks the 1RM sentence, then collapses it so the screenshot matches the closed frame. The separate Understanding your numbers story stays.
+4. The max sheet will not step to `0` and will not save a non-positive max. Profile's save handler also refuses a value the 1RM rule rejects.

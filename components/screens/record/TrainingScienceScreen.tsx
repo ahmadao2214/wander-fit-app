@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SPORT_DISPLAY_NAMES } from '../onboarding/FirstRunSportScreen'
 import { Overline, SectionTitle, Supporting, SurfaceCard } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
+import { UnderstandingNumbersBody } from './UnderstandingNumbersScreen'
 
 /** The three phases, as words. No fill, no abbreviations. */
 export const PHASES = [
@@ -49,6 +50,7 @@ export function TrainingScienceScreen({
   testID = 'training-science',
 }: TrainingScienceScreenProps) {
   const sportName = SPORT_DISPLAY_NAMES[resolveSportSlug(sport)]
+  const [numbersOpen, setNumbersOpen] = useState(false)
 
   return (
     <RecordShell
@@ -97,10 +99,17 @@ export function TrainingScienceScreen({
         <RecordRow
           label="Understanding your numbers"
           supporting="Sets, reps, load & RPE"
-          onPress={onOpenNumbers ?? (() => {})}
+          expanded={numbersOpen}
+          onPress={() => {
+            setNumbersOpen((open) => !open)
+            onOpenNumbers?.()
+          }}
           testID={`${testID}-numbers-row`}
         />
       </RecordGroup>
+      {numbersOpen ? (
+        <UnderstandingNumbersBody sport={sport} scheme={scheme} testID={`${testID}-numbers-body`} />
+      ) : null}
     </RecordShell>
   )
 }

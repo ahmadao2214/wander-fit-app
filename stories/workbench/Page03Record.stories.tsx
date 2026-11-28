@@ -5,7 +5,7 @@ import { CheckInScreen, type EffortChoice, type EnergyChoice } from '../../compo
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
-import { SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
+import { isSavableMax, SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
 import { ProfileScreen, SAMPLE_PROFILE } from '../../components/screens/record/ProfileScreen'
 import { ReassessmentMaxesScreen } from '../../components/screens/record/ReassessmentMaxesScreen'
 import { ReassessmentScreen, type NextStepChoice } from '../../components/screens/record/ReassessmentScreen'
@@ -123,9 +123,10 @@ function ReassessmentMaxesView() {
       scheme={scheme}
       maxes={maxes}
       currentMaxes={SAMPLE_MAXES}
-      onChangeMax={(slug, value) =>
-        setMaxes((prev) => prev.map((m) => (m.slug === slug ? { ...m, value: value ?? 0 } : m)))
-      }
+      onChangeMax={(slug, value) => {
+        if (!isSavableMax(value)) return
+        setMaxes((prev) => prev.map((m) => (m.slug === slug ? { ...m, value } : m)))
+      }}
       onContinue={() => {}}
       onSkip={() => {}}
       onBack={() => {}}
@@ -164,7 +165,9 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
       profile={{ ...SAMPLE_PROFILE, sport: SPORT_DISPLAY_NAMES[sport] }}
       maxes={maxes}
       onEditMax={(slug) => {
-        setDraft(maxes.find((m) => m.slug === slug)?.value ?? 0)
+        const current = maxes.find((m) => m.slug === slug)
+        if (!current || !isSavableMax(current.value)) return
+        setDraft(current.value)
         setEditing(slug)
       }}
       onOpenTrainingScience={() => {}}
@@ -182,6 +185,7 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
           value={draft}
           onChangeValue={setDraft}
           onSave={() => {
+            if (!isSavableMax(draft)) return
             setMaxes((prev) => prev.map((m) => (m.slug === lift.slug ? { ...m, value: draft } : m)))
             setEditing(null)
           }}
@@ -335,16 +339,19 @@ export const ReassessmentMaxes: Story = {
     )
     expect(window.getComputedStyle(squat).fontVariantNumeric).toContain('tabular-nums')
 
-    // Typing a new max updates the field; restore the sample for the screenshot.
+    // A decimal stays a decimal. An empty field stays empty, and Continue stays off.
+    const cta = canvas.getByTestId('reassessment-maxes-continue')
     await userEvent.clear(squat)
-    await userEvent.type(squat, '140')
-    await waitFor(() => expect(squat.value).toBe('140'))
+    await waitFor(() => expect(squat.value).toBe(''))
+    await expect(cta).toBeDisabled()
+    await userEvent.type(squat, '82.5')
+    await waitFor(() => expect(squat.value).toBe('82.5'))
+    await expect(cta).toBeEnabled()
     await userEvent.clear(squat)
     await userEvent.type(squat, '135')
     await waitFor(() => expect(squat.value).toBe('135'))
     squat.blur()
 
-    const cta = canvas.getByTestId('reassessment-maxes-continue')
     assertNeutralPrimaryCta(cta, sport, scheme)
     const skip = canvas.getByTestId('reassessment-maxes-skip')
     await expect(skip).toHaveTextContent('Skip, keep current maxes')
@@ -373,25 +380,30 @@ export const Reassessment: Story = {
       'tabular-nums',
     )
 
-    // The next leg draws on this same screen: one board, no phase fill.
-    await expect(canvas.getByTestId('reassessment-board')).toBeVisible()
+    // The finished play stays still while they choose. Confirm is what draws the next leg.
+    const board = canvas.getByTestId('reassessment-board')
+    await expect(board).toBeVisible()
     expect(canvasElement.querySelectorAll('[data-testid="sport-board-svg"]')).toHaveLength(1)
-    await expect(canvas.getByTestId('reassessment-board')).toHaveAccessibleName(/moved to Train/)
+    await expect(board).not.toHaveAccessibleName(/moved to/)
 
     const repeat = canvas.getByTestId('reassessment-next-repeat')
     const moveOn = canvas.getByTestId('reassessment-next-move-on')
     await userEvent.click(repeat)
     await waitFor(() => expect(repeat).toHaveAttribute('aria-checked', 'true'))
     await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent('Confirm & repeat Build')
+    await expect(board).not.toHaveAccessibleName(/moved to/)
     await userEvent.click(moveOn)
     await waitFor(() => expect(moveOn).toHaveAttribute('aria-checked', 'true'))
     expect(window.getComputedStyle(moveOn).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    blurActive(canvasElement.ownerDocument)
+    await expect(board).not.toHaveAccessibleName(/moved to/)
 
     const cta = canvas.getByTestId('reassessment-confirm')
     await expect(cta).toHaveTextContent('Confirm & start Train')
     assertNeutralPrimaryCta(cta, sport, scheme)
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    await userEvent.click(cta)
+    await waitFor(() => expect(board).toHaveAccessibleName(/moved to Train/))
+    blurActive(canvasElement.ownerDocument)
   },
 }
 
@@ -489,7 +501,19 @@ export const TrainingScience: Story = {
     await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent('1 · Build')
     await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent('2 · Train')
     await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent('3 · Sharpen')
-    await expect(canvas.getByText('Understanding your numbers')).toBeVisible()
+    const row = canvas.getByTestId('training-science-numbers-row')
+    await expect(row).toHaveTextContent('Understanding your numbers')
+    expect(canvas.queryByText('The most weight you can lift once, with good form.')).toBeNull()
+    await userEvent.click(row)
+    await expect(canvas.getByText('The most weight you can lift once, with good form.')).toBeVisible()
+    await expect(canvas.getByTestId('training-science-numbers-body-prescription')).toHaveTextContent(
+      '4 × 8 @ 100 lb',
+    )
+    await userEvent.click(row)
+    await waitFor(() =>
+      expect(canvas.queryByText('The most weight you can lift once, with good form.')).toBeNull(),
+    )
+    blurActive(canvasElement.ownerDocument)
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
   },
 }
