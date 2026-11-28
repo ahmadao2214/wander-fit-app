@@ -178,4 +178,44 @@ describe('SportBoard', () => {
       spy.mockRestore()
     }
   })
+
+  it('stays silent on Reveal → Finish Strip, clears stale text on silent transitions, and re-announces repeated moves on web', () => {
+    const originalOS = Platform.OS
+    const spy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true })
+    try {
+      const { rerender, getByTestId, unmount } = render(
+        <SportBoard sport="basketball" scheme="chalkboard" variant="program" testID="board" />,
+      )
+      const textNode = () => getByTestId('board-live-region').findByType(Text)
+
+      // Program → Reveal (move #1)
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="reveal" testID="board" />)
+      const firstText = textNode().props.children
+      expect(firstText).toBe('Basketball training play showing Build, Train, and Sharpen leading to your first game.')
+
+      // Reveal → Finish Strip (no athlete movement — stays silent and clears stale sentence)
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="finishStrip" testID="board" />)
+      expect(textNode().props.children).toBe('')
+
+      // Finish Strip → Reveal (move #2 with repeated label — updates live region again)
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="reveal" testID="board" />)
+      expect(textNode().props.children).toBe(firstText)
+
+      // Reveal → Program → Reveal (clears in between, then emits fresh announcement)
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="program" testID="board" />)
+      expect(textNode().props.children).toBe('')
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="reveal" testID="board" />)
+      expect(textNode().props.children).toBe(firstText)
+
+      // Sport switch clears stale previous-sport sentence
+      rerender(<SportBoard sport="soccer" scheme="chalkboard" variant="reveal" testID="board" />)
+      expect(textNode().props.children).toBe('')
+      expect(spy).not.toHaveBeenCalled()
+      unmount()
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true })
+      spy.mockRestore()
+    }
+  })
 })

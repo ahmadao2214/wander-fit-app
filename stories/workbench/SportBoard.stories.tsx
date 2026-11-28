@@ -32,6 +32,7 @@ const VARIANT_META: Record<BoardVariant, { title: string; animated: boolean }> =
 function ToolbarPill({
   label,
   active = false,
+  pressed,
   onPress,
   palette,
   scheme,
@@ -40,6 +41,8 @@ function ToolbarPill({
 }: {
   label: string
   active?: boolean
+  /** Present for toggle pills so assistive tech announces pressed state; omit for one-shot actions. */
+  pressed?: boolean
   onPress: () => void
   palette: ReturnType<typeof useFrame>['palette']
   scheme: ReturnType<typeof useFrame>['scheme']
@@ -55,8 +58,10 @@ function ToolbarPill({
       onPress={onPress}
       testID={testID}
       accessibilityRole="button"
-      style={({ pressed }) => ({
-        transform: [{ scale: pressed ? 0.96 : 1 }],
+      accessibilityState={pressed !== undefined ? { selected: pressed } : undefined}
+      aria-pressed={pressed}
+      style={({ pressed: isDown }) => ({
+        transform: [{ scale: isDown ? 0.96 : 1 }],
       })}
     >
       <View
@@ -172,6 +177,7 @@ function SportContactSheet({
           <ToolbarPill
             label="Program (still)"
             active={sheetVariant === 'program'}
+            pressed={sheetVariant === 'program'}
             onPress={() => selectVariant('program')}
             palette={palette}
             scheme={scheme}
@@ -181,6 +187,7 @@ function SportContactSheet({
           <ToolbarPill
             label="Reveal (animated)"
             active={sheetVariant === 'reveal'}
+            pressed={sheetVariant === 'reveal'}
             onPress={() => selectVariant('reveal')}
             palette={palette}
             scheme={scheme}

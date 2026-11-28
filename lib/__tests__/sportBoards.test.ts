@@ -250,6 +250,25 @@ describe('framing', () => {
       expect(basketball.crop.y).toBeLessThanOrEqual(64)
     }
   })
+
+  it('uses single-subpath FieldLines everywhere and omits partial field labels from zoomed nextLeg crops', () => {
+    for (const sport of ALL_SPORTS) {
+      const spec = BOARD_SPECS[sport]
+      for (const line of [...spec.lines, ...spec.finishMarks]) {
+        expect([sport, (line.d.match(/M/gi) ?? []).length]).toEqual([sport, 1])
+      }
+      for (const nextLeg of [0, 1, 2] as const) {
+        const g = buildBoard(spec, 'nextLeg', { nextLeg })
+        for (const label of g.labels) {
+          const b = g.crop.rotate ? { x0: 700 - label.halo.y1, x1: 700 - label.halo.y0, y0: label.halo.x0, y1: label.halo.x1 } : label.halo
+          expect(b.x0).toBeGreaterThanOrEqual(g.crop.x - 0.5)
+          expect(b.y0).toBeGreaterThanOrEqual(g.crop.y - 0.5)
+          expect(b.x1).toBeLessThanOrEqual(g.crop.x + g.crop.w + 0.5)
+          expect(b.y1).toBeLessThanOrEqual(g.crop.y + g.crop.h + 0.5)
+        }
+      }
+    }
+  })
 })
 
 describe('chalk hand', () => {

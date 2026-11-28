@@ -186,8 +186,10 @@ export function checkSpec(spec, boards, slots) {
     const viewContent = c.rotate ? turnBox(content) : content
     if (!boxInCrop(viewContent, c)) bad(`${where} does not fit its subject in the ${frame.w}×${frame.h} frame`)
     for (const l of g.overlay.labels) if (!boxInCrop(l.halo, c)) bad(`${where} word ${l.text} falls outside the frame`)
-    const checkedLabels = frameName === 'stage' || frameName === 'paywall' ? g.labels : words
-    if (!c.rotate) for (const l of checkedLabels) if (!boxInCrop(l.halo, c)) bad(`${where} word ${l.text} falls outside the frame`)
+    for (const l of g.labels) {
+      const b = c.rotate ? turnBox(l.halo) : l.halo
+      if (!boxInCrop(b, c)) bad(`${where} word ${l.text} falls outside the frame`)
+    }
   }
   return problems
 }

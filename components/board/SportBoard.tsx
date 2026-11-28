@@ -73,10 +73,14 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
   const frame = geometry.frame ?? BOARD_VIEWBOX
   const slug = resolveSportSlug(sport)
   const label = accessibilityLabel ?? boardAccessibilityLabel(sport, variant, nextLeg)
-  // Static boards (program, paywallStill) never move the marker; nextLeg only matters on variant="nextLeg".
-  const markerStateKey = STILL.has(variant) ? 'still' : variant === 'nextLeg' ? `nextLeg:${nextLeg ?? 1}` : variant
+  // Gate announcements on real athlete movement (independent of Reduce Motion so reduced motion still announces once).
+  const athleteMoves = Boolean(
+    geometry.athlete.visible &&
+      (geometry.athlete.move || (geometry.athlete.segments && geometry.athlete.segments.length > 0)),
+  )
+  const markerStateKey = !athleteMoves ? 'still' : variant === 'nextLeg' ? `nextLeg:${nextLeg ?? 1}` : variant
   const prevState = useRef<{ sport: string; markerStateKey: string } | null>(null)
-  const [liveAnnouncement, setLiveAnnouncement] = useState('')
+  const [liveAnnouncement, setLiveAnnouncement] = useState<{ text: string; seq: number }>({ text: '', seq: 0 })
 
   useEffect(() => {
     if (prevState.current === null) {
@@ -84,17 +88,21 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
       return
     }
     const sameSport = prevState.current.sport === slug
-    const markerMoved = sameSport && prevState.current.markerStateKey !== markerStateKey && !STILL.has(variant)
+    const stateChanged = prevState.current.markerStateKey !== markerStateKey
+    const markerMoved = sameSport && stateChanged && athleteMoves
     prevState.current = { sport: slug, markerStateKey }
     if (markerMoved) {
       // DESIGN.md: A marker move is announced once (also under Reduce Motion).
       if (Platform.OS === 'web') {
-        setLiveAnnouncement(label)
+        setLiveAnnouncement((prev) => ({ text: label, seq: prev.seq + 1 }))
       } else {
         AccessibilityInfo.announceForAccessibility(label)
       }
+    } else if (Platform.OS === 'web' && (!sameSport || stateChanged)) {
+      // Clear stale text on silent transitions (sport switches, Program/Finish Strip) so the region stays accurate.
+      setLiveAnnouncement((prev) => (prev.text ? { text: '', seq: prev.seq + 1 } : prev))
     }
-  }, [slug, markerStateKey, variant, label])
+  }, [slug, markerStateKey, athleteMoves, label])
 
   return (
     <>
@@ -132,7 +140,7 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
           aria-live="polite"
           style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
         >
-          <Text>{liveAnnouncement}</Text>
+          <Text key={liveAnnouncement.seq}>{liveAnnouncement.text}</Text>
         </View>
       ) : null}
     </>

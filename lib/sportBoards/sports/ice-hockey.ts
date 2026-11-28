@@ -51,7 +51,8 @@ for (const end of [1, -1] as const) {
     const hy = 2.9 * k
     const hx = Math.sqrt(faceR * faceR - hy * hy)
     for (const s of [-1, 1]) {
-      lines.push({ d: `M${fx + s * hx} ${fy - hy}h${s * 2 * k}M${fx + s * hx} ${fy + hy}h${s * 2 * k}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })
+      lines.push({ d: `M${fx + s * hx} ${fy - hy}h${s * 2 * k}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })
+      lines.push({ d: `M${fx + s * hx} ${fy + hy}h${s * 2 * k}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })
     }
     dots.push({ x: fx, y: fy, r: dotR })
     // Neutral-zone dots, 5 ft outside the blue line.

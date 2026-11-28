@@ -407,11 +407,19 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   }
 
   // Words on the board, each with an opaque boardSurface halo.
-  const labels: LabelNode[] = (spec.labels ?? []).map((l, i) => {
-    const text = l.text.toUpperCase()
-    const anchor = l.anchor ?? 'start'
-    return { id: `field-label-${i}`, text, x: l.x, y: l.y, anchor, paint: 'words', halo: labelBox(text, l.x, l.y, anchor), fade: drawsField ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null }
-  })
+  // In zoomed leg crops (nextLeg / finishStrip), omit field labels that sit outside or straddle the crop edge.
+  const isZoomedCrop = frameName === 'nextLeg' || frameName === 'strip'
+  const insideCrop = (halo: Box) => {
+    const b = crop.rotate ? turnBox(halo) : halo
+    return b.x0 >= crop.x && b.y0 >= crop.y && b.x1 <= crop.x + crop.w && b.y1 <= crop.y + crop.h
+  }
+  const labels: LabelNode[] = (spec.labels ?? [])
+    .map((l, i) => {
+      const text = l.text.toUpperCase()
+      const anchor = l.anchor ?? 'start'
+      return { id: `field-label-${i}`, text, x: l.x, y: l.y, anchor, paint: 'words' as Paint, halo: labelBox(text, l.x, l.y, anchor), fade: drawsField ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null }
+    })
+    .filter((l) => !isZoomedCrop || insideCrop(l.halo))
   if (variant === 'reveal' || variant === 'program') {
     const placed = placeLabels(spec, legs)
     placed.phases.forEach((p, i) => {
