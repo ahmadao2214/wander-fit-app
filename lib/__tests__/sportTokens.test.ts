@@ -1,17 +1,24 @@
 import { contrastRatio } from '../contrast'
+import { SPORT_ANIMATIONS } from '../sportAnimations'
 import {
+  ALL_SPORTS,
+  HUE,
+  MUTED_ALPHA,
   SCHEMES,
   SPORTS,
+  blendHex,
   blueProbe,
   channels,
   contrastFailure,
   maxChroma,
+  resolveSportSlug,
+  sportContrastPairs,
   sportTheme,
 } from '../sportTokens'
 import type { Scheme, Sport, Token } from '../sportTokens'
 
 // play-final.html marker inks. The tokens keep these hues.
-const SKETCH: Record<Sport, string> = {
+const SKETCH: Record<(typeof SPORTS)[number], string> = {
   basketball: '#E8762D',
   soccer: '#45C27A',
   track: '#EE5D47',
@@ -172,6 +179,95 @@ describe('sport token contract', () => {
           expect(contrastFailure(sport, name, foreground, background, minimum)).toBeNull()
         }
       }
+    }
+  })
+})
+
+describe('all 27 sports', () => {
+  it('covers every sport that has an animation, and no other', () => {
+    expect([...ALL_SPORTS].sort()).toEqual(Object.keys(SPORT_ANIMATIONS).sort())
+    expect(ALL_SPORTS).toHaveLength(27)
+    expect(new Set(ALL_SPORTS).size).toBe(27)
+  })
+
+  it('gives every sport a hue in [0, 360) and keeps the three reference hues exact', () => {
+    const missing = ALL_SPORTS.filter((sport) => !(HUE[sport] >= 0 && HUE[sport] < 360))
+    expect(missing).toEqual([])
+    expect([HUE.basketball, HUE.soccer, HUE['track-sprints-jumps']]).toEqual([49.013, 154.358, 31.072])
+    expect(Object.keys(HUE).sort()).toEqual([...ALL_SPORTS].sort())
+  })
+
+  // The marker carries the sport, so no two markers share a hex. The board is
+  // near-neutral (low chroma), so neighbouring hues can round to the same
+  // 8-bit board hex; it still sits on its sport's hue.
+  it('paints each sport its own marker, and keeps marker and board on the sport hue', () => {
+    for (const scheme of SCHEMES) {
+      const themes = ALL_SPORTS.map((sport) => sportTheme(sport, scheme))
+      expect(new Set(themes.map((t) => t.marker.hex)).size).toBe(27)
+      expect(new Set(themes.map((t) => t.marker.l)).size).toBe(1)
+      expect(new Set(themes.map((t) => t.boardSurface.l)).size).toBe(1)
+      const offHue = themes
+        .filter((t) => {
+          const hue = HUE[resolveSportSlug(t.sport)]
+          return t.marker.h !== hue || t.boardSurface.h !== hue
+        })
+        .map((t) => t.sport)
+      expect(offHue).toEqual([])
+    }
+  })
+
+  it('clears AA on all 216 sport pairs, and muted body text on every board', () => {
+    const checked: string[] = []
+    const failures = ALL_SPORTS.flatMap((sport) =>
+      SCHEMES.flatMap((scheme) =>
+        sportContrastPairs(sport, scheme).map(([name, foreground, background, minimum]) => {
+          checked.push(`${sport} ${scheme} ${name}`)
+          return contrastFailure(`${sport} ${scheme}`, name, foreground, background, minimum)
+        }),
+      ),
+    ).filter((failure) => failure !== null)
+    expect(failures).toEqual([])
+    expect(checked.filter((name) => !name.endsWith('muted-on-board'))).toHaveLength(216)
+    expect(checked.filter((name) => name.endsWith('muted-on-board'))).toHaveLength(54)
+  })
+
+  it('checks muted text at 0.72 alpha over the board', () => {
+    expect(MUTED_ALPHA).toBe(0.72)
+    const pair = sportContrastPairs('basketball', 'chalkboard').find(([name]) => name === 'muted-on-board')
+    const theme = sportTheme('basketball', 'chalkboard')
+    expect(pair?.[1]).toBe(blendHex(theme.chalk.hex, theme.boardSurface.hex, 0.72))
+    expect(blendHex('#ffffff', '#000000', 0.5)).toBe('#808080')
+    expect(blendHex('#123456', '#abcdef', 1)).toBe('#123456')
+  })
+})
+
+describe('resolveSportSlug', () => {
+  it.each([
+    ['Track (Sprints/Jumps)', 'track-sprints-jumps'],
+    ['track-sprints-jumps', 'track-sprints-jumps'],
+    ['track', 'track-sprints-jumps'],
+    ['Track', 'track-sprints-jumps'],
+    ['Ice Hockey', 'ice-hockey'],
+    ['Basketball', 'basketball'],
+    ['Ultimate Frisbee', 'ultimate-frisbee'],
+    ['Curling', 'basketball'],
+    ['', 'basketball'],
+    [null, 'basketball'],
+    [undefined, 'basketball'],
+  ])('%p → %p', (input, slug) => {
+    expect(resolveSportSlug(input)).toBe(slug)
+  })
+
+  it('reads every slug back as itself', () => {
+    expect(ALL_SPORTS.filter((sport) => resolveSportSlug(sport) !== sport)).toEqual([])
+  })
+
+  it('paints legacy track exactly as track-sprints-jumps', () => {
+    for (const scheme of SCHEMES) {
+      const legacy = sportTheme('track', scheme)
+      const slug = sportTheme('track-sprints-jumps', scheme)
+      expect([legacy.marker.hex, legacy.boardSurface.hex]).toEqual([slug.marker.hex, slug.boardSurface.hex])
+      expect(legacy.sport).toBe('track')
     }
   })
 })
