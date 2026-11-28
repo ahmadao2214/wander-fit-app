@@ -70,7 +70,7 @@ export const volleyballBoard: SportBoardSpec = {
   // The far back corner is the finish: a chalked target box.
   finishMarks: [{ d: `M${L + 4} ${T + 4}h${zone - 8}v${zone - 8}h${-(zone - 8)}Z`, ghost: false, over: 0, amp: 0.3, width: 2.4 }],
   route: {
-    legs: ['M236 394 Q164 398 90 370', 'M90 370 Q138 350 186 338', 'M186 338 Q236 318 222 277'],
+    legs: ['M236 404 Q162 408 90 374', 'M90 374 Q124 342 186 334', 'M186 334 Q236 316 222 277'],
     styles: ['cut', 'cut', 'cut'],
     ends: ['split', 'arrow', 'arrow'],
   },

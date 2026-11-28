@@ -54,6 +54,14 @@ describe('boards check', () => {
     expect(report).toMatch(/stage3 day ticks/)
   })
 
+  it('catches diagonally overlapping stage3 day-tick strokes even when centers are >11 units apart', () => {
+    // 45° diagonal route with ~15-unit arc step: consecutive X-tick centers are ~15 units apart,
+    // yet their diagonal 10×10 (width 1.6) arms overlap (~0.86 units < 1.6).
+    const legs = ['M110 380 L178 312', 'M178 312 L238 252', 'M238 252 L220 190']
+    const spec = { ...basketball, route: { ...basketball.route, legs } }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/strokes overlap/)
+  })
+
   it('allows a raw hex only in a sport file, and only an allowed accent', () => {
     const problems = checkSources([
       { file: 'components/board/SportBoard.tsx', text: "const c = '#2563EB'" },

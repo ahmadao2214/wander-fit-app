@@ -894,9 +894,26 @@ export const GeneralFitnessAB: StoryObj<typeof meta> = {
       await expect(canvas.getByTestId(`shootout-board-a-${v}`)).toBeVisible()
       await expect(canvas.getByTestId(`shootout-board-b-${v}`)).toBeVisible()
     }
+    const allBtn = canvas.getByTestId('shootout-filter-all')
+    const revealFilterBtn = canvas.getByTestId('shootout-filter-reveal')
+    await expect(allBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(revealFilterBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(revealFilterBtn)
+    await expect(revealFilterBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(allBtn).toHaveAttribute('aria-pressed', 'false')
+    await expect(canvas.getByTestId('shootout-board-a-reveal')).toBeVisible()
+    await expect(canvas.getByTestId('shootout-board-b-reveal')).toBeVisible()
+    await expect(canvas.queryByTestId('shootout-row-program')).toBeNull()
+
     const replayBtn = canvas.getByTestId('shootout-replay')
     await userEvent.click(replayBtn)
     await expect(canvas.getByTestId('shootout-board-b-reveal')).toBeVisible()
+
+    // Restore All 5 Variants for deterministic full-page shootout captures.
+    await userEvent.click(allBtn)
+    await expect(allBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByTestId('shootout-row-program')).toBeVisible()
   },
 }
 

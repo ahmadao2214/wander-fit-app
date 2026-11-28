@@ -58,7 +58,9 @@ export const PAINTS = new Set(['words', 'marker', 'boardSurface'])
 /** Structural thresholds encoded from the 27-sport blind audit. */
 export const MIN_LEG_LENGTH = 45
 export const MIN_DAY_TICK_STEP = 14
-export const MIN_DAY_TICK_GAP = 11
+/** Rendered stage3 day-tick X geometry (matches build.ts: half-span L = 5, strokeWidth = 1.6). */
+export const DAY_TICK_HALF = 5
+export const DAY_TICK_STROKE_WIDTH = 1.6
 const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g
 const EPS = 0.5
 
@@ -67,6 +69,52 @@ const boxInBoard = (b) => inBoard({ x: b.x0, y: b.y0 }) && inBoard({ x: b.x1, y:
 const boxInCrop = (b, c) => b.x0 >= c.x - EPS && b.y0 >= c.y - EPS && b.x1 <= c.x + c.w + EPS && b.y1 <= c.y + c.h + EPS
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
 const pointInBox = (p, b) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1
+
+function segmentDistance(ax, ay, bx, by, cx, cy, dx, dy) {
+  const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px)
+  const onSeg = (px, py, qx, qy, rx, ry) =>
+    Math.min(px, rx) - 1e-9 <= qx &&
+    qx <= Math.max(px, rx) + 1e-9 &&
+    Math.min(py, ry) - 1e-9 <= qy &&
+    qy <= Math.max(py, ry) + 1e-9
+  const o1 = orient(ax, ay, bx, by, cx, cy)
+  const o2 = orient(ax, ay, bx, by, dx, dy)
+  const o3 = orient(cx, cy, dx, dy, ax, ay)
+  const o4 = orient(cx, cy, dx, dy, bx, by)
+  if (o1 * o2 < 0 && o3 * o4 < 0) return 0
+  if (Math.abs(o1) < 1e-9 && onSeg(ax, ay, cx, cy, bx, by)) return 0
+  if (Math.abs(o2) < 1e-9 && onSeg(ax, ay, dx, dy, bx, by)) return 0
+  if (Math.abs(o3) < 1e-9 && onSeg(cx, cy, ax, ay, dx, dy)) return 0
+  if (Math.abs(o4) < 1e-9 && onSeg(cx, cy, bx, by, dx, dy)) return 0
+  const ptSeg = (px, py, x1, y1, x2, y2) => {
+    const vx = x2 - x1
+    const vy = y2 - y1
+    const l2 = vx * vx + vy * vy
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / l2))
+    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy))
+  }
+  return Math.min(
+    ptSeg(ax, ay, cx, cy, dx, dy),
+    ptSeg(bx, by, cx, cy, dx, dy),
+    ptSeg(cx, cy, ax, ay, bx, by),
+    ptSeg(dx, dy, ax, ay, bx, by),
+  )
+}
+
+/** Minimum centerline distance between the two rendered strokes of two stage3 day-tick X marks. */
+export function dayTickStrokeDistance(p, q, half = DAY_TICK_HALF) {
+  const s1 = [
+    [p.x - half, p.y - half, p.x + half, p.y + half],
+    [p.x + half, p.y - half, p.x - half, p.y + half],
+  ]
+  const s2 = [
+    [q.x - half, q.y - half, q.x + half, q.y + half],
+    [q.x + half, q.y - half, q.x - half, q.y + half],
+  ]
+  let best = Infinity
+  for (const a of s1) for (const b of s2) best = Math.min(best, segmentDistance(...a, ...b))
+  return best
+}
 
 /**
  * Every problem with one spec, as plain lines. `boards` is lib/sportBoards,
@@ -117,9 +165,9 @@ export function checkSpec(spec, boards, slots) {
     }
     for (let i = 0; i < ticks.length; i++) {
       for (let j = i + 1; j < ticks.length; j++) {
-        const d = Math.hypot(ticks[j].x - ticks[i].x, ticks[j].y - ticks[i].y)
-        if (d < MIN_DAY_TICK_GAP) {
-          bad(`stage3 day ticks ${i + 1} and ${j + 1} collide (${d.toFixed(1)} units apart, minimum ${MIN_DAY_TICK_GAP})`)
+        const gap = dayTickStrokeDistance(ticks[i], ticks[j])
+        if (gap < DAY_TICK_STROKE_WIDTH) {
+          bad(`stage3 day ticks ${i + 1} and ${j + 1} strokes overlap (${gap.toFixed(2)} units apart, minimum ${DAY_TICK_STROKE_WIDTH})`)
         }
       }
     }

@@ -70,8 +70,8 @@ lines.push(
 )
 
 // 3-leg choreographic blocking coordinates (100% inside the 9-strip mat).
-const p0 = { x: cx - 2.7 * strip, y: B - 22 }
-const p1 = { x: cx - 1.1 * strip, y: cy + 48 }
+const p0 = { x: cx - 3.35 * strip, y: B - 18 }
+const p1 = { x: cx - 1.35 * strip, y: cy + 56 }
 const p2 = { x: cx + 0.48 * strip, y: cy - 22 }
 const p3 = { x: cx, y: T + 54 }
 // Control point chosen so Leg 2 passes directly through the center X (cx, cy) at t = 0.5.

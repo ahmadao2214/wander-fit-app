@@ -71,7 +71,7 @@ To prevent these failure classes from ever silently returning on any sport board
 
 1. **Single-subpath `FieldLine` guard:** Every `lines` and `finishMarks` entry must contain exactly one `M` command (because `sample()` traces only the first subpath — the exact bug that silently dropped 8 Ice Hockey hash marks in Phase 2B).
 2. **Minimum leg length (`MIN_LEG_LENGTH = 45`):** Rejects unreadable stub legs (would have caught baseline Cricket `36px` and Tennis `38px`).
-3. **`stage3` Mon–Sun tick spacing (`MIN_DAY_TICK_STEP = 14` arc-length, `MIN_DAY_TICK_GAP = 11` Euclidean):** Guarantees the seven `10×10` day-tick `X`s never pile up or collide on tight routes or hairpin turns.
+3. **`stage3` Mon–Sun tick spacing (`MIN_DAY_TICK_STEP = 14` arc-length, plus exact rendered X-stroke clearance `dayTickStrokeDistance >= DAY_TICK_STROKE_WIDTH (1.6)`):** Guarantees the seven rendered `10×10` day-tick `X` strokes never pile up, cross, or touch even on diagonal routes or hairpin turns.
 
 ---
 
