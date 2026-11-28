@@ -216,6 +216,7 @@ function BoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; 
         x={node.x}
         y={node.y}
         textAnchor={node.anchor}
+        fontFamily="BarlowCondensedBold"
         fontSize={LABEL_SIZE}
         fontWeight="700"
         letterSpacing={1}
