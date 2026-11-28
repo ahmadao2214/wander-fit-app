@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Pressable, ScrollView } from 'react-native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { Text, View, XStack, YStack } from 'tamagui'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { SportBoard } from '../../components/board/SportBoard'
 import { SPORT_BOARDS } from '../../lib/drawingSlots'
 import {
@@ -149,7 +149,6 @@ function SportContactSheet({
 
   const selectVariant = (next: 'program' | 'reveal') => {
     setSheetVariant(next)
-    if (next === 'reveal') setReplayTick((n) => n + 1)
   }
 
   return (
@@ -233,7 +232,7 @@ function SportContactSheet({
               </YStack>
               <View rounded="$2" overflow="hidden" flex={1} justify="center">
                 <SportBoard
-                  key={sheetVariant === 'reveal' ? `${slug}-${replayTick}` : slug}
+                  key={`${slug}-${replayTick}`}
                   sport={slug}
                   scheme={scheme}
                   variant={sheetVariant}
@@ -500,6 +499,32 @@ export const PilotContactSheetStory: StoryObj<typeof meta> = {
     for (const slug of PILOT_SPORTS) {
       await expect(canvas.getByTestId(`pilot-board-${slug}`)).toBeVisible()
     }
+    const programBtn = canvas.getByTestId('pilot-mode-program')
+    const revealBtn = canvas.getByTestId('pilot-mode-reveal')
+    const liveRegion = canvas.getByTestId('pilot-board-basketball-live-region')
+    const expectedAnnouncement =
+      'Basketball training play showing Build, Train, and Sharpen leading to your first game.'
+
+    await expect(programBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(revealBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // Program → Reveal #1
+    await userEvent.click(revealBtn)
+    await expect(revealBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(liveRegion).toHaveTextContent(expectedAnnouncement)
+
+    // Reveal → Program (clears stale announcement)
+    await userEvent.click(programBtn)
+    await expect(programBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(liveRegion).toHaveTextContent('')
+
+    // Program → Reveal #2 (keeps board mounted and emits a fresh announcement)
+    await userEvent.click(revealBtn)
+    await expect(liveRegion).toHaveTextContent(expectedAnnouncement)
+
+    // Restore default Program view for deterministic contact-sheet captures.
+    await userEvent.click(programBtn)
+    await expect(programBtn).toHaveAttribute('aria-pressed', 'true')
   },
 }
 
