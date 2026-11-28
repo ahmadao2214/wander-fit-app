@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, Platform, Text } from 'react-native'
 import { render } from '@testing-library/react-native'
 import { Circle, Path, Rect, Svg, Text as SvgText } from 'react-native-svg'
 import { SportBoard } from '../SportBoard'
@@ -115,11 +115,12 @@ describe('SportBoard', () => {
       for (const reduced of [false, true]) {
         spy.mockClear()
         mockReduced.value = reduced
-        const { rerender, getByTestId, unmount } = render(
+        const { rerender, getByTestId, queryByTestId, unmount } = render(
           <SportBoard sport="basketball" scheme="chalkboard" variant="nextLeg" nextLeg={1} testID="board" />,
         )
-        // Initial mount should not emit a spurious move announcement.
+        // Initial mount should not emit a spurious move announcement; native renders no web live region.
         expect(spy).not.toHaveBeenCalled()
+        expect(queryByTestId('board-live-region')).toBeNull()
         expect(getByTestId('board').props.accessibilityLabel).toBe(
           'Basketball training play moved to Train, leg 2 of 3.',
         )
@@ -129,11 +130,51 @@ describe('SportBoard', () => {
         expect(getByTestId('board').props.accessibilityLabel).toBe(expected)
         expect(spy).toHaveBeenCalledTimes(1)
         expect(spy).toHaveBeenCalledWith(expected)
-        expect(getByTestId('board-live-region').props.accessibilityLiveRegion).toBe('polite')
-        expect(getByTestId('board-live-region').children[0]).toBeTruthy()
         unmount()
       }
     } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('stays silent on static boards and sport switches when the marker does not move', () => {
+    const spy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    try {
+      const { rerender, unmount } = render(
+        <SportBoard sport="basketball" scheme="chalkboard" variant="program" nextLeg={1} testID="board" />,
+      )
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="program" nextLeg={2} testID="board" />)
+      rerender(<SportBoard sport="soccer" scheme="chalkboard" variant="program" nextLeg={2} testID="board" />)
+      expect(spy).not.toHaveBeenCalled()
+      unmount()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('updates a web-only polite live region outside role="img" on Train → Sharpen', () => {
+    const originalOS = Platform.OS
+    const spy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true })
+    try {
+      const { rerender, getByTestId, unmount } = render(
+        <SportBoard sport="basketball" scheme="chalkboard" variant="nextLeg" nextLeg={1} testID="board" />,
+      )
+      const board = getByTestId('board')
+      const liveRegion = getByTestId('board-live-region')
+      // Live region must be a sibling outside role="img", not a descendant.
+      expect(board.findAllByProps({ testID: 'board-live-region' })).toHaveLength(0)
+      expect(liveRegion.props.accessibilityLiveRegion).toBe('polite')
+      expect(liveRegion.findByType(Text).props.children).toBe('')
+
+      rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="nextLeg" nextLeg={2} testID="board" />)
+      expect(getByTestId('board-live-region').findByType(Text).props.children).toBe(
+        'Basketball training play moved to Sharpen, leg 3 of 3.',
+      )
+      expect(spy).not.toHaveBeenCalled()
+      unmount()
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true })
       spy.mockRestore()
     }
   })

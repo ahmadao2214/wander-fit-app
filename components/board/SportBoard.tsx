@@ -71,53 +71,62 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
   }, [still, reduced, geometry, clock])
 
   const frame = geometry.frame ?? BOARD_VIEWBOX
+  const slug = resolveSportSlug(sport)
   const label = accessibilityLabel ?? boardAccessibilityLabel(sport, variant, nextLeg)
-  const moveKey = `${resolveSportSlug(sport)}:${variant}:${nextLeg ?? 1}`
-  const prevMoveKey = useRef<string | null>(null)
+  // Static boards (program, paywallStill) never move the marker; nextLeg only matters on variant="nextLeg".
+  const markerStateKey = STILL.has(variant) ? 'still' : variant === 'nextLeg' ? `nextLeg:${nextLeg ?? 1}` : variant
+  const prevState = useRef<{ sport: string; markerStateKey: string } | null>(null)
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
 
   useEffect(() => {
-    if (prevMoveKey.current === null) {
-      prevMoveKey.current = moveKey
+    if (prevState.current === null) {
+      prevState.current = { sport: slug, markerStateKey }
       return
     }
-    if (prevMoveKey.current !== moveKey) {
-      prevMoveKey.current = moveKey
+    const sameSport = prevState.current.sport === slug
+    const markerMoved = sameSport && prevState.current.markerStateKey !== markerStateKey && !STILL.has(variant)
+    prevState.current = { sport: slug, markerStateKey }
+    if (markerMoved) {
       // DESIGN.md: A marker move is announced once (also under Reduce Motion).
-      setLiveAnnouncement(label)
-      if (Platform.OS !== 'web') {
+      if (Platform.OS === 'web') {
+        setLiveAnnouncement(label)
+      } else {
         AccessibilityInfo.announceForAccessibility(label)
       }
     }
-  }, [moveKey, label])
+  }, [slug, markerStateKey, variant, label])
 
   return (
-    <View
-      testID={testID}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-      style={[{ width: '100%', aspectRatio: frame.w / frame.h, backgroundColor: colors.boardSurface, overflow: 'hidden' }, style]}
-    >
+    <>
       <View
-        testID={testID ? `${testID}-live-region` : 'sport-board-live-region'}
-        accessibilityLiveRegion="polite"
-        aria-live="polite"
-        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+        testID={testID}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        style={[{ width: '100%', aspectRatio: frame.w / frame.h, backgroundColor: colors.boardSurface, overflow: 'hidden' }, style]}
       >
-        <Text>{liveAnnouncement}</Text>
+        <View
+          style={{ flex: 1 }}
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          aria-hidden
+        >
+          <BoardDrawing geometry={geometry} colors={colors} clock={clock} />
+        </View>
       </View>
-      <View
-        style={{ flex: 1 }}
-        pointerEvents="none"
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-        aria-hidden
-      >
-        <BoardDrawing geometry={geometry} colors={colors} clock={clock} />
-      </View>
-    </View>
+      {Platform.OS === 'web' ? (
+        <View
+          testID={testID ? `${testID}-live-region` : 'sport-board-live-region'}
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+          style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+        >
+          <Text>{liveAnnouncement}</Text>
+        </View>
+      ) : null}
+    </>
   )
 }
 
