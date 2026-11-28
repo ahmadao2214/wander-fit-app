@@ -12,7 +12,7 @@ import {
   hasBespokeBoard,
   type BoardVariant,
 } from '../../lib/sportBoards'
-import { sportTheme } from '../../lib/sportTokens'
+import { ALL_SPORTS, sportTheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { SPORT_NAMES } from './frame/sports'
 import { useFrame, type FrameColor } from './frame/StoryFrame'
@@ -125,19 +125,31 @@ function PendingBoardNotice({ sport, scheme, sportName, palette }: ReturnType<ty
   )
 }
 
-function PilotContactSheet() {
+function SportContactSheet({
+  sports,
+  title,
+  subtitle,
+  sheetTestID,
+  cardPrefix,
+}: {
+  sports: readonly SportSlug[]
+  title: string
+  subtitle: string
+  sheetTestID: string
+  cardPrefix: string
+}) {
   const { sport, scheme, palette } = useFrame()
-  const [pilotVariant, setPilotVariant] = useState<'program' | 'reveal'>('program')
+  const [sheetVariant, setSheetVariant] = useState<'program' | 'reveal'>('program')
   const [replayTick, setReplayTick] = useState(0)
 
   const selectVariant = (next: 'program' | 'reveal') => {
-    setPilotVariant(next)
+    setSheetVariant(next)
     if (next === 'reveal') setReplayTick((n) => n + 1)
   }
 
   return (
     <ScrollView
-      testID="pilot-contact-sheet"
+      testID={sheetTestID}
       contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}
     >
       <XStack flexWrap="wrap" items="center" justify="space-between" gap="$3">
@@ -149,60 +161,60 @@ function PilotContactSheet() {
             fontWeight="700"
             color={palette.text}
           >
-            5-SPORT PILOT BOARDS
+            {title}
           </Text>
           <Text fontSize={13} color={palette.text} opacity={0.8}>
-            {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · Side-by-side pilot comparison
+            {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · {subtitle}
           </Text>
         </YStack>
 
         <XStack flexWrap="wrap" items="center" gap="$2">
           <ToolbarPill
             label="Program (still)"
-            active={pilotVariant === 'program'}
+            active={sheetVariant === 'program'}
             onPress={() => selectVariant('program')}
             palette={palette}
             scheme={scheme}
             sport={sport}
-            testID="pilot-mode-program"
+            testID={`${cardPrefix}-mode-program`}
           />
           <ToolbarPill
             label="Reveal (animated)"
-            active={pilotVariant === 'reveal'}
+            active={sheetVariant === 'reveal'}
             onPress={() => selectVariant('reveal')}
             palette={palette}
             scheme={scheme}
             sport={sport}
-            testID="pilot-mode-reveal"
+            testID={`${cardPrefix}-mode-reveal`}
           />
-          {pilotVariant === 'reveal' ? (
+          {sheetVariant === 'reveal' ? (
             <ToolbarPill
               label="Replay"
               onPress={() => setReplayTick((n) => n + 1)}
               palette={palette}
               scheme={scheme}
               sport={sport}
-              testID="pilot-replay"
+              testID={`${cardPrefix}-replay`}
             />
           ) : null}
         </XStack>
       </XStack>
 
       <XStack flexWrap="wrap" gap="$3" items="stretch">
-        {PILOT_SPORTS.map((slug) => {
+        {sports.map((slug) => {
           const spec = boardSpecFor(slug)
           const t = sportTheme(slug, scheme)
           return (
             <YStack
               key={slug}
-              testID={`pilot-card-${slug}`}
+              testID={`${cardPrefix}-card-${slug}`}
               gap="$2"
               p="$2.5"
               rounded="$3"
               bg={t.boardSurface.hex as FrameColor}
               borderWidth={1}
               borderColor={palette.text}
-              style={{ flexGrow: 1, flexBasis: 185, minWidth: 175, maxWidth: 260 }}
+              style={{ flexGrow: 1, flexBasis: 185, minWidth: 175, maxWidth: 250 }}
             >
               <YStack gap="$0.5">
                 <Text fontSize={14} fontWeight="700" color={palette.text}>
@@ -214,11 +226,11 @@ function PilotContactSheet() {
               </YStack>
               <View rounded="$2" overflow="hidden" flex={1} justify="center">
                 <SportBoard
-                  key={pilotVariant === 'reveal' ? `${slug}-${replayTick}` : slug}
+                  key={sheetVariant === 'reveal' ? `${slug}-${replayTick}` : slug}
                   sport={slug}
                   scheme={scheme}
-                  variant={pilotVariant}
-                  testID={`pilot-board-${slug}`}
+                  variant={sheetVariant}
+                  testID={`${cardPrefix}-board-${slug}`}
                 />
               </View>
             </YStack>
@@ -226,6 +238,30 @@ function PilotContactSheet() {
         })}
       </XStack>
     </ScrollView>
+  )
+}
+
+function PilotContactSheet() {
+  return (
+    <SportContactSheet
+      sports={PILOT_SPORTS}
+      title="5-SPORT PILOT BOARDS"
+      subtitle="Side-by-side pilot comparison"
+      sheetTestID="pilot-contact-sheet"
+      cardPrefix="pilot"
+    />
+  )
+}
+
+function AllTwentySevenContactSheet() {
+  return (
+    <SportContactSheet
+      sports={ALL_SPORTS}
+      title="ALL 27 SPORT BOARDS"
+      subtitle="Every seeded sport · bespoke parametric geometry"
+      sheetTestID="all-27-contact-sheet"
+      cardPrefix="all27"
+    />
   )
 }
 
@@ -431,6 +467,19 @@ export const ProgramAndStrip: StoryObj<typeof meta> = {
     expect(stripRect.top).toBeGreaterThanOrEqual(frameRect.top)
     expect(stripRect.bottom).toBeLessThanOrEqual(frameRect.bottom)
     expect(stripRect.height).toBeGreaterThanOrEqual(100)
+  },
+}
+
+export const AllTwentySevenSports: StoryObj<typeof meta> = {
+  name: 'All 27 Sports (Contact Sheet)',
+  parameters: { frame: 'fluid' },
+  render: () => <AllTwentySevenContactSheet />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('all-27-contact-sheet')).toBeVisible()
+    for (const slug of ALL_SPORTS) {
+      await expect(canvas.getByTestId(`all27-board-${slug}`)).toBeVisible()
+    }
   },
 }
 

@@ -36,7 +36,7 @@ lines.push({ d: `M${cx - 0.3 * m} ${cy - 3 * m}H${cx + 0.3 * m}`, tone: 'dim', g
 
 export const martialArtsBoard: SportBoardSpec = {
   sport: 'martial-arts',
-  name: 'Martial arts',
+  name: 'Martial Arts',
   ...SPORT_BOARDS['martial-arts'],
   firstEvent: 'First meet',
   seed: 31,

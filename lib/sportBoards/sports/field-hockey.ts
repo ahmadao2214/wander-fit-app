@@ -72,7 +72,7 @@ for (let i = 1; i < 4; i++) {
 
 export const fieldHockeyBoard: SportBoardSpec = {
   sport: 'field-hockey',
-  name: 'Field hockey',
+  name: 'Field Hockey',
   ...SPORT_BOARDS['field-hockey'],
   firstEvent: 'First game',
   seed: 41,

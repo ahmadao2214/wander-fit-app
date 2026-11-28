@@ -49,7 +49,7 @@ const finishMarks: FieldLine[] = [{ d: `M${L} ${lineTop}H${R}`, ghost: false }]
 
 export const ultimateFrisbeeBoard: SportBoardSpec = {
   sport: 'ultimate-frisbee',
-  name: 'Ultimate',
+  name: 'Ultimate Frisbee',
   ...SPORT_BOARDS['ultimate-frisbee'],
   firstEvent: 'First game',
   seed: 61,

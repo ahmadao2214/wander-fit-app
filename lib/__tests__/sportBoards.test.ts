@@ -31,14 +31,14 @@ import { ALL_SPORTS } from '../sportTokens'
 const legsOf = (g: BoardGeometry) => g.route.length
 
 describe('sport board registry', () => {
-  it('registers exactly the five pilot sports', () => {
-    expect(Object.keys(BOARD_SPECS).sort()).toEqual([...PILOT_SPORTS].sort())
-    for (const sport of PILOT_SPORTS) expect(BOARD_SPECS[sport]!.sport).toBe(sport)
+  it('registers bespoke boards for all 27 seeded sports', () => {
+    expect(Object.keys(BOARD_SPECS).sort()).toEqual([...ALL_SPORTS].sort())
+    for (const sport of ALL_SPORTS) expect(BOARD_SPECS[sport].sport).toBe(sport)
   })
 
-  it('matches SPORT_BOARDS and SLOT_TABLE for every pilot', () => {
-    for (const sport of PILOT_SPORTS) {
-      const spec = BOARD_SPECS[sport]!
+  it('matches SPORT_BOARDS and SLOT_TABLE for every seeded sport', () => {
+    for (const sport of ALL_SPORTS) {
+      const spec = BOARD_SPECS[sport]
       expect({ sport, surface: spec.surface, finish: spec.finish, ball: spec.ball }).toEqual({ sport, ...SPORT_BOARDS[sport] })
       const finishRow = SLOT_TABLE.find((r) => r.slot === 'finish')!
       const ballRow = SLOT_TABLE.find((r) => r.slot === 'ball')!
@@ -47,45 +47,50 @@ describe('sport board registry', () => {
   })
 
   it('names the first event per sport', () => {
-    expect(BOARD_SPECS.basketball!.firstEvent).toBe('First game')
-    expect(BOARD_SPECS.soccer!.firstEvent).toBe('First game')
-    expect(BOARD_SPECS.baseball!.firstEvent).toBe('First game')
-    expect(BOARD_SPECS['track-sprints-jumps']!.firstEvent).toBe('First meet')
-    expect(BOARD_SPECS.swimming!.firstEvent).toBe('First meet')
+    expect(BOARD_SPECS.basketball.firstEvent).toBe('First game')
+    expect(BOARD_SPECS.soccer.firstEvent).toBe('First game')
+    expect(BOARD_SPECS.baseball.firstEvent).toBe('First game')
+    expect(BOARD_SPECS['track-sprints-jumps'].firstEvent).toBe('First meet')
+    expect(BOARD_SPECS.swimming.firstEvent).toBe('First meet')
+    for (const sport of ALL_SPORTS) {
+      expect(['First game', 'First meet']).toContain(BOARD_SPECS[sport].firstEvent)
+    }
   })
 
   it('resolves names, slugs and the legacy track alias', () => {
     expect(boardSpecFor('Track (Sprints/Jumps)').sport).toBe('track-sprints-jumps')
     expect(boardSpecFor('track').sport).toBe('track-sprints-jumps')
     expect(boardSpecFor('Baseball').sport).toBe('baseball')
+    expect(boardSpecFor('Ice Hockey').sport).toBe('ice-hockey')
+    expect(boardSpecFor('Cross Country').sport).toBe('cross-country')
     expect(boardSpecFor(null).sport).toBe('basketball')
     expect(boardSpecFor('curling').sport).toBe('basketball')
-    expect(hasBespokeBoard('swimming')).toBe(true)
-    expect(hasBespokeBoard('tennis')).toBe(false)
+    for (const sport of ALL_SPORTS) expect(hasBespokeBoard(sport)).toBe(true)
   })
 
-  it('falls back to a pilot with the same grammar for the other 22 sports', () => {
-    expect(boardSpecFor('softball').sport).toBe('baseball')
-    expect(boardSpecFor('diving').sport).toBe('swimming')
-    expect(boardSpecFor('track-distance').sport).toBe('track-sprints-jumps')
-    expect(boardSpecFor('lacrosse').sport).toBe('soccer')
-    expect(boardSpecFor('tennis').sport).toBe('basketball')
-    // Mat sports finish on a line with no ball, like track.
-    expect(boardSpecFor('wrestling').sport).toBe('track-sprints-jumps')
-    for (const sport of ALL_SPORTS) expect(boardGeometry(sport, 'program').route.length).toBe(3)
+  it('gives every seeded sport its own bespoke board with 3 route legs', () => {
+    for (const sport of ALL_SPORTS) {
+      expect(boardSpecFor(sport).sport).toBe(sport)
+      expect(boardGeometry(sport, 'program').route.length).toBe(3)
+    }
   })
 })
 
 describe('ball and finish grammar', () => {
-  it('gives ball sports a prop and a target, and line sports a run-out and no ball', () => {
-    for (const sport of PILOT_SPORTS) {
-      const spec = BOARD_SPECS[sport]!
+  it('gives ball sports a prop, scoring sports a target, and line/flag sports a run-out', () => {
+    for (const sport of ALL_SPORTS) {
+      const spec = BOARD_SPECS[sport]
       if (spec.ball === 'ball') {
-        expect([sport, !!spec.ballProp, !!spec.target]).toEqual([sport, true, true])
+        expect([sport, !!spec.ballProp]).toEqual([sport, true])
         expect(boardGeometry(sport, 'reveal').ball).not.toBeNull()
       } else {
-        expect([sport, spec.ballProp, !!spec.runOut]).toEqual([sport, undefined, true])
+        expect([sport, spec.ballProp]).toEqual([sport, undefined])
         for (const v of BOARD_VARIANTS) expect([sport, v, boardGeometry(sport, v).ball]).toEqual([sport, v, null])
+      }
+      if (spec.finish === 'scoring') {
+        expect([sport, !!spec.target]).toEqual([sport, true])
+      } else {
+        expect([sport, !!spec.runOut]).toEqual([sport, true])
       }
     }
   })
@@ -114,7 +119,7 @@ describe('ball and finish grammar', () => {
 describe('variants', () => {
   it('shows the legs each stage calls for', () => {
     const expected = { stage1: 0, stage2: 1, stage3: 2, stage4: 3, reveal: 3, program: 3, paywallStill: 3, finishStrip: 1, nextLeg: 2 }
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       for (const v of BOARD_VARIANTS) expect([sport, v, legsOf(boardGeometry(sport, v))]).toEqual([sport, v, expected[v]])
     }
   })
@@ -144,10 +149,10 @@ describe('variants', () => {
   })
 
   it('writes Build, Train, Sharpen and the first event on the reveal and Program', () => {
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       for (const v of ['reveal', 'program'] as const) {
         const texts = boardGeometry(sport, v).labels.map((l) => l.text)
-        expect(texts).toEqual(expect.arrayContaining(['BUILD', 'TRAIN', 'SHARPEN', BOARD_SPECS[sport]!.firstEvent.toUpperCase()]))
+        expect(texts).toEqual(expect.arrayContaining(['BUILD', 'TRAIN', 'SHARPEN', BOARD_SPECS[sport].firstEvent.toUpperCase()]))
       }
       expect(boardGeometry(sport, 'stage4').labels.some((l) => l.id.startsWith('phase'))).toBe(false)
     }
@@ -161,7 +166,7 @@ describe('variants', () => {
   })
 
   it('ends the finish strip with an X in the words colour and Done, no ball and no athlete', () => {
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       const g = boardGeometry(sport, 'finishStrip')
       expect(g.overlay.strokes.map((s) => [s.id, s.paint])).toEqual([['done-x', 'words']])
       expect(g.overlay.labels.map((l) => l.text)).toEqual(['DONE'])
@@ -170,13 +175,13 @@ describe('variants', () => {
   })
 
   it('draws the requested next leg', () => {
-    const g = buildBoard(BOARD_SPECS.soccer!, 'nextLeg', { nextLeg: 2 })
+    const g = buildBoard(BOARD_SPECS.soccer, 'nextLeg', { nextLeg: 2 })
     expect(g.route.map((s) => s.draw !== null)).toEqual([false, false, true])
     expect(g.athlete.path).not.toBeNull()
   })
 
   it('paints only roles; the athlete is a marker dot with no number', () => {
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       for (const v of BOARD_VARIANTS) {
         const { ball, ...rest } = boardGeometry(sport, v)
         expect([sport, v, JSON.stringify(rest).match(/#[0-9a-f]{3,6}\b/i)]).toEqual([sport, v, null])
@@ -190,7 +195,7 @@ describe('variants', () => {
 
 describe('framing', () => {
   it('lays each variant into its frame aspect', () => {
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       expect(boardGeometry(sport, 'program').viewBox).toBe('0 0 340 700')
       for (const [v, f] of [
         ['stage2', BOARD_FRAMES.stage],
@@ -207,7 +212,7 @@ describe('framing', () => {
   })
 
   it('keeps one stage crop for the whole trip so the board never jumps', () => {
-    for (const sport of PILOT_SPORTS) {
+    for (const sport of ALL_SPORTS) {
       const crops = (['stage1', 'stage2', 'stage3', 'stage4', 'reveal'] as const).map((v) => boardGeometry(sport, v).viewBox)
       expect(new Set(crops).size).toBe(1)
     }

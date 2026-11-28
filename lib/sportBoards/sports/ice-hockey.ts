@@ -75,7 +75,7 @@ const goalLine = T + 11 * k
 
 export const iceHockeyBoard: SportBoardSpec = {
   sport: 'ice-hockey',
-  name: 'Ice hockey',
+  name: 'Ice Hockey',
   ...SPORT_BOARDS['ice-hockey'],
   firstEvent: 'First game',
   seed: 41,

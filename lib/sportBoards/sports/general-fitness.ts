@@ -54,7 +54,7 @@ const labels: FieldLabel[] = [0, 5, 10, 15, 20, 25].map((i) => ({ text: `${i}`, 
 
 export const generalFitnessBoard: SportBoardSpec = {
   sport: 'general-fitness',
-  name: 'Training floor',
+  name: 'General Fitness',
   ...SPORT_BOARDS['general-fitness'],
   firstEvent: 'First meet',
   seed: 71,

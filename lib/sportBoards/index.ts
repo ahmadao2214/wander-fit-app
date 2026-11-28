@@ -1,11 +1,33 @@
 import { SPORT_BOARDS } from '../drawingSlots'
 import { resolveSportSlug, type Sport, type SportSlug } from '../sportTokens'
 import { buildBoard, type BuildOptions } from './build'
+import { badmintonBoard } from './sports/badminton'
 import { baseballBoard } from './sports/baseball'
 import { basketballBoard } from './sports/basketball'
+import { cheerleadingBoard } from './sports/cheerleading'
+import { cricketBoard } from './sports/cricket'
+import { crossCountryBoard } from './sports/cross-country'
+import { divingBoard } from './sports/diving'
+import { fieldHockeyBoard } from './sports/field-hockey'
+import { footballBoard } from './sports/football'
+import { generalFitnessBoard } from './sports/general-fitness'
+import { golfBoard } from './sports/golf'
+import { gymnasticsBoard } from './sports/gymnastics'
+import { iceHockeyBoard } from './sports/ice-hockey'
+import { lacrosseBoard } from './sports/lacrosse'
+import { martialArtsBoard } from './sports/martial-arts'
+import { racquetballBoard } from './sports/racquetball'
+import { rugbyBoard } from './sports/rugby'
 import { soccerBoard } from './sports/soccer'
+import { softballBoard } from './sports/softball'
 import { swimmingBoard } from './sports/swimming'
+import { tennisBoard } from './sports/tennis'
+import { trackDistanceBoard } from './sports/track-distance'
 import { trackSprintsJumpsBoard } from './sports/track-sprints-jumps'
+import { ultimateFrisbeeBoard } from './sports/ultimate-frisbee'
+import { volleyballBoard } from './sports/volleyball'
+import { weightliftingBoard } from './sports/weightlifting'
+import { wrestlingBoard } from './sports/wrestling'
 import type { BoardGeometry, BoardVariant, SportBoardSpec } from './types'
 
 export * from './types'
@@ -13,38 +35,47 @@ export { buildBoard, cropBleed, cropFor, dayTickPoints, frameContent, labelBox, 
 export { athletePointAt, drawEase, pointAlong, progressAt } from './timing'
 export { seededRandom, sample, flatten, wobble, toD, boundsOf, pathPoints } from './wobble'
 
-/** The Gate 2 pilot. The other 22 sports wait for the founder's nod on this grammar. */
+/** The five Gate 2 pilot sports (featured in the compact Pilot Contact Sheet). */
 export const PILOT_SPORTS = ['basketball', 'soccer', 'track-sprints-jumps', 'baseball', 'swimming'] as const satisfies readonly SportSlug[]
 
-export const BOARD_SPECS: Readonly<Partial<Record<SportSlug, SportBoardSpec>>> = {
+/** Every seeded sport has its own bespoke declarative board spec (Decision 1B). */
+export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   basketball: basketballBoard,
   soccer: soccerBoard,
   'track-sprints-jumps': trackSprintsJumpsBoard,
+  football: footballBoard,
   baseball: baseballBoard,
+  softball: softballBoard,
+  volleyball: volleyballBoard,
+  tennis: tennisBoard,
+  badminton: badmintonBoard,
+  racquetball: racquetballBoard,
+  lacrosse: lacrosseBoard,
+  'field-hockey': fieldHockeyBoard,
+  rugby: rugbyBoard,
+  'ultimate-frisbee': ultimateFrisbeeBoard,
+  cricket: cricketBoard,
+  'ice-hockey': iceHockeyBoard,
   swimming: swimmingBoard,
+  diving: divingBoard,
+  'track-distance': trackDistanceBoard,
+  'cross-country': crossCountryBoard,
+  golf: golfBoard,
+  wrestling: wrestlingBoard,
+  'martial-arts': martialArtsBoard,
+  gymnastics: gymnasticsBoard,
+  cheerleading: cheerleadingBoard,
+  weightlifting: weightliftingBoard,
+  'general-fitness': generalFitnessBoard,
 }
 
 export function hasBespokeBoard(sport: Sport | string | null | undefined): boolean {
   return BOARD_SPECS[resolveSportSlug(sport)] !== undefined
 }
 
-/**
- * The board spec a sport draws. A sport with no bespoke board yet borrows a
- * pilot board with the same grammar: the same surface first, then the same
- * finish and ball, then basketball. Colour still comes from the sport's own
- * theme, so the borrowed board is painted in that sport's marker.
- */
+/** The bespoke board spec for a sport (aliases and unknowns resolve via resolveSportSlug). */
 export function boardSpecFor(sport: Sport | string | null | undefined): SportBoardSpec {
-  const slug = resolveSportSlug(sport)
-  const own = BOARD_SPECS[slug]
-  if (own) return own
-  const wanted = SPORT_BOARDS[slug]
-  const pilots = PILOT_SPORTS.map((s) => BOARD_SPECS[s]!)
-  return (
-    pilots.find((p) => p.surface === wanted.surface) ??
-    pilots.find((p) => p.finish === wanted.finish && p.ball === wanted.ball) ??
-    basketballBoard
-  )
+  return BOARD_SPECS[resolveSportSlug(sport)]
 }
 
 const cache = new Map<string, BoardGeometry>()

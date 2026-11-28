@@ -68,7 +68,7 @@ lines.push({
 
 export const trackDistanceBoard: SportBoardSpec = {
   sport: 'track-distance',
-  name: 'Distance',
+  name: 'Track Distance',
   ...SPORT_BOARDS['track-distance'],
   firstEvent: 'First meet',
   seed: 37,
