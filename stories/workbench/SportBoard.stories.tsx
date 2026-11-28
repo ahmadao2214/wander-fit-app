@@ -1,5 +1,5 @@
-import React from 'react'
-import { ScrollView } from 'react-native'
+import React, { useState } from 'react'
+import { Pressable, ScrollView } from 'react-native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { Text, View, XStack, YStack } from 'tamagui'
 import { expect, within } from 'storybook/test'
@@ -16,6 +16,49 @@ import { sportTheme } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { SPORT_NAMES } from './frame/sports'
 import { useFrame, type FrameColor } from './frame/StoryFrame'
+
+const VARIANT_META: Record<BoardVariant, { title: string; animated: boolean }> = {
+  stage1: { title: 'Stage 1', animated: true },
+  stage2: { title: 'Stage 2', animated: true },
+  stage3: { title: 'Stage 3', animated: true },
+  stage4: { title: 'Stage 4', animated: true },
+  reveal: { title: 'Reveal', animated: true },
+  program: { title: 'Program', animated: false },
+  paywallStill: { title: 'Paywall Still', animated: false },
+  finishStrip: { title: 'Finish Strip', animated: true },
+  nextLeg: { title: 'Next Leg', animated: true },
+}
+
+function ToolbarPill({
+  label,
+  active = false,
+  onPress,
+  palette,
+  testID,
+}: {
+  label: string
+  active?: boolean
+  onPress: () => void
+  palette: ReturnType<typeof useFrame>['palette']
+  testID?: string
+}) {
+  return (
+    <Pressable onPress={onPress} testID={testID} accessibilityRole="button">
+      <View
+        px="$3"
+        py="$2"
+        rounded="$2"
+        bg={active ? palette.board : palette.button}
+        borderWidth={1.5}
+        borderColor={active ? palette.marker : palette.text}
+      >
+        <Text fontSize={13} fontWeight="700" color={palette.text}>
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  )
+}
 
 function PendingBoardNotice({ sport, scheme, sportName, palette }: ReturnType<typeof useFrame>) {
   const t = sportTheme(sport, scheme)
@@ -66,28 +109,62 @@ function PendingBoardNotice({ sport, scheme, sportName, palette }: ReturnType<ty
 
 function PilotContactSheet() {
   const { scheme, palette } = useFrame()
+  const [pilotVariant, setPilotVariant] = useState<'program' | 'reveal'>('program')
+  const [replayTick, setReplayTick] = useState(0)
+
+  const selectVariant = (next: 'program' | 'reveal') => {
+    setPilotVariant(next)
+    if (next === 'reveal') setReplayTick((n) => n + 1)
+  }
 
   return (
     <ScrollView
       testID="pilot-contact-sheet"
-      contentContainerStyle={{ padding: 14, paddingTop: 68, paddingBottom: 42, gap: 12 }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}
     >
-      <YStack gap="$1">
-        <Text
-          fontFamily="$display"
-          fontSize={28}
-          lineHeight={34}
-          fontWeight="700"
-          color={palette.text}
-        >
-          5-SPORT PILOT BOARDS
-        </Text>
-        <Text fontSize={13} color={palette.text} opacity={0.72}>
-          {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · Gate 2 grammar check
-        </Text>
-      </YStack>
+      <XStack flexWrap="wrap" items="center" justify="space-between" gap="$3">
+        <YStack gap="$1">
+          <Text
+            fontFamily="$display"
+            fontSize={28}
+            lineHeight={34}
+            fontWeight="700"
+            color={palette.text}
+          >
+            5-SPORT PILOT BOARDS
+          </Text>
+          <Text fontSize={13} color={palette.text} opacity={0.8}>
+            {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · Side-by-side pilot comparison
+          </Text>
+        </YStack>
 
-      <YStack gap="$3">
+        <XStack flexWrap="wrap" items="center" gap="$2">
+          <ToolbarPill
+            label="Program (still)"
+            active={pilotVariant === 'program'}
+            onPress={() => selectVariant('program')}
+            palette={palette}
+            testID="pilot-mode-program"
+          />
+          <ToolbarPill
+            label="Reveal (animated)"
+            active={pilotVariant === 'reveal'}
+            onPress={() => selectVariant('reveal')}
+            palette={palette}
+            testID="pilot-mode-reveal"
+          />
+          {pilotVariant === 'reveal' ? (
+            <ToolbarPill
+              label="Replay"
+              onPress={() => setReplayTick((n) => n + 1)}
+              palette={palette}
+              testID="pilot-replay"
+            />
+          ) : null}
+        </XStack>
+      </XStack>
+
+      <XStack flexWrap="wrap" gap="$3" items="stretch">
         {PILOT_SPORTS.map((slug) => {
           const spec = boardSpecFor(slug)
           const t = sportTheme(slug, scheme)
@@ -101,27 +178,29 @@ function PilotContactSheet() {
               bg={t.boardSurface.hex as FrameColor}
               borderWidth={1}
               borderColor={palette.text}
+              style={{ flexGrow: 1, flexBasis: 185, minWidth: 175, maxWidth: 260 }}
             >
-              <XStack items="center" justify="space-between">
+              <YStack gap="$0.5">
                 <Text fontSize={14} fontWeight="700" color={palette.text}>
                   {SPORT_NAMES[slug]}
                 </Text>
                 <Text fontSize={12} fontWeight="600" color={t.marker.hex as FrameColor}>
                   {spec.surface} · {spec.finish}
                 </Text>
-              </XStack>
-              <View rounded="$2" overflow="hidden">
+              </YStack>
+              <View rounded="$2" overflow="hidden" flex={1} justify="center">
                 <SportBoard
+                  key={pilotVariant === 'reveal' ? `${slug}-${replayTick}` : slug}
                   sport={slug}
                   scheme={scheme}
-                  variant="program"
+                  variant={pilotVariant}
                   testID={`pilot-board-${slug}`}
                 />
               </View>
             </YStack>
           )
         })}
-      </YStack>
+      </XStack>
     </ScrollView>
   )
 }
@@ -176,39 +255,125 @@ function ActiveSportProgram() {
 function ActiveSportAllVariants() {
   const frame = useFrame()
   const { sport, scheme, sportName, palette } = frame
+  const [replayAllTick, setReplayAllTick] = useState(0)
+  const [cardTicks, setCardTicks] = useState<Partial<Record<BoardVariant, number>>>({})
+
   if (!hasBespokeBoard(sport)) {
     return <PendingBoardNotice {...frame} />
+  }
+
+  const t = sportTheme(sport, scheme)
+  const replayOne = (variant: BoardVariant) => {
+    setCardTicks((prev) => ({ ...prev, [variant]: (prev[variant] ?? 0) + 1 }))
   }
 
   return (
     <ScrollView
       testID="all-variants-list"
-      contentContainerStyle={{ padding: 14, paddingTop: 68, paddingBottom: 42, gap: 12 }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}
     >
-      <Text
-        fontFamily="$display"
-        fontSize={28}
-        lineHeight={34}
-        fontWeight="700"
-        color={palette.text}
-      >
-        {sportName.toUpperCase()} · 9 VARIANTS
-      </Text>
-      {BOARD_VARIANTS.map((variant: BoardVariant) => (
-        <YStack key={variant} gap="$1.5">
-          <Text fontSize={12} fontWeight="600" color={palette.text} opacity={0.72}>
-            {variant}
+      <XStack flexWrap="wrap" items="center" justify="space-between" gap="$3">
+        <YStack gap="$0.5">
+          <Text
+            fontFamily="$display"
+            fontSize={28}
+            lineHeight={34}
+            fontWeight="700"
+            color={palette.text}
+          >
+            {sportName.toUpperCase()} · 9 VARIANTS
           </Text>
-          <View rounded="$2" overflow="hidden">
-            <SportBoard
-              sport={sport}
-              scheme={scheme}
-              variant={variant}
-              testID={`variant-board-${variant}`}
-            />
-          </View>
+          <Text fontSize={13} color={palette.text} opacity={0.8}>
+            {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · Click any animated card or
+            Replay all
+          </Text>
         </YStack>
-      ))}
+
+        <ToolbarPill
+          label="Replay animations"
+          onPress={() => setReplayAllTick((n) => n + 1)}
+          palette={palette}
+          testID="variants-replay-all"
+        />
+      </XStack>
+
+      <XStack flexWrap="wrap" gap="$3" items="stretch">
+        {BOARD_VARIANTS.map((variant: BoardVariant) => {
+          const info = VARIANT_META[variant]
+          const boardKey = info.animated
+            ? `${variant}-${replayAllTick}-${cardTicks[variant] ?? 0}`
+            : variant
+          const previewStyle =
+            variant === 'program'
+              ? { width: 104, height: 214 }
+              : variant === 'finishStrip' || variant === 'nextLeg'
+                ? { width: '100%' as const }
+                : { width: 185, height: 180 }
+
+          const card = (
+            <YStack
+              gap="$2"
+              p="$2.5"
+              rounded="$3"
+              bg={t.boardSurface.hex as FrameColor}
+              borderWidth={1}
+              borderColor={palette.text}
+              flex={1}
+            >
+              <XStack items="center" justify="space-between" gap="$2">
+                <Text fontSize={13} fontWeight="700" color={palette.text}>
+                  {info.title}
+                </Text>
+                <Text
+                  fontSize={11}
+                  fontWeight="700"
+                  color={(info.animated ? t.marker.hex : palette.text) as FrameColor}
+                  opacity={info.animated ? 1 : 0.8}
+                >
+                  {info.animated ? 'Animated' : 'Still'}
+                </Text>
+              </XStack>
+              <View
+                height={216}
+                items="center"
+                justify="center"
+                rounded="$2"
+                overflow="hidden"
+                bg={t.boardSurface.hex as FrameColor}
+              >
+                <SportBoard
+                  key={boardKey}
+                  sport={sport}
+                  scheme={scheme}
+                  variant={variant}
+                  testID={`variant-board-${variant}`}
+                  style={previewStyle}
+                />
+              </View>
+            </YStack>
+          )
+
+          return (
+            <View
+              key={variant}
+              style={{ flexGrow: 1, flexBasis: 205, minWidth: 195, maxWidth: 260 }}
+            >
+              {info.animated ? (
+                <Pressable
+                  onPress={() => replayOne(variant)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Replay ${info.title} animation`}
+                  style={{ flex: 1 }}
+                >
+                  {card}
+                </Pressable>
+              ) : (
+                card
+              )}
+            </View>
+          )
+        })}
+      </XStack>
     </ScrollView>
   )
 }
@@ -245,6 +410,7 @@ export const ProgramAndStrip: StoryObj<typeof meta> = {
 
 export const PilotContactSheetStory: StoryObj<typeof meta> = {
   name: 'Pilot Contact Sheet (5 Sports)',
+  parameters: { frame: 'fluid' },
   render: () => <PilotContactSheet />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -257,6 +423,7 @@ export const PilotContactSheetStory: StoryObj<typeof meta> = {
 
 export const AllNineVariants: StoryObj<typeof meta> = {
   name: 'All 9 Variants',
+  parameters: { frame: 'fluid' },
   render: () => <ActiveSportAllVariants />,
   play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)

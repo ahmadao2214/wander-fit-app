@@ -63,11 +63,12 @@ const preview: Preview = {
     },
   ],
   decorators: [
-    (Story, { globals }) => {
+    (Story, { globals, parameters }) => {
       const sport = isSportSlug(globals.sport) ? globals.sport : DEFAULT_SPORT
       const scheme = isScheme(globals.scheme) ? globals.scheme : DEFAULT_SCHEME
+      const mode = parameters?.frame === 'fluid' ? 'fluid' : 'phone'
       return (
-        <StoryFrame sport={sport} scheme={scheme}>
+        <StoryFrame sport={sport} scheme={scheme} mode={mode}>
           <Story />
         </StoryFrame>
       )

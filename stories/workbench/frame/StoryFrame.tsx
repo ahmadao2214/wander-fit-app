@@ -73,10 +73,13 @@ export function framePalette(sport: SportSlug, scheme: Scheme): FramePalette {
 export function StoryFrame({
   sport,
   scheme,
+  mode = 'phone',
   children,
 }: {
   sport: SportSlug
   scheme: Scheme
+  /** 'phone' locks to 402×874 (iPhone 17 Pro). 'fluid' fills the browser window for galleries/contact sheets. */
+  mode?: 'phone' | 'fluid'
   children: React.ReactNode
 }) {
   const palette = framePalette(sport, scheme)
@@ -87,6 +90,20 @@ export function StoryFrame({
     scheme,
     palette,
   }
+  const frameStyle =
+    mode === 'fluid'
+      ? {
+          width: '100%' as const,
+          minHeight: FRAME.height,
+          flex: 1,
+          backgroundColor: palette.background,
+        }
+      : {
+          width: FRAME.width,
+          height: FRAME.height,
+          backgroundColor: palette.background,
+          overflow: 'hidden' as const,
+        }
   return (
     <SafeAreaFrameContext.Provider value={SAFE_AREA_FRAME}>
       <SafeAreaInsetsContext.Provider value={FRAME_INSETS}>
@@ -96,15 +113,7 @@ export function StoryFrame({
           <Theme name={scheme}>
             <Theme name={sportThemeKey(sport)}>
               <FrameContext.Provider value={value}>
-                <View
-                  testID="story-frame"
-                  style={{
-                    width: FRAME.width,
-                    height: FRAME.height,
-                    backgroundColor: palette.background,
-                    overflow: 'hidden',
-                  }}
-                >
+                <View testID="story-frame" style={frameStyle}>
                   {children}
                 </View>
               </FrameContext.Provider>
