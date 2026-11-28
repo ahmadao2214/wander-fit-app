@@ -233,8 +233,8 @@ describe('framing', () => {
       }
 
       const baseball = boardGeometry('baseball', v)
-      // Baseball infield dirt arc bottom sits at y = 104 + 60.5*1.5 + 95*1.5 ≈ 337.25.
-      expect(baseball.crop.y + baseball.crop.h).toBeGreaterThanOrEqual(338)
+      // Baseball full outfield wall centre sits at y = 0.5*258 + 0.5*532 = 395.
+      expect(baseball.crop.y + baseball.crop.h).toBeGreaterThanOrEqual(395)
 
       const swimming = boardGeometry('swimming', v)
       // Swimming starting blocks top sits at y = 76 - 14 = 62.
