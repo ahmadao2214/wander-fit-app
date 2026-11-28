@@ -1,38 +1,110 @@
 # Design
 
-Follow this file. Do not ask. Colour comes from `sportTheme(sport, scheme)` in `lib/sportTokens.ts`. Sports are `basketball`, `soccer`, and `track`. Schemes are `chalkboard` and `whiteboard`. A sport, scheme, role, or colour that function does not return does not exist.
+Follow this file. Do not open the decisions log to paint a screen. Colour comes from `sportTheme(sport, scheme)` in `lib/sportTokens.ts`, which generates perceptually uniform OKLCH pairs for all 27 seeded sports across `chalkboard` and `whiteboard` (starting from the 3 reference masters `basketball`, `soccer`, and `track`). A paint role that function does not return does not exist.
 
-Paint with the role tokens. A raw hex is a bug. Electric Blue `#2563EB` is not a role. A phase has no fill. Build, Train, and Sharpen are words. GPP, SPP, and SSP are those same words.
+`lib/directionB.ts` is old copy and not the system.
 
-## Roles
+Paint with the role tokens. A raw hex in a screen is a bug. Electric Blue `#2563EB` is not a role. A phase has no fill. The phase words are Build, Train, and Sharpen. GPP, SPP, and SSP are those same words, in that order.
 
-`sportTheme` in `lib/sportTokens.ts` returns these roles and no others.
+**Boards & Source of Truth (Founder Decisions 1B + 2B):**
+- **27 bespoke parametric sport boards (1B):** Every seeded sport gets its own `(marker, boardSurface)` OKLCH pair and its own parametric playing-surface drawing compiled through the shared `SLOT_TABLE` grammar in `lib/drawingSlots.ts` (`surface`, `marker`, `finish`, `athlete`, optional `ball`) on the shared `0 0 340 700` portrait coordinate system, keeping the 3-leg play route grammar from `lib/originalPlay.ts`.
+- **Figma = Design Intent contract; Storybook = Exhaustive Source of Truth (2B):** Figma file `gK252qSTkr3F7wLEyHXFZ6` stays frozen at 6 variable modes (`Basketball`, `Soccer`, `Track` × `Chalkboard`/`Whiteboard`) and 78 canonical reference frames (respecting Figma's 10-mode-per-collection plan cap). Storybook (`@storybook/react-native-web-vite`) is the living, exhaustive 27-sport × 2-scheme workbench for every component, board, and screen, with iOS Simulator spot-checks for native parity.
 
-- `marker` — the sport pen, from `lib/sportTokens.ts`. The route, the chosen item, the hero number, and the athlete dot.
-- `boardSurface` — the board surface, from `lib/sportTokens.ts`. The ground of a board screen. It may carry the sport hue.
-- `ink` — neutral dark, from `lib/sportTokens.ts`. Words on a whiteboard. The button label on a chalkboard.
-- `chalk` — neutral light, from `lib/sportTokens.ts`. Words on a chalkboard. The button label on a whiteboard.
-- `button` — the neutral button, from `lib/sportTokens.ts`. The face is `chalk` on a chalkboard and `ink` on a whiteboard.
-- `instrumentBackground` — neutral ground, from `lib/sportTokens.ts`. The ground of an instrument screen.
+Season length, price, and the plan after the first game are undecided. Do not write them into a screen.
+
+## Colour roles
+
+`sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
+
+- `marker` — the sport pen. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), and the scorebug week number. One sport colour on a screen, in those places.
+- `boardSurface` — the ground of a board screen, and the ground of a play still or a finish strip. It may carry the sport hue.
+- `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
+- `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
+- `button` — the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
+- `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
+
+Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
+
+In the Figma file `gK252qSTkr3F7wLEyHXFZ6`, collection `Sport` (frozen at 6 reference modes), the same colours are bound under shorter names. `board` is `boardSurface`. `instrument` is `instrumentBackground`. `words` is the words pair. `buttonLabel` is the filled button’s label. Those two are aliases of `chalk` and `ink`, not new paint. Modes are `Basketball Chalkboard`, `Basketball Whiteboard`, `Soccer Chalkboard`, `Soccer Whiteboard`, `Track Chalkboard`, and `Track Whiteboard`. Only `marker` and `board` change with the sport. In Tamagui (`tamagui.config.ts`), register only 2 base schemes (`chalkboard`, `whiteboard`) plus 54 minimal 2-key nested sub-themes (`chalkboard_<sportKey>`, `whiteboard_<sportKey>` overriding `marker` and `boardSurface` only — single-segment sport keys with no internal underscores).
+
+## Type roles
+
+Two faces. Do not add another headline face.
+
+- Headline face is Barlow Condensed. Use it for the one Display on a screen, and for the scorebug week number. Decision: lettering is the app’s normal type, with Barlow Condensed headlines. The First Run’s opening seconds may draw a word or two by hand as the board is drawn. That drawing is not a typeface.
+- Body face is Plus Jakarta Sans. Recorded from `bodyFont` in `tamagui.config.ts` (`family: 'PlusJakartaSans'`, weights 400, 500, 600, 700). `components/Typography.tsx` sets Title, SectionTitle, Body, Supporting, and Caption to `$body`, which is that font. The files that load the faces are `tamagui.config.ts` and `app/_layout.tsx`.
+
+`$heading` in `tamagui.config.ts` is Bebas Neue. It is the previous display face. Headlines in this system are Barlow Condensed.
+
+Sizes are `TYPE_SCALE` in `lib/typeScale.ts`, in points:
+
+| Role | Face | Size / leading | When to use |
+|---|---|---|---|
+| Display | Barlow Condensed | 28 / 34 | The one screen title |
+| Title | Plus Jakarta Sans Bold | 24 / 30 | A person’s name, or a detail screen’s heading under the title |
+| Section | Plus Jakarta Sans SemiBold | 18 / 24 | A group of content on a screen |
+| Body | Plus Jakarta Sans | 16 / 24 | Values, rows, and controls |
+| Supporting | Plus Jakarta Sans | 14 / 20 | A secondary line under a row or value |
+| Caption | Plus Jakarta Sans | 12 / 16 | A nonessential note. Never below 12 |
+
+Numbers the athlete counts (the scorebug, a load, reps, a set index) use tabular figures. In code that is `numeric` in `components/Typography.tsx` (`fontVariant: ['tabular-nums']`).
 
 ## Which screen
 
-Does the athlete look at the play?
+A board screen answers yes to “is the athlete looking at the play?” Its ground is `boardSurface`. Draw `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. The athlete’s mark is a plain dot filled with `marker` and no number.
 
-- Yes: a board screen.
-- No: an instrument screen.
+An instrument screen’s ground is `instrumentBackground`. It has no `svg`, no route, and no court.
 
-A board screen is Program, and the trip on First Run. Paint the background with `boardSurface`. Draw the play with `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. Words are `chalk` on a chalkboard and `ink` on a whiteboard. One neutral button uses `button`.
+| Screen | Class | What to draw |
+|---|---|---|
+| Splash | Instrument | A static mark. No play. |
+| First Run | Board | The play, as the trip. |
+| Sport | Instrument | The sport question. No play. |
+| First-game date | Instrument | A date. No week-count chips. No play. |
+| Days | Instrument | The days question. No play. |
+| About | Instrument | The about question. No play. |
+| Sign in | Instrument | No play. |
+| Save plan | Instrument | No play. |
+| Today | Instrument | No play. The scorebug sits here. |
+| Program | Board | The play already drawn. Weeks 1–4 stay in the words. The scorebug sits here. No calendar on the play. |
+| Workout detail | Instrument | The session’s lifts. No play. |
+| Exercise detail | Instrument | One lift. No play. |
+| Execute | Instrument | The lift, the set, the reps, the load. No court. |
+| Set edit | Instrument | A sheet on Execute. No court. |
+| Finish strip | Instrument summary, with a strip | The summary ground is `instrumentBackground`. On it, a strip of the first leg on `boardSurface`, one X in the words colour, and Done. Not a full court. Not its own route. |
+| History empty | Board | The play already drawn, before the first session. |
+| History | Instrument | A session in the list. No play. |
+| Check-in | Instrument | No play. |
+| Reassessment | Instrument | The result in words. When the athlete moves on from a new phase, the next leg draws on this same screen. That moment is not a second route. |
+| Profile | Instrument | No play. |
+| Understanding your numbers | Instrument | The expanded section. Not its own route. No play. |
+| Training Science | Instrument | No play. Phases are the words Build, Train, Sharpen. |
+| Max sheet | Instrument | A sheet on Profile. No play. |
+| Settings | Instrument | No play. |
+| Paywall | Instrument | A still of the athlete’s play, on the instrument ground. The still’s own ground is `boardSurface`. |
+| Landing | Board | The scene is the play. |
 
-Program shows that play already drawn. The trip plays on First Run and again only when the season changes. Use the route in `lib/originalPlay.ts`. Draw no second route.
+Changing sport, days, or the season redraws the First Run play. It does not add a screen. Reaching the first game is a payoff on the play that already exists. What runs after that game is undecided, so do not design it.
 
-An instrument screen is Execute, Set Edit, or a press. Paint the background with `instrumentBackground`. Words are `chalk` on a chalkboard and `ink` on a whiteboard. Show the lift, the set, the reps, and the load. One neutral button uses `button`. The screen has no `svg`, no route, and no court.
+Execute and Set edit never get a court. History empty is the only empty state that gets the board.
+
+## The scorebug
+
+Today and Program only. Three cells, and each one can change.
+
+- Week. The number is `marker`, Barlow Condensed, tabular. The label “Week” is the words.
+- Phase. Words, including the position, as in `Build 1/3`. Build, Train, and Sharpen have no fill.
+- Time. Words. With a first-game date, show weeks, and show days in the last two weeks. The readout is `gameReadout` and `thirdCell` in `lib/todayScorebug.ts`. With no set season, the third cell shows plan progress. After the first game, the third cell reads “In season, week 1”. What that season contains is undecided.
+
+Labels are uppercase Caption with loosened tracking (`letter-spacing: 0.08em`, as `.lab` in `lib/todayScorebug.ts`). Every number in the bug is tabular. Tapping the bug on Today opens Program. Opening Today plays nothing. At large text the bug wraps to two rows.
+
+Sport and days-a-week are not cells.
 
 ## Button
 
-The neutral button is the one action on the screen. A second action is text, or it waits. No other button variant exists.
+One filled button is the one action on the screen. A second action is text in the words colour: no fill, no stroke. The names main, line, and quiet are not variants.
 
-The face is `theme.button` from `lib/sportTokens.ts`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14.
+The face is `theme.button`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14. A control is at least 44pt tall.
 
 ```tsx
 const theme = sportTheme('basketball', 'chalkboard')
@@ -49,6 +121,21 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 The second block is wrong. `marker` is the pen. `#2563EB` is Electric Blue. A phase name is never a fill.
 
+A chosen item uses `marker` as a stroke or as the label colour. It does not get a second filled button.
+
+## Not colour roles
+
+Muted text, dividers, the sheet ground, and the tab bar are not tokens. Use the words, or a ground that already exists.
+
+- Muted text is the words at opacity 0.72. Use it for Supporting lines, section labels, and the key in a fact pair. The headline, the filled button’s label, and a number the athlete lifts to stay at full opacity. 0.72 is the secondary opacity in `lib/run3Harness.ts`. On both schemes it stays above 4.5:1 on `boardSurface` and on `instrumentBackground`.
+- A divider is a 1px line in the words at opacity 0.72. Same line weight on a board and on an instrument. It is not a gray.
+- The sheet ground is `instrumentBackground`. Radius is 16 (`RADIUS_ROLES.sheet` in `lib/spaceScale.ts`). The scrim behind the sheet is not a token: on a chalkboard it is `instrumentBackground` at opacity 0.72, and on a whiteboard it is `ink` at opacity 0.72 (`lib/programHarness.ts`, `lib/run3Harness.ts`). The grab is the words at opacity 0.4.
+- The tab bar is not a token. It has no fill of its own. It sits on the screen’s ground. The four tabs are Today, Program, History, and Profile, and only those screens carry them. The active label is `marker`. An inactive label is the words at opacity 0.72.
+
+Status is not a colour role. On the drawing, done is an X in the words colour. In a row, done is the word Done in the words colour. Do not paint a status green, and do not invent an amber or a red. Due and missed stay words until a founder nod adds a role to `sportTheme`.
+
+Chalk texture stays at 5% or less. A label that crosses a line gets an opaque halo of `boardSurface`.
+
 ## Motion
 
 Durations live on `MOTION` in `lib/motion.ts`.
@@ -58,7 +145,9 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - Reduced motion is 0 ms. The board is already drawn, fades included. `button.press` animation is `none`.
 - Bounce is 0.
 
-## Instrument screen
+One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
+
+## Instrument example
 
 Execute is the instrument. Copy these roles. Add no court.
 
@@ -77,4 +166,8 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 ## Slots
 
-A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`. Shared slots are surface, marker, finish, and the athlete dot. The dot is filled with `marker` and has no number. Basketball and soccer finish by scoring and may show a ball. Track finishes on the line and has no ball.
+A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`. Shared slots are surface, marker, finish, and the athlete dot. The dot is filled with `marker` and has no number. Ball/scoring sports finish by scoring (hoop, goal, endzone, home plate, net) and may show a ball/puck. Non-scoring sports finish on a line (track, pool, mat/floor) or a flag (cross country, golf) and carry no ball (except golf). Track's picker icon (`Icon/Sport/Track` in Figma) uses the founder-approved full-color stadium track oval rather than a hurdle.
+
+## Read aloud
+
+Each board reads aloud as one plain sentence. The drawing is hidden from the screen reader. A marker move is announced once. No answer or status is shown by the drawing alone. Nothing on the drawing is tappable by itself.
