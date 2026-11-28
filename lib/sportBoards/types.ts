@@ -130,6 +130,8 @@ export type SportBoardSpec = SportBoard & {
   ballRest?: Pt
   /** Line sports: where the athlete rests after the finish. */
   runOut?: Pt
+  /** Optional court/field landmark bounds that stage and paywall crops must keep inside the frame. */
+  frameBounds?: Box
 }
 
 // ---------- computed geometry (what the component draws)

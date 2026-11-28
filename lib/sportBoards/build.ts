@@ -275,10 +275,11 @@ export function frameContent(spec: SportBoardSpec, frame: keyof typeof BOARD_FRA
   if (spec.runOut) box = merge(box, boundsOf([spec.runOut]))
   box = padBox(box, ATHLETE_R + 4)
   for (const f of spec.finishMarks) box = merge(box, padBox(boundsOf(pathPoints(f.d)), 4))
+  if (spec.frameBounds) box = merge(box, spec.frameBounds)
+  for (const l of spec.labels ?? []) box = merge(box, labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
   if (frame === 'stage') {
     const labels = placeLabels(spec, legs)
     for (const l of [labels.finish, ...labels.phases]) box = merge(box, l.box)
-    for (const l of spec.labels ?? []) box = merge(box, labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
   }
   return box
 }

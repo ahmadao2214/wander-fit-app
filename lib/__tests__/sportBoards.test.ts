@@ -221,6 +221,30 @@ describe('framing', () => {
     expect(cropFor(tall, 370 / 124, false).rotate).toBe(0)
     expect(turn({ x: 0, y: 700 })).toEqual({ x: 0, y: 0 })
   })
+
+  it('keeps key landmarks (track oval top, baseball infield arc, swimming blocks, field labels) inside stage and paywall crops', () => {
+    for (const v of ['stage1', 'reveal', 'paywallStill'] as const) {
+      const track = boardGeometry('track-sprints-jumps', v)
+      // Track outer oval top curve sits at y = 166 - 102 = 64.
+      expect(track.crop.y).toBeLessThanOrEqual(64)
+      // Track FINISH label sits inside the crop on paywallStill too.
+      for (const label of track.labels) {
+        expect(label.halo.x1).toBeLessThanOrEqual(track.crop.x + track.crop.w + 0.5)
+      }
+
+      const baseball = boardGeometry('baseball', v)
+      // Baseball infield dirt arc bottom sits at y = 104 + 60.5*1.5 + 95*1.5 ≈ 337.25.
+      expect(baseball.crop.y + baseball.crop.h).toBeGreaterThanOrEqual(338)
+
+      const swimming = boardGeometry('swimming', v)
+      // Swimming starting blocks top sits at y = 76 - 14 = 62.
+      expect(swimming.crop.y).toBeLessThanOrEqual(62)
+
+      const basketball = boardGeometry('basketball', v)
+      // Basketball top baseline sits at y = 64.
+      expect(basketball.crop.y).toBeLessThanOrEqual(64)
+    }
+  })
 })
 
 describe('chalk hand', () => {

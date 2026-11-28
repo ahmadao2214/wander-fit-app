@@ -67,6 +67,8 @@ export const basketballBoard: SportBoardSpec = {
   },
   target: { x: cx, y: T + 5.25 * k },
   shotStop: 9,
+  // Keep the top baseline and backboard inside stage and paywall frames.
+  frameBounds: { x0: L - 4, y0: T - 6, x1: R + 4, y1: 404 },
   ballProp: {
     name: 'basketball',
     r: 7.5,

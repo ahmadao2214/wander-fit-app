@@ -84,6 +84,8 @@ export const baseballBoard: SportBoardSpec = {
   target: { x: home.x, y: home.y },
   shotStop: 2,
   ballRest: { x: home.x - 26, y: home.y - 12 },
+  // Keep home plate, batter's boxes, and the full infield dirt arc inside stage and paywall frames.
+  frameBounds: { x0: L, y0: home.y - 26, x1: R, y1: Math.ceil(mound.y + skinR + 12) },
   ballProp: {
     name: 'baseball',
     r: 6,

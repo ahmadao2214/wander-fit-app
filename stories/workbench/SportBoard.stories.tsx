@@ -34,14 +34,22 @@ function ToolbarPill({
   active = false,
   onPress,
   palette,
+  scheme,
+  sport,
   testID,
 }: {
   label: string
   active?: boolean
   onPress: () => void
   palette: ReturnType<typeof useFrame>['palette']
+  scheme: ReturnType<typeof useFrame>['scheme']
+  sport: ReturnType<typeof useFrame>['sport']
   testID?: string
 }) {
+  const t = sportTheme(sport, scheme)
+  // palette.button is the inverted neutral button surface (chalk on chalkboard, ink on whiteboard),
+  // so text on top of it uses the opposite ink/chalk token for crisp contrast.
+  const buttonInk = (scheme === 'chalkboard' ? t.ink.hex : t.chalk.hex) as FrameColor
   return (
     <Pressable onPress={onPress} testID={testID} accessibilityRole="button">
       <View
@@ -50,9 +58,9 @@ function ToolbarPill({
         rounded="$2"
         bg={active ? palette.board : palette.button}
         borderWidth={1.5}
-        borderColor={active ? palette.marker : palette.text}
+        borderColor={active ? palette.marker : palette.button}
       >
-        <Text fontSize={13} fontWeight="700" color={palette.text}>
+        <Text fontSize={13} fontWeight="700" color={active ? palette.text : buttonInk}>
           {label}
         </Text>
       </View>
@@ -108,7 +116,7 @@ function PendingBoardNotice({ sport, scheme, sportName, palette }: ReturnType<ty
 }
 
 function PilotContactSheet() {
-  const { scheme, palette } = useFrame()
+  const { sport, scheme, palette } = useFrame()
   const [pilotVariant, setPilotVariant] = useState<'program' | 'reveal'>('program')
   const [replayTick, setReplayTick] = useState(0)
 
@@ -144,6 +152,8 @@ function PilotContactSheet() {
             active={pilotVariant === 'program'}
             onPress={() => selectVariant('program')}
             palette={palette}
+            scheme={scheme}
+            sport={sport}
             testID="pilot-mode-program"
           />
           <ToolbarPill
@@ -151,6 +161,8 @@ function PilotContactSheet() {
             active={pilotVariant === 'reveal'}
             onPress={() => selectVariant('reveal')}
             palette={palette}
+            scheme={scheme}
+            sport={sport}
             testID="pilot-mode-reveal"
           />
           {pilotVariant === 'reveal' ? (
@@ -158,6 +170,8 @@ function PilotContactSheet() {
               label="Replay"
               onPress={() => setReplayTick((n) => n + 1)}
               palette={palette}
+              scheme={scheme}
+              sport={sport}
               testID="pilot-replay"
             />
           ) : null}
@@ -293,6 +307,8 @@ function ActiveSportAllVariants() {
           label="Replay animations"
           onPress={() => setReplayAllTick((n) => n + 1)}
           palette={palette}
+          scheme={scheme}
+          sport={sport}
           testID="variants-replay-all"
         />
       </XStack>

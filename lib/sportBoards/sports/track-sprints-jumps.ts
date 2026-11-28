@@ -40,4 +40,6 @@ export const trackSprintsJumpsBoard: SportBoardSpec = {
     ends: ['split', 'split', 'arrow'],
   },
   runOut: { x: 247.5, y: 148 },
+  // Keep the entire oval (top and bottom curves) inside stage and paywall frames.
+  frameBounds: { x0: cx - rout - 4, y0: top - rout - 4, x1: cx + rout + 4, y1: bot + rout + 4 },
 }

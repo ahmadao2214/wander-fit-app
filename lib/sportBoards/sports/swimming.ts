@@ -64,4 +64,6 @@ export const swimmingBoard: SportBoardSpec = {
     ends: ['split', 'split', 'screen'],
   },
   runOut: { x: c, y: T + 16 },
+  // Keep the starting blocks at the top and all four pool walls inside stage and paywall frames.
+  frameBounds: { x0: L - 6, y0: T - 18, x1: R + 6, y1: B + 8 },
 }
