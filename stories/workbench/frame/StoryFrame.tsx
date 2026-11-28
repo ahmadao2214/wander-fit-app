@@ -90,21 +90,25 @@ export function StoryFrame({
   return (
     <SafeAreaFrameContext.Provider value={SAFE_AREA_FRAME}>
       <SafeAreaInsetsContext.Provider value={FRAME_INSETS}>
-        <TamaguiProvider key={`${scheme}-${sport}`} config={config} defaultTheme={scheme}>
-          <Theme name={sportThemeKey(sport)}>
-            <FrameContext.Provider value={value}>
-              <View
-                testID="story-frame"
-                style={{
-                  width: FRAME.width,
-                  height: FRAME.height,
-                  backgroundColor: palette.background,
-                  overflow: 'hidden',
-                }}
-              >
-                {children}
-              </View>
-            </FrameContext.Provider>
+        {/* Keep TamaguiProvider mounted across sport/scheme toolbar switches so
+            scrollable stories keep their scroll position when comparing variants. */}
+        <TamaguiProvider config={config} defaultTheme={scheme}>
+          <Theme name={scheme}>
+            <Theme name={sportThemeKey(sport)}>
+              <FrameContext.Provider value={value}>
+                <View
+                  testID="story-frame"
+                  style={{
+                    width: FRAME.width,
+                    height: FRAME.height,
+                    backgroundColor: palette.background,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {children}
+                </View>
+              </FrameContext.Provider>
+            </Theme>
           </Theme>
         </TamaguiProvider>
       </SafeAreaInsetsContext.Provider>
