@@ -17,8 +17,43 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const ROOT = path.resolve(HERE, '../..')
 
-/** The only raw colours a board may carry: the ball props' own fills. */
-export const ALLOWED_PROP_HEX = new Set(['#E8762D', '#2A1206', '#F4F1EC', '#0B1A10', '#3A2E26', '#C8102E'])
+/** The only raw colours a board may carry: the ball/puck/shuttle/disc props' own fills and strokes. */
+export const ALLOWED_PROP_HEX = new Set([
+  // Basketball, soccer, baseball (pilot)
+  '#E8762D',
+  '#2A1206',
+  '#F4F1EC',
+  '#0B1A10',
+  '#3A2E26',
+  '#C8102E',
+  // Pigskin / leather (football, rugby)
+  '#8B4513',
+  '#6B3410',
+  '#A0522D',
+  // Optic yellow / chartreuse (softball, tennis, lacrosse)
+  '#D9E021',
+  '#C7D628',
+  '#E6D933',
+  '#B8C820',
+  // Ivory / white / cork / gold / slate (volleyball, golf, shuttlecock, frisbee, field hockey)
+  '#FFFFFF',
+  '#E6E2D8',
+  '#D4A359',
+  '#E5B84B',
+  '#C49A6C',
+  '#94A3B8',
+  '#64748B',
+  // Crimson leather (cricket)
+  '#9E1B24',
+  '#B91C1C',
+  // Puck / dark seam strokes (ice hockey, racquetball)
+  '#18181B',
+  '#27272A',
+  '#1E293B',
+  // Racquetball / volleyball blue accent
+  '#2563A8',
+  '#1D4ED8',
+])
 export const PAINTS = new Set(['words', 'marker', 'boardSurface'])
 const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g
 const EPS = 0.5

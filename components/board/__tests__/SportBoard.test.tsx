@@ -81,8 +81,8 @@ describe('SportBoard', () => {
   })
 
   it('uses the variant crop as the viewBox', () => {
-    const r = render(<SportBoard sport="baseball" scheme="chalkboard" variant="finishStrip" />)
-    const g = boardGeometry('baseball', 'finishStrip')
+    const r = render(<SportBoard sport="swimming" scheme="chalkboard" variant="finishStrip" />)
+    const g = boardGeometry('swimming', 'finishStrip')
     expect(r.UNSAFE_getByType(Svg as React.ComponentType).props.viewBox).toBe(g.viewBox)
     expect(g.crop.rotate).toBe(90)
   })

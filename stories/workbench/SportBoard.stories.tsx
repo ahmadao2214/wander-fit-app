@@ -51,16 +51,26 @@ function ToolbarPill({
   // so text on top of it uses the opposite ink/chalk token for crisp contrast.
   const buttonInk = (scheme === 'chalkboard' ? t.ink.hex : t.chalk.hex) as FrameColor
   return (
-    <Pressable onPress={onPress} testID={testID} accessibilityRole="button">
+    <Pressable
+      onPress={onPress}
+      testID={testID}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        transform: [{ scale: pressed ? 0.96 : 1 }],
+      })}
+    >
       <View
-        px="$3"
+        minH={44}
+        px="$3.5"
         py="$2"
+        justify="center"
+        items="center"
         rounded="$2"
         bg={active ? palette.board : palette.button}
         borderWidth={1.5}
         borderColor={active ? palette.marker : palette.button}
       >
-        <Text fontSize={13} fontWeight="700" color={active ? palette.text : buttonInk}>
+        <Text fontSize={13} fontWeight="700" color={active ? palette.text : buttonInk} selectable={false}>
           {label}
         </Text>
       </View>

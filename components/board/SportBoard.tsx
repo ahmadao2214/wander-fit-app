@@ -103,7 +103,16 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
         accessible
         accessibilityRole="image"
         accessibilityLabel={label}
-        style={[{ width: '100%', aspectRatio: frame.w / frame.h, backgroundColor: colors.boardSurface, overflow: 'hidden' }, style]}
+        style={[
+          {
+            width: '100%',
+            aspectRatio: frame.w / frame.h,
+            backgroundColor: colors.boardSurface,
+            overflow: 'hidden',
+            ...(Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : null),
+          },
+          style,
+        ]}
       >
         <View
           style={{ flex: 1 }}
@@ -140,7 +149,14 @@ const BoardDrawing = memo(function BoardDrawing({
   clock: SharedValue<number>
 }) {
   return (
-    <Svg width="100%" height="100%" viewBox={g.viewBox} preserveAspectRatio="xMidYMid meet" accessible={false} testID="sport-board-svg">
+    <Svg
+      width="100%"
+      height="100%"
+      viewBox={g.viewBox}
+      preserveAspectRatio="xMidYMid meet"
+      accessible={Platform.OS === 'web' ? undefined : false}
+      testID="sport-board-svg"
+    >
       <Rect x={g.crop.x} y={g.crop.y} width={g.crop.w} height={g.crop.h} fill={colors.boardSurface} />
       <G transform={g.transform}>
         {g.tints.map((t) => (
@@ -175,6 +191,25 @@ const BoardDrawing = memo(function BoardDrawing({
 })
 
 function BoardStroke({ node, colors, clock }: { node: StrokeNode; colors: Colors; clock: SharedValue<number> }) {
+  if (!node.draw && !node.fade) {
+    const dash = node.dash ? [...node.dash] : undefined
+    return (
+      <Path
+        d={node.d}
+        fill="none"
+        stroke={colors[node.paint]}
+        strokeWidth={node.width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeOpacity={node.opacity}
+        strokeDasharray={dash}
+      />
+    )
+  }
+  return <AnimatedBoardStroke node={node} colors={colors} clock={clock} />
+}
+
+function AnimatedBoardStroke({ node, colors, clock }: { node: StrokeNode; colors: Colors; clock: SharedValue<number> }) {
   const { draw, fade, length, opacity } = node
   const animatedProps = useAnimatedProps(() => {
     const drawn = progressAt(clock.value, draw)
@@ -214,6 +249,27 @@ function FadePath({
   fade: StrokeNode['fade']
   clock: SharedValue<number>
 }) {
+  if (!fade) {
+    return <Path d={d} fill={fill} fillOpacity={fillOpacity} fillRule={evenOdd ? 'evenodd' : 'nonzero'} />
+  }
+  return <AnimatedFadePath d={d} fill={fill} fillOpacity={fillOpacity} evenOdd={evenOdd} fade={fade} clock={clock} />
+}
+
+function AnimatedFadePath({
+  d,
+  fill,
+  fillOpacity,
+  evenOdd,
+  fade,
+  clock,
+}: {
+  d: string
+  fill: string
+  fillOpacity: number
+  evenOdd: boolean
+  fade: StrokeNode['fade']
+  clock: SharedValue<number>
+}) {
   const animatedProps = useAnimatedProps(() => ({ fillOpacity: fillOpacity * progressAt(clock.value, fade) }))
   return <AnimatedPath d={d} fill={fill} fillRule={evenOdd ? 'evenodd' : 'nonzero'} animatedProps={animatedProps} />
 }
@@ -235,17 +291,37 @@ function FadeCircle({
   fade: StrokeNode['fade']
   clock: SharedValue<number>
 }) {
+  if (!fade) {
+    return <Circle cx={x} cy={y} r={r} fill={fill} opacity={opacity} />
+  }
+  return <AnimatedFadeCircle x={x} y={y} r={r} fill={fill} opacity={opacity} fade={fade} clock={clock} />
+}
+
+function AnimatedFadeCircle({
+  x,
+  y,
+  r,
+  fill,
+  opacity,
+  fade,
+  clock,
+}: {
+  x: number
+  y: number
+  r: number
+  fill: string
+  opacity: number
+  fade: StrokeNode['fade']
+  clock: SharedValue<number>
+}) {
   const animatedProps = useAnimatedProps(() => ({ fillOpacity: opacity * progressAt(clock.value, fade) }))
   return <AnimatedCircle cx={x} cy={y} r={r} fill={fill} animatedProps={animatedProps} />
 }
 
-/** A word on the board, on an opaque boardSurface halo so a line never runs through it. */
-function BoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; clock: SharedValue<number> }) {
-  const { fade } = node
-  const animatedProps = useAnimatedProps(() => ({ opacity: progressAt(clock.value, fade) }))
+function LabelContent({ node, colors }: { node: LabelNode; colors: Colors }) {
   const { halo } = node
   return (
-    <AnimatedG animatedProps={animatedProps}>
+    <>
       <Rect x={halo.x0} y={halo.y0} width={halo.x1 - halo.x0} height={halo.y1 - halo.y0} rx={3} fill={colors.boardSurface} />
       <SvgText
         x={node.x}
@@ -259,12 +335,42 @@ function BoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; 
       >
         {node.text}
       </SvgText>
+    </>
+  )
+}
+
+/** A word on the board, on an opaque boardSurface halo so a line never runs through it. */
+function BoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; clock: SharedValue<number> }) {
+  if (!node.fade) {
+    return (
+      <G>
+        <LabelContent node={node} colors={colors} />
+      </G>
+    )
+  }
+  return <AnimatedBoardLabel node={node} colors={colors} clock={clock} />
+}
+
+function AnimatedBoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; clock: SharedValue<number> }) {
+  const { fade } = node
+  const animatedProps = useAnimatedProps(() => ({ opacity: progressAt(clock.value, fade) }))
+  return (
+    <AnimatedG animatedProps={animatedProps}>
+      <LabelContent node={node} colors={colors} />
     </AnimatedG>
   )
 }
 
 /** The athlete: a plain marker dot, no number. Slides along the active leg as it draws. */
 function Athlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: string; clock: SharedValue<number> }) {
+  const { athlete } = geometry
+  if (!athlete.fade && !athlete.move && (!athlete.segments || athlete.segments.length === 0)) {
+    return <Circle cx={athlete.x} cy={athlete.y} r={athlete.r} fill={fill} />
+  }
+  return <AnimatedAthlete geometry={geometry} fill={fill} clock={clock} />
+}
+
+function AnimatedAthlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: string; clock: SharedValue<number> }) {
   const { athlete } = geometry
   const animatedProps = useAnimatedProps(() => {
     const at = athletePointAt(athlete, clock.value)
@@ -273,21 +379,34 @@ function Athlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: str
   return <AnimatedCircle r={athlete.r} fill={fill} animatedProps={animatedProps} />
 }
 
+function BallParts({ node }: { node: BallNode }) {
+  return (
+    <G transform={`translate(${node.x} ${node.y}) scale(${node.scale})`}>
+      {node.prop.parts.map((part, i) =>
+        part.kind === 'circle' ? (
+          <Circle key={i} r={part.r} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
+        ) : (
+          <Path key={i} d={part.d} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
+        ),
+      )}
+    </G>
+  )
+}
+
 /** A ball prop: the only drawing that carries its own fills. */
 function Ball({ node, clock }: { node: BallNode; clock: SharedValue<number> }) {
+  if (!node.fade) {
+    return <BallParts node={node} />
+  }
+  return <AnimatedBall node={node} clock={clock} />
+}
+
+function AnimatedBall({ node, clock }: { node: BallNode; clock: SharedValue<number> }) {
   const { fade } = node
   const animatedProps = useAnimatedProps(() => ({ opacity: progressAt(clock.value, fade) }))
   return (
     <AnimatedG animatedProps={animatedProps}>
-      <G transform={`translate(${node.x} ${node.y}) scale(${node.scale})`}>
-        {node.prop.parts.map((part, i) =>
-          part.kind === 'circle' ? (
-            <Circle key={i} r={part.r} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
-          ) : (
-            <Path key={i} d={part.d} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
-          ),
-        )}
-      </G>
+      <BallParts node={node} />
     </AnimatedG>
   )
 }
