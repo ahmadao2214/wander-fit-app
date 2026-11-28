@@ -17,10 +17,10 @@ Season length, price, and the plan after the first game are undecided. Do not wr
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
 - `marker` — the sport pen. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), and the scorebug week number. One sport colour on a screen, in those places.
-- `boardSurface` — the ground of a board screen, and the ground of a play still or a finish strip. It may carry the sport hue.
+- `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still or a finish strip. It may carry the sport hue.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
-- `button` — the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
+- `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
 - `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
 
 Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
@@ -53,7 +53,7 @@ Numbers the athlete counts (the scorebug, a load, reps, a set index) use tabular
 
 A board screen answers yes to “is the athlete looking at the play?” Its ground is `boardSurface`. Draw `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. The athlete’s mark is a plain dot filled with `marker` and no number.
 
-An instrument screen’s ground is `instrumentBackground`. It has no `svg`, no route, and no court.
+An instrument screen’s ground is `instrumentBackground`. One neutral button uses `button`. It has no `svg`, no route, and no court.
 
 | Screen | Class | What to draw |
 |---|---|---|
@@ -147,7 +147,7 @@ Durations live on `MOTION` in `lib/motion.ts`.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
 
-## Instrument example
+## Instrument screen
 
 Execute is the instrument. Copy these roles. Add no court.
 
