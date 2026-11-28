@@ -1,8 +1,9 @@
 import React, { createContext, useContext } from 'react'
 import { View } from 'react-native'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
-import { TamaguiProvider } from 'tamagui'
+import { TamaguiProvider, Theme } from 'tamagui'
 import config from '../../../tamagui.config'
+import { sportThemeKey } from '../../../lib/sportTamaguiTheme'
 import { SPORT_NAMES, themeFor, tokenSport, type Scheme, type SportSlug } from './sports'
 
 /** iPhone 17 Pro in points: the size every story is checked at. */
@@ -89,20 +90,22 @@ export function StoryFrame({
   return (
     <SafeAreaFrameContext.Provider value={SAFE_AREA_FRAME}>
       <SafeAreaInsetsContext.Provider value={FRAME_INSETS}>
-        <TamaguiProvider key={scheme} config={config} defaultTheme={scheme}>
-          <FrameContext.Provider value={value}>
-            <View
-              testID="story-frame"
-              style={{
-                width: FRAME.width,
-                height: FRAME.height,
-                backgroundColor: palette.background,
-                overflow: 'hidden',
-              }}
-            >
-              {children}
-            </View>
-          </FrameContext.Provider>
+        <TamaguiProvider key={`${scheme}-${sport}`} config={config} defaultTheme={scheme}>
+          <Theme name={sportThemeKey(sport)}>
+            <FrameContext.Provider value={value}>
+              <View
+                testID="story-frame"
+                style={{
+                  width: FRAME.width,
+                  height: FRAME.height,
+                  backgroundColor: palette.background,
+                  overflow: 'hidden',
+                }}
+              >
+                {children}
+              </View>
+            </FrameContext.Provider>
+          </Theme>
         </TamaguiProvider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>

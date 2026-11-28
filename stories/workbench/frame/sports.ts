@@ -1,9 +1,9 @@
 import {
+  ALL_SPORTS,
   SCHEMES,
-  SPORTS,
   sportTheme,
   type Scheme,
-  type Sport,
+  type SportSlug as TokenSportSlug,
   type SportTheme,
 } from '../../../lib/sportTokens'
 
@@ -55,12 +55,12 @@ export function isScheme(value: unknown): value is Scheme {
   return typeof value === 'string' && (SCHEMES as readonly string[]).includes(value)
 }
 
-/** The sport whose tokens lib/sportTokens.ts has; basketball until a sport gets its own. */
-export function tokenSport(slug: SportSlug): Sport {
-  return (SPORTS as readonly string[]).includes(slug) ? (slug as Sport) : 'basketball'
+/** Every seeded sport has its own OKLCH tokens in lib/sportTokens.ts. */
+export function tokenSport(slug: SportSlug): TokenSportSlug {
+  return (ALL_SPORTS as readonly string[]).includes(slug) ? (slug as TokenSportSlug) : 'basketball'
 }
 
-/** The sport's colours for a scheme, falling back to basketball's. */
+/** The sport's colours for a scheme from lib/sportTokens.ts. */
 export function themeFor(slug: SportSlug, scheme: Scheme): SportTheme {
   return sportTheme(tokenSport(slug), scheme)
 }

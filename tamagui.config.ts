@@ -12,7 +12,7 @@ import {
   gray, grayDark,
   slate, slateDark
 } from '@tamagui/colors'
-import { sportTamaguiTheme } from './lib/sportTamaguiTheme'
+import { buildAllSportTamaguiThemes } from './lib/sportTamaguiTheme'
 import { sportTheme } from './lib/sportTokens'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -666,11 +666,10 @@ const customConfig = {
     dark_intensity_low: darkIntensityLow,
     dark_intensity_medium: darkIntensityMedium,
     dark_intensity_high: darkIntensityHigh,
-    // Basketball sport themes (issue #208). Nothing mounts them yet: the app
-    // root stays on light and dark. The base only fills keys the sport theme
-    // does not own; ground, words, button and marker come from sportTheme().
-    chalkboard: sportTamaguiTheme('basketball', 'chalkboard', darkTheme),
-    whiteboard: sportTamaguiTheme('basketball', 'whiteboard', lightTheme),
+    // Option A2 sport themes: 2 full base schemes (chalkboard/whiteboard) plus
+    // 54 minimal 2-key nested sub-themes (`chalkboard_<sportKey>`, `whiteboard_<sportKey>`)
+    // overriding only `marker` and `boardSurface` across all 27 seeded sports.
+    ...buildAllSportTamaguiThemes(darkTheme, lightTheme),
   },
   fonts: {
     ...defaultConfig.fonts,
