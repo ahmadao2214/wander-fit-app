@@ -10,8 +10,8 @@ const cy = 240
 const bx = 150
 const by = 166
 // Pitch strip and creases (stylised, about 3 board units a yard along the pitch).
-const pT = 200
-const pB = 280
+const pT = 196
+const pB = 284
 const pW = 11
 const bowlT = pT + 8
 const bowlB = pB - 8
@@ -69,12 +69,12 @@ export const cricketBoard: SportBoardSpec = {
   ],
   // The striker's wicket at the top: three stumps and the bails.
   finishMarks: [{ d: `M${cx - 4.5} ${bowlT}H${cx + 4.5}`, ghost: false, over: 0, amp: 0, width: 3.2 }],
-  // A curving run-up from wide of the sight-screen, in to the bowling crease.
+  // A sweeping three-leg run-up from the boundary past the 30-yard ring into the popping crease.
   route: {
     legs: [
-      `M248 384 Q246 352 222 334`,
-      `M222 334 Q198 316 190 296`,
-      `M190 296 Q186 284 ${cx + pW - 1} ${popB + 2}`,
+      `M132 386 Q80 362 86 304`,
+      `M86 304 Q166 348 246 314`,
+      `M246 314 Q212 294 ${cx + pW - 1} ${popB - 6}`,
     ],
     styles: ['cut', 'cut', 'cut'],
     ends: ['arrow', 'arrow', 'arrow'],

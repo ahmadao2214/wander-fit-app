@@ -55,6 +55,10 @@ export const ALLOWED_PROP_HEX = new Set([
   '#1D4ED8',
 ])
 export const PAINTS = new Set(['words', 'marker', 'boardSurface'])
+/** Structural thresholds encoded from the 27-sport blind audit. */
+export const MIN_LEG_LENGTH = 45
+export const MIN_DAY_TICK_STEP = 14
+export const MIN_DAY_TICK_GAP = 11
 const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g
 const EPS = 0.5
 
@@ -71,7 +75,7 @@ const pointInBox = (p, b) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y
 export function checkSpec(spec, boards, slots) {
   const problems = []
   const bad = (msg) => problems.push(`${spec.sport}: ${msg}`)
-  const { buildBoard, BOARD_VARIANTS, BOARD_FRAMES, VARIANT_FRAME, pathPoints, routeLegs, frameContent, cropBleed, turnBox, labelBox, MAX_BLEED, PHASE_WORDS } = boards
+  const { buildBoard, BOARD_VARIANTS, BOARD_FRAMES, VARIANT_FRAME, pathPoints, routeLegs, dayTickPoints, frameContent, cropBleed, turnBox, labelBox, MAX_BLEED, PHASE_WORDS } = boards
 
   // SLOT_TABLE grammar.
   const want = slots.SPORT_BOARDS[spec.sport]
@@ -94,13 +98,40 @@ export function checkSpec(spec, boards, slots) {
   if (spec.finish !== 'scoring' && !spec.runOut) bad('finishes on a line or flag but has no run-out')
   if (!/^First (game|meet)$/.test(spec.firstEvent)) bad(`first event "${spec.firstEvent}" is not "First game" or "First meet"`)
 
-  // Route: three continuous legs.
+  // Route: three continuous legs, each long enough to read and keep stage3's seven day ticks clear.
   if (spec.route.legs.length !== 3) bad(`route has ${spec.route.legs.length} legs, not 3`)
   const legs = routeLegs(spec)
+  for (let i = 0; i < legs.length; i++) {
+    if (legs[i].L < MIN_LEG_LENGTH) bad(`leg ${i + 1} is ${legs[i].L.toFixed(1)} units long, under the ${MIN_LEG_LENGTH}-unit minimum`)
+  }
   for (let i = 0; i + 1 < legs.length; i++) {
     const a = legs[i].pts[legs[i].pts.length - 1]
     const b = legs[i + 1].pts[0]
     if (Math.hypot(a.x - b.x, a.y - b.y) > 1) bad(`leg ${i + 1} ends at (${a.x.toFixed(1)}, ${a.y.toFixed(1)}) but leg ${i + 2} starts at (${b.x.toFixed(1)}, ${b.y.toFixed(1)})`)
+  }
+  if (legs.length >= 2) {
+    const ticks = dayTickPoints(legs)
+    const tickStep = (legs[0].L + legs[1].L - 32 - (legs[0].L * 0.35 + 16)) / Math.max(1, ticks.length - 1)
+    if (tickStep < MIN_DAY_TICK_STEP) {
+      bad(`stage3 day ticks are spaced ${tickStep.toFixed(1)} units apart along the route, under the ${MIN_DAY_TICK_STEP}-unit minimum`)
+    }
+    for (let i = 0; i < ticks.length; i++) {
+      for (let j = i + 1; j < ticks.length; j++) {
+        const d = Math.hypot(ticks[j].x - ticks[i].x, ticks[j].y - ticks[i].y)
+        if (d < MIN_DAY_TICK_GAP) {
+          bad(`stage3 day ticks ${i + 1} and ${j + 1} collide (${d.toFixed(1)} units apart, minimum ${MIN_DAY_TICK_GAP})`)
+        }
+      }
+    }
+  }
+
+  // Every stroked FieldLine must be a single M subpath: sample() only traces the first subpath.
+  for (const [name, d] of [
+    ...spec.lines.map((l, i) => [`line ${i}`, l.d]),
+    ...spec.finishMarks.map((l, i) => [`finish mark ${i}`, l.d]),
+  ]) {
+    const moves = (d.match(/M/gi) ?? []).length
+    if (moves !== 1) bad(`${name} has ${moves} M subpaths; emit one FieldLine per stroke so sample() keeps every mark`)
   }
 
   // Everything authored stays on the board.

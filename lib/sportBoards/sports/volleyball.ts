@@ -4,11 +4,11 @@ import type { FieldLine, SportBoardSpec, TintZone } from '../types'
 // Portrait 9 × 18 m indoor court, the far end line at the top. Our side is
 // below the net; the attack crosses the net into the far back corner.
 // 1 m = k board units.
-const k = 24
+const k = 21
 const cx = 170
 const L = cx - 4.5 * k
 const R = cx + 4.5 * k
-const T = 104
+const T = 72
 const net = T + 9 * k
 const B = T + 18 * k
 const attack = [net - 3 * k, net + 3 * k]
@@ -54,7 +54,7 @@ const tints: TintZone[] = [
   { d: `M${L} ${T}h${zone}v${zone}h${-zone}Z`, opacity: 0.1 },
 ]
 
-// Outside hitter: pass in the back row, swing out, approach and hit cross-court.
+// Three-beat attack: serve-receive pass in the back row, high set across toward the antenna, approach and cross-court spike.
 export const volleyballBoard: SportBoardSpec = {
   sport: 'volleyball',
   name: 'Volleyball',
@@ -70,7 +70,7 @@ export const volleyballBoard: SportBoardSpec = {
   // The far back corner is the finish: a chalked target box.
   finishMarks: [{ d: `M${L + 4} ${T + 4}h${zone - 8}v${zone - 8}h${-(zone - 8)}Z`, ghost: false, over: 0, amp: 0.3, width: 2.4 }],
   route: {
-    legs: ['M212 426 Q156 428 120 396', 'M120 396 Q92 362 150 366', 'M150 366 Q214 378 232 336'],
+    legs: ['M236 394 Q164 398 90 370', 'M90 370 Q138 350 186 338', 'M186 338 Q236 318 222 277'],
     styles: ['cut', 'cut', 'cut'],
     ends: ['split', 'arrow', 'arrow'],
   },

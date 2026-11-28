@@ -2,15 +2,16 @@ import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, SportBoardSpec, TintZone } from '../types'
 
 // Portrait 6.1 × 13.4 m doubles court, the far back line at the top. Our side
-// is below the net; the rally pulls to the front corners, then a net kill.
+// is below the net; the rally works from deep court up to the forecourt, then
+// smashes deep to the far back corner.
 // 1 m = k board units.
-const k = 34
+const k = 29
 const cx = 170
 const L = cx - 3.05 * k
 const R = cx + 3.05 * k
 const sL = L + 0.46 * k
 const sR = R - 0.46 * k
-const T = 88
+const T = 66
 const net = T + 6.7 * k
 const B = T + 13.4 * k
 const short = [net - 1.98 * k, net + 1.98 * k]
@@ -50,7 +51,7 @@ const tints: TintZone[] = [
   { d: `M${L} ${T}H${L + zoneW}V${long[0]}H${L}Z`, opacity: 0.12 },
 ]
 
-// Base at centre court, lunge to the front right, cross to the front left, jump the net kill.
+// Deep backcourt rally, chase the drop across the short service line, then smash to the far back corner.
 export const badmintonBoard: SportBoardSpec = {
   sport: 'badminton',
   name: 'Badminton',
@@ -66,7 +67,7 @@ export const badmintonBoard: SportBoardSpec = {
   // The far back corner is the finish: the smash lands between the back line and the service line.
   finishMarks: [{ d: `M${L + 3} ${T + 3}H${L + zoneW - 3}V${long[0] - 3}H${L + 3}Z`, ghost: false, over: 0, amp: 0.25, width: 2.4 }],
   route: {
-    legs: ['M196 412 Q240 400 228 366', 'M228 366 Q170 394 122 368', 'M122 368 Q108 340 148 332'],
+    legs: ['M230 398 Q168 402 106 372', 'M106 372 Q166 352 226 310', 'M226 310 Q186 308 156 276'],
     styles: ['cut', 'cut', 'cut'],
     ends: ['split', 'split', 'arrow'],
   },

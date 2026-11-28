@@ -41,6 +41,19 @@ describe('boards check', () => {
     expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/off the board in the 370×360 frame|does not fit its subject/)
   })
 
+  it('catches a multi-subpath FieldLine that sample() would silently truncate', () => {
+    const spec = { ...basketball, lines: [...basketball.lines, { d: 'M40 120 H60 M40 140 H60' }] }
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/has 2 M subpaths/)
+  })
+
+  it('catches a stub leg under 45 units and colliding stage3 day ticks', () => {
+    const legs = ['M120 340 L140 310', 'M140 310 L170 290', 'M170 290 L190 270']
+    const spec = { ...basketball, route: { ...basketball.route, legs } }
+    const report = checkSpec(spec, boards, slots).join('\n')
+    expect(report).toMatch(/under the 45-unit minimum/)
+    expect(report).toMatch(/stage3 day ticks/)
+  })
+
   it('allows a raw hex only in a sport file, and only an allowed accent', () => {
     const problems = checkSources([
       { file: 'components/board/SportBoard.tsx', text: "const c = '#2563EB'" },

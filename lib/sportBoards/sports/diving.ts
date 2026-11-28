@@ -1,64 +1,74 @@
 import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, SportBoardSpec } from '../types'
 
-// Portrait diving well: a deep, square-ish basin with the platform tower and
-// two springboards reaching out from the top deck, the side deck the diver
-// walks up, and the entry rings under the 3 m board tip. Not a lap pool: no
-// lanes, no ropes, no blocks.
-const L = 40
-const R = 278
-const T = 128
-const B = 392
-const deckT = 64
-const deckR = 318
-// The 3 m springboard: fulcrum on the deck, tip out over the water.
-const sbX = 214
-const sbW = 7
-const sbBase = 94
-const sbTip = 182
-// The 1 m board beside it.
-const lbX = 252
-const lbTip = 162
-// The platform tower: 10 m, with the 7.5 m and 5 m tiers stepped under it.
-const tw = { x0: 66, x1: 150, y0: deckT + 6, tip: 160 }
-const entry = { x: sbX, y: 222 }
+// Side-view orthographic elevation of a diving tower, 10 m platform and 3 m
+// springboard cantilevered over a deep diving well, with a parabolic flight
+// arc plunging cleanly into the water surface.
+const tL = 38
+const tR = 62
+const deckY = 316
 
-const circle = (x: number, y: number, r: number) => `M${x - r} ${y}A${r} ${r} 0 1 1 ${x + r} ${y}A${r} ${r} 0 1 1 ${x - r} ${y}Z`
+// 10 m top platform and 3 m springboard below it.
+const p10Y = 154
+const p10Tip = 130
+const p3Y = 250
+const p3Tip = 122
+const fulcrumX = 94
+
+// Sunken diving well basin and water surface.
+const poolL = 76
+const poolR = 308
+const waterY = 336
+const basinB = 396
+const entryX = 240
+
+const rect = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`
+const circle = (x: number, y: number, r: number) =>
+  `M${x - r} ${y}A${r} ${r} 0 1 1 ${x + r} ${y}A${r} ${r} 0 1 1 ${x - r} ${y}Z`
 
 const lines: FieldLine[] = [
-  // Basin walls.
-  { d: `M${L} ${T}H${R}` },
-  { d: `M${R} ${T}V${B}` },
-  { d: `M${L} ${T}V${B}` },
-  { d: `M${L} ${B}H${R}` },
-  // Deck edge, round the top and down the right-hand side.
-  { d: `M${L - 6} ${deckT}H${deckR}V${B + 6}`, tone: 'dim', ghost: false, over: 0, amp: 0.4 },
-  // Platform tower and its tiers.
-  { d: `M${tw.x0} ${tw.y0}V${tw.tip}H${tw.x1}V${tw.y0}`, ghost: false, over: 0, amp: 0.4 },
-  { d: `M${tw.x0 + 10} ${tw.tip - 12}H${tw.x1 - 10}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
-  { d: `M${tw.x0 + 20} ${tw.tip - 24}H${tw.x1 - 20}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
-  // Tower stairs on the deck.
-  { d: `M${L - 2} ${deckT + 8}H${tw.x0 - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  { d: `M${L - 2} ${deckT + 18}H${tw.x0 - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  { d: `M${L - 2} ${deckT + 28}H${tw.x0 - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  { d: `M${L - 2} ${deckT + 38}H${tw.x0 - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  { d: `M${L - 2} ${deckT + 48}H${tw.x0 - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  // 3 m springboard and its fulcrum.
-  { d: `M${sbX - sbW} ${sbBase}V${sbTip}H${sbX + sbW}V${sbBase}Z`, ghost: false, over: 0, amp: 0.3 },
-  { d: `M${sbX - sbW - 5} ${sbBase + 22}H${sbX + sbW + 5}`, tone: 'dim', ghost: false, over: 0, amp: 0 },
-  // 1 m springboard.
-  { d: `M${lbX - 6} ${sbBase + 8}V${lbTip}H${lbX + 6}V${sbBase + 8}Z`, tone: 'dim', ghost: false, over: 0, amp: 0.3 },
-  // Entry rings under the 3 m tip.
-  { d: circle(entry.x, entry.y, 12), tone: 'dim', ghost: false, amp: 0.3 },
-  { d: circle(entry.x, entry.y, 24), tone: 'dim', ghost: false, amp: 0.4, dash: [4, 5] },
-  { d: circle(entry.x, entry.y, 38), tone: 'dim', ghost: false, amp: 0.5, dash: [2, 7] },
-  // Steps down into the well at the bottom-left corner.
-  { d: `M${L} ${B - 34}H${L + 30}V${B}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
-  { d: `M${L} ${B - 22}H${L + 18}V${B}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
-  { d: `M${L} ${B - 11}H${L + 8}V${B}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
-  // Pool ladder on the right wall, beside the side deck.
-  { d: `M${R} ${B - 90}H${R - 8}V${B - 70}H${R}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 },
+  // Pool deck edges and sunken concrete diving well walls.
+  { d: `M26 ${deckY}H${poolL}`, amp: 0.3, over: 0 },
+  { d: `M${poolL} ${deckY}V${basinB}H${poolR}V${deckY}`, amp: 0.35, width: 2, over: 0 },
+  { d: `M${poolR} ${deckY}H318`, amp: 0.3, over: 0 },
+
+  // Horizontal water surface line and subtle deep-well strata.
+  { d: `M${poolL} ${waterY}H${poolR}`, amp: 0.45, width: 1.8, over: 0 },
+  { d: `M${poolL + 12} ${waterY + 20}H${poolR - 12}`, tone: 'ghost', ghost: false, amp: 0.35, over: 0, dash: [8, 8] },
+  { d: `M${poolL + 18} ${waterY + 42}H${poolR - 18}`, tone: 'ghost', ghost: false, amp: 0.3, over: 0, dash: [6, 10] },
+
+  // Pool exit ladder on the far-right wall.
+  { d: `M298 ${deckY - 12}Q298 ${deckY - 18} 304 ${deckY - 18}H310V${deckY}`, tone: 'dim', ghost: false, amp: 0.15, over: 0 },
+  { d: `M298 ${deckY - 12}V374`, tone: 'dim', ghost: false, amp: 0.15, over: 0 },
+
+  // Vertical concrete diving tower column and rear access ladder rail.
+  { d: `M${tL} ${deckY}V${p10Y}`, amp: 0.35, width: 2, over: 0 },
+  { d: `M${tR} ${deckY}V${p10Y + 12}`, amp: 0.35, width: 2, over: 0 },
+  { d: `M30 ${p10Y - 12}V${deckY}`, tone: 'dim', ghost: false, amp: 0.2, over: 0 },
+
+  // 10 m platform cantilevered slab with tapered haunch and rear guardrail.
+  { d: `M${tL} ${p10Y}H${p10Tip}V${p10Y + 4}H88L${tR} ${p10Y + 12}`, amp: 0.3, width: 2, over: 0 },
+  { d: `M${tL} ${p10Y - 14}H84V${p10Y}`, tone: 'dim', ghost: false, amp: 0.2, over: 0 },
+  { d: `M${tL} ${p10Y - 14}V${p10Y}`, tone: 'dim', ghost: false, amp: 0.15, over: 0 },
+  { d: `M${tL} ${p10Y - 7}H84`, tone: 'ghost', ghost: false, amp: 0.15, over: 0 },
+
+  // 3 m springboard cantilevered below, with its fulcrum roller and support bracket.
+  { d: `M${tR} ${p3Y}H${p3Tip}`, amp: 0.25, width: 2, over: 0 },
+  { d: `M${tR} ${p3Y + 10}H${fulcrumX + 8}L${tR} ${p3Y + 24}`, tone: 'dim', ghost: false, amp: 0.2, over: 0 },
+  { d: circle(fulcrumX, p3Y + 5, 4.5), tone: 'dim', ghost: false, amp: 0.15 },
+
+  // Subtle vertical plunge reference beneath the entry target.
+  { d: `M${entryX} ${waterY + 12}V${basinB - 6}`, tone: 'ghost', ghost: false, amp: 0.15, over: 0, dash: [3, 5] },
 ]
+
+// Access ladder rungs up the back of the tower.
+for (let y = 170; y <= 304; y += 18) {
+  lines.push({ d: `M30 ${y}H${tL}`, tone: 'dim', ghost: false, amp: 0.1, over: 0 })
+}
+// Submerged pool ladder rungs on the right wall.
+for (const ry of [334, 350, 366]) {
+  lines.push({ d: `M298 ${ry}H${poolR}`, tone: 'dim', ghost: false, amp: 0.1, over: 0 })
+}
 
 export const divingBoard: SportBoardSpec = {
   sport: 'diving',
@@ -67,25 +77,31 @@ export const divingBoard: SportBoardSpec = {
   firstEvent: 'First meet',
   seed: 31,
   tints: [
-    { d: `M${L} ${T}H${R}V${B}H${L}Z`, opacity: 0.12 },
-    { d: circle(entry.x, entry.y, 38), opacity: 0.06 },
-    { d: `M${tw.x0} ${tw.y0}H${tw.x1}V${tw.tip}H${tw.x0}Z`, opacity: 0.06 },
+    { d: rect(poolL, waterY, poolR, basinB), opacity: 0.14 },
+    { d: rect(poolL, waterY + 28, poolR, basinB), opacity: 0.08 },
+    { d: rect(tL, p10Y, tR, deckY), opacity: 0.09 },
+    { d: `M${tL} ${p10Y}H${p10Tip}V${p10Y + 4}H88L${tR} ${p10Y + 12}H${tL}Z`, opacity: 0.11 },
   ],
   lines,
-  // The tip of the 3 m board is the finish.
-  finishMarks: [{ d: `M${sbX - sbW - 1} ${sbTip}H${sbX + sbW + 1}`, ghost: false, over: 0, amp: 0.2, width: 3.2 }],
-  // Up the side deck, along the top deck to the fulcrum, out to the tip.
+  dots: [{ x: fulcrumX, y: p3Y + 5, r: 1.5, tone: 'dim' }],
+  // Crisp water-entry surface target and foreshortened ripple arcs.
+  finishMarks: [
+    { d: `M${entryX - 18} ${waterY}H${entryX + 18}`, ghost: false, over: 0, amp: 0.2, width: 3 },
+    { d: `M${entryX - 14} ${waterY + 5}Q${entryX} ${waterY + 10} ${entryX + 14} ${waterY + 5}`, ghost: false, over: 0, amp: 0.2, width: 1.8 },
+    { d: `M${entryX - 21} ${waterY + 10}Q${entryX} ${waterY + 16} ${entryX + 21} ${waterY + 10}`, ghost: false, over: 0, amp: 0.2, width: 1.3, dash: [4, 4] },
+  ],
   route: {
+    // Approach & takeoff spring off the platform tip, soaring parabolic apex, crisp vertical plunge into water.
     legs: [
-      `M298 372 V150`,
-      `M298 150 Q298 112 262 110 H${sbX}`,
-      `M${sbX} 110 V${sbTip - 4}`,
+      `M46 ${p10Y - 4} L110 ${p10Y - 4} Q${p10Tip} ${p10Y - 4} 150 112`,
+      `M150 112 C164 85 214 86 232 184`,
+      `M232 184 C239 220 ${entryX} 274 ${entryX} ${waterY - 4}`,
     ],
     styles: ['cut', 'cut', 'cut'],
-    ends: ['split', 'split', 'screen'],
+    ends: ['split', 'split', 'arrow'],
   },
-  // The entry, in the middle of the rings.
-  runOut: { x: entry.x, y: entry.y },
-  // Keep the deck, the tower and all four walls inside stage and paywall frames.
-  frameBounds: { x0: L - 8, y0: deckT - 6, x1: deckR + 6, y1: B + 10 },
+  // Vertical splash-free entry settling cleanly beneath the water surface.
+  runOut: { x: entryX, y: waterY + 30 },
+  // Keep tower, platforms, full flight apex, water surface and deep well inside stage and paywall frames.
+  frameBounds: { x0: 22, y0: 84, x1: 322, y1: 402 },
 }

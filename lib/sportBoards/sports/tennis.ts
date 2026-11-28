@@ -2,15 +2,16 @@ import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, SportBoardSpec, TintZone } from '../types'
 
 // Portrait 36 × 78 ft doubles court, the far baseline at the top. Our side is
-// below the net; the play closes on the net and volleys deep.
+// below the net; the rally drives deep from the backcourt, crosses the service
+// boxes, and closes on the net for a winner to the far corner.
 // 1 ft = k board units.
-const k = 6
+const k = 5.2
 const cx = 170
 const L = cx - 18 * k
 const R = cx + 18 * k
 const sL = L + 4.5 * k
 const sR = R - 4.5 * k
-const T = 80
+const T = 66
 const net = T + 39 * k
 const B = T + 78 * k
 const service = [net - 21 * k, net + 21 * k]
@@ -48,7 +49,7 @@ const tints: TintZone[] = [
   { d: `M${sR - corner} ${T}H${sR}V${T + corner}H${sR - corner}Z`, opacity: 0.1 },
 ]
 
-// Serve and volley: split-step at the service line, shuffle across, close the net.
+// Deep backcourt rally, cross-court approach through the service boxes, close to the net and volley deep.
 export const tennisBoard: SportBoardSpec = {
   sport: 'tennis',
   name: 'Tennis',
@@ -64,7 +65,7 @@ export const tennisBoard: SportBoardSpec = {
   // The far baseline corner of the singles court is the finish.
   finishMarks: [{ d: `M${sR - corner} ${T + 3}H${sR - 3}V${T + corner}`, ghost: false, over: 0, amp: 0.2, width: 3 }],
   route: {
-    legs: ['M108 404 Q92 362 134 352', 'M134 352 Q186 374 218 344', 'M218 344 Q232 326 202 324'],
+    legs: ['M102 414 Q176 418 236 378', 'M236 378 Q214 342 114 328', 'M114 328 Q166 318 194 284'],
     styles: ['cut', 'cut', 'cut'],
     ends: ['split', 'split', 'arrow'],
   },
