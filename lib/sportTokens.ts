@@ -53,9 +53,9 @@ export type Scheme = (typeof SCHEMES)[number]
 
 export const DEFAULT_SPORT: SportSlug = 'basketball'
 
-const LEGACY_ALIASES: Readonly<Record<string, SportSlug>> = {
-  track: 'track-sprints-jumps',
-}
+const LEGACY_ALIASES: ReadonlyMap<string, SportSlug> = new Map([
+  ['track', 'track-sprints-jumps'],
+])
 
 const SLUGS: ReadonlySet<string> = new Set(ALL_SPORTS)
 
@@ -71,7 +71,7 @@ export function resolveSportSlug(input: string | null | undefined): SportSlug {
   if (!input) return DEFAULT_SPORT
   const slug = getSportSlug(input)
   if (isSportSlug(slug)) return slug
-  return LEGACY_ALIASES[slug] ?? DEFAULT_SPORT
+  return LEGACY_ALIASES.get(slug) ?? DEFAULT_SPORT
 }
 export type Token = Oklch & { hex: string }
 

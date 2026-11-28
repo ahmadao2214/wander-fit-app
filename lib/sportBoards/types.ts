@@ -169,6 +169,8 @@ export type BallNode = { x: number; y: number; scale: number; prop: BallProp; fa
 /** A crop of the board, laid into a frame. `rotate` turns the board a quarter turn so a tall leg runs along a wide strip. */
 export type BoardCrop = { x: number; y: number; w: number; h: number; rotate: 0 | 90 }
 
+export type AthleteSegment = { path: Pt[]; move: Timing }
+
 export type BoardGeometry = {
   sport: SportSlug
   variant: BoardVariant
@@ -186,8 +188,17 @@ export type BoardGeometry = {
   labels: LabelNode[]
   /** Drawn on top of the board in view space (unrotated): the strip's X and Done. */
   overlay: { strokes: StrokeNode[]; labels: LabelNode[] }
-  /** Rest position; with `move`, it slides along `path` as the leg draws. */
-  athlete: { visible: boolean; x: number; y: number; r: number; path: Pt[] | null; move: Timing | null; fade: Timing | null }
+  /** Rest position; with `segments` or `move`, slides along the active leg as it draws. */
+  athlete: {
+    visible: boolean
+    x: number
+    y: number
+    r: number
+    path: Pt[] | null
+    move: Timing | null
+    segments?: AthleteSegment[]
+    fade: Timing | null
+  }
   ball: BallNode | null
   /** Total entry time in ms (0 when the board is already drawn). */
   totalMs: number

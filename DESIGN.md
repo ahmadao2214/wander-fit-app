@@ -51,7 +51,7 @@ Numbers the athlete counts (the scorebug, a load, reps, a set index) use tabular
 
 ## Which screen
 
-A board screen answers yes to “is the athlete looking at the play?” Its ground is `boardSurface`. Draw `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. The athlete’s mark is a plain dot filled with `marker` and no number.
+A board screen answers yes to “is the athlete looking at the play?” Its ground is `boardSurface`. The parametric board renderer is `SportBoard` (`components/board/SportBoard.tsx` + `lib/sportBoards/`), built on the basketball play route grammar in `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. The athlete’s mark is a plain dot filled with `marker` and no number.
 
 An instrument screen’s ground is `instrumentBackground`. One neutral button uses `button`. It has no `svg`, no route, and no court.
 

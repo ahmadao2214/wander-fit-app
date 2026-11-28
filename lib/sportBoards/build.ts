@@ -424,6 +424,7 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   let athletePos: Pt = start
   let athletePath: Pt[] | null = null
   let athleteMove: Timing | null = null
+  let athleteSegments: { path: Pt[]; move: Timing }[] | undefined
   const moving = (from: number, to: number, leg: Leg, timing: Timing | null) => {
     athletePos = pointAt([leg], leg.L * to)
     if (timing) {
@@ -440,12 +441,22 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     if (variant === 'reveal') {
       const whole: Leg = { pts: legs.flatMap((l, i) => (i ? l.pts.slice(1) : l.pts)), L: legs.reduce((a, l) => a + l.L, 0) }
       athletePath = legPath(whole)
-      athleteMove = { delayMs: 0, durationMs: legsEnd - 90 }
+      athleteMove = { delayMs: 0, durationMs: legsEnd }
+      athleteSegments = legs.map((leg, i) => ({
+        path: legPath(leg),
+        move: legTiming(i)!,
+      }))
     }
     athletePos = end
     if (spec.runOut) {
       athletePos = spec.runOut
       if (athletePath) athletePath = [...athletePath, spec.runOut]
+      if (athleteSegments) {
+        athleteSegments.push({
+          path: [end, spec.runOut],
+          move: { delayMs: legsEnd, durationMs: MOTION.instrumentMs },
+        })
+      }
     }
   }
 
@@ -500,6 +511,7 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     ...labels.map((l) => l.fade),
     ...overlay.strokes.map((s) => s.draw),
     athleteMove,
+    ...(athleteSegments?.map((s) => s.move) ?? []),
     athleteFade,
     ball?.fade,
   ]
@@ -519,7 +531,16 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     marks,
     labels,
     overlay,
-    athlete: { visible: variant !== 'finishStrip', x: athletePos.x, y: athletePos.y, r: ATHLETE_R, path: athletePath, move: athleteMove, fade: athleteFade },
+    athlete: {
+      visible: variant !== 'finishStrip',
+      x: athletePos.x,
+      y: athletePos.y,
+      r: ATHLETE_R,
+      path: athletePath,
+      move: athleteMove,
+      segments: athleteSegments,
+      fade: athleteFade,
+    },
     ball,
     totalMs,
   }

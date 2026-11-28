@@ -10,7 +10,7 @@ import type { BoardGeometry, BoardVariant, SportBoardSpec } from './types'
 
 export * from './types'
 export { buildBoard, cropBleed, cropFor, dayTickPoints, frameContent, labelBox, placeLabels, routeLegs, turn, turnBox, LABEL_SIZE, MAX_BLEED, PHASE_WORDS, ROUTE_WIDTH, ATHLETE_R, TURN_TRANSFORM } from './build'
-export { drawEase, pointAlong, progressAt } from './timing'
+export { athletePointAt, drawEase, pointAlong, progressAt } from './timing'
 export { seededRandom, sample, flatten, wobble, toD, boundsOf, pathPoints } from './wobble'
 
 /** The Gate 2 pilot. The other 22 sports wait for the founder's nod on this grammar. */
@@ -61,11 +61,22 @@ export function boardGeometry(sport: Sport | string | null | undefined, variant:
   return g
 }
 
+const LEG_PHASE_LABELS = ['Build', 'Train', 'Sharpen'] as const
+
 /** The one plain sentence a board reads aloud (DESIGN.md: Read aloud). */
-export function boardAccessibilityLabel(sport: Sport | string | null | undefined, variant: BoardVariant): string {
-  const spec = boardSpecFor(sport)
-  const name = (BOARD_SPECS[resolveSportSlug(sport)] ? spec.name : sportName(resolveSportSlug(sport)))
-  const event = spec.firstEvent.toLowerCase()
+export function boardAccessibilityLabel(
+  sport: Sport | string | null | undefined,
+  variant: BoardVariant,
+  nextLeg: 0 | 1 | 2 = 1,
+): string {
+  const slug = resolveSportSlug(sport)
+  const own = BOARD_SPECS[slug]
+  const name = own ? own.name : sportName(slug)
+  const event = own
+    ? own.firstEvent.toLowerCase()
+    : SPORT_BOARDS[slug].finish === 'scoring'
+      ? 'first game'
+      : 'first meet'
   switch (variant) {
     case 'stage1':
       return `${name} board with your starting spot.`
@@ -77,8 +88,10 @@ export function boardAccessibilityLabel(sport: Sport | string | null | undefined
       return `${name} training play approaching your ${event}.`
     case 'finishStrip':
       return `${name} training play with the first leg done.`
-    case 'nextLeg':
-      return `${name} training play with the next leg drawing on.`
+    case 'nextLeg': {
+      const phase = LEG_PHASE_LABELS[nextLeg] ?? 'Train'
+      return `${name} training play moved to ${phase}, leg ${nextLeg + 1} of 3.`
+    }
     default:
       return `${name} training play showing Build, Train, and Sharpen leading to your ${event}.`
   }

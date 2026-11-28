@@ -1,6 +1,7 @@
 import { SPORT_BOARDS, SLOT_TABLE } from '../drawingSlots'
 import { legDelayMs, MOTION, tripMs } from '../motion'
 import {
+  athletePointAt,
   BOARD_FRAMES,
   BOARD_SPECS,
   BOARD_VARIANTS,
@@ -269,6 +270,22 @@ describe('timing worklets', () => {
     expect(pointAlong(path, 0.75)).toEqual({ x: 10, y: 5 })
     expect(pointAlong(path, 2)).toEqual({ x: 10, y: 10 })
   })
+
+  it('keeps the reveal athlete dot synchronized with the active leg tip during leg 2', () => {
+    for (const sport of PILOT_SPORTS) {
+      const g = boardGeometry(sport, 'reveal')
+      const leg1 = g.route.find((s) => s.id === 'leg-1')
+      expect(leg1?.draw).toBeTruthy()
+      const seg1 = g.athlete.segments?.[1]
+      expect(seg1).toBeTruthy()
+      // Sample at 480 ms (during leg 2, after legDelayMs(1)=442ms): athlete must match leg 2's tip, not outrun it.
+      const t = 480
+      const p = progressAt(t, leg1!.draw)
+      const expected = pointAlong(seg1!.path, p)
+      const actual = athletePointAt(g.athlete, t)
+      expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.01)
+    }
+  })
 })
 
 describe('read aloud', () => {
@@ -278,6 +295,12 @@ describe('read aloud', () => {
     )
     expect(boardAccessibilityLabel('swimming', 'program')).toBe(
       'Swimming training play showing Build, Train, and Sharpen leading to your first meet.',
+    )
+    expect(boardAccessibilityLabel('cross-country', 'program')).toBe(
+      'Cross Country training play showing Build, Train, and Sharpen leading to your first meet.',
+    )
+    expect(boardAccessibilityLabel('basketball', 'nextLeg', 2)).toBe(
+      'Basketball training play moved to Sharpen, leg 3 of 3.',
     )
     expect(boardAccessibilityLabel('field-hockey', 'stage1')).toBe('Field Hockey board with your starting spot.')
     for (const v of BOARD_VARIANTS) expect(boardAccessibilityLabel('soccer', v)).toMatch(/^[A-Z][^.]*\.$/)

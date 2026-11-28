@@ -1,4 +1,4 @@
-import type { Pt, Timing } from './types'
+import type { AthleteSegment, Pt, Timing } from './types'
 
 // Worklets: these run on the UI thread under Reanimated and as plain
 // functions everywhere else (Node, Jest, the checker).
@@ -42,4 +42,27 @@ export function pointAlong(path: readonly Pt[], p: number): Pt {
   const j = Math.min(path.length - 1, i + 1)
   const t = f - i
   return { x: path[i].x + (path[j].x - path[i].x) * t, y: path[i].y + (path[j].y - path[i].y) * t }
+}
+
+/**
+ * Athlete position at `clockMs`, following the active leg's own draw timing so
+ * the marker dot never outruns the drawn stroke during a multi-leg reveal.
+ */
+export function athletePointAt(
+  athlete: { x: number; y: number; path: readonly Pt[] | null; move: Timing | null; segments?: readonly AthleteSegment[] },
+  clockMs: number,
+): Pt {
+  'worklet'
+  const segments = athlete.segments
+  if (segments && segments.length > 0) {
+    let active = segments[0]
+    for (let i = 0; i < segments.length; i++) {
+      if (clockMs >= segments[i].move.delayMs) active = segments[i]
+    }
+    return pointAlong(active.path, progressAt(clockMs, active.move))
+  }
+  if (athlete.path && athlete.move) {
+    return pointAlong(athlete.path, progressAt(clockMs, athlete.move))
+  }
+  return { x: athlete.x, y: athlete.y }
 }

@@ -1,4 +1,5 @@
 import React from 'react'
+import { AccessibilityInfo } from 'react-native'
 import { render } from '@testing-library/react-native'
 import { Circle, Path, Rect, Svg, Text as SvgText } from 'react-native-svg'
 import { SportBoard } from '../SportBoard'
@@ -106,5 +107,34 @@ describe('SportBoard', () => {
   it('writes the phase words on Program', () => {
     const r = render(<SportBoard sport="track" scheme="whiteboard" variant="program" />)
     expect(words(r).sort()).toEqual(['BUILD', 'FINISH', 'FIRST MEET', 'SHARPEN', 'TRAIN'])
+  })
+
+  it('announces a marker move once on nextLeg transitions, including under Reduce Motion', () => {
+    const spy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    try {
+      for (const reduced of [false, true]) {
+        spy.mockClear()
+        mockReduced.value = reduced
+        const { rerender, getByTestId, unmount } = render(
+          <SportBoard sport="basketball" scheme="chalkboard" variant="nextLeg" nextLeg={1} testID="board" />,
+        )
+        // Initial mount should not emit a spurious move announcement.
+        expect(spy).not.toHaveBeenCalled()
+        expect(getByTestId('board').props.accessibilityLabel).toBe(
+          'Basketball training play moved to Train, leg 2 of 3.',
+        )
+
+        rerender(<SportBoard sport="basketball" scheme="chalkboard" variant="nextLeg" nextLeg={2} testID="board" />)
+        const expected = 'Basketball training play moved to Sharpen, leg 3 of 3.'
+        expect(getByTestId('board').props.accessibilityLabel).toBe(expected)
+        expect(spy).toHaveBeenCalledTimes(1)
+        expect(spy).toHaveBeenCalledWith(expected)
+        expect(getByTestId('board-live-region').props.accessibilityLiveRegion).toBe('polite')
+        expect(getByTestId('board-live-region').children[0]).toBeTruthy()
+        unmount()
+      }
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

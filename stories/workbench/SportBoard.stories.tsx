@@ -4,11 +4,65 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { Text, View, XStack, YStack } from 'tamagui'
 import { expect, within } from 'storybook/test'
 import { SportBoard } from '../../components/board/SportBoard'
-import { BOARD_VARIANTS, PILOT_SPORTS, boardSpecFor, type BoardVariant } from '../../lib/sportBoards'
+import { SPORT_BOARDS } from '../../lib/drawingSlots'
+import {
+  BOARD_VARIANTS,
+  PILOT_SPORTS,
+  boardSpecFor,
+  hasBespokeBoard,
+  type BoardVariant,
+} from '../../lib/sportBoards'
 import { sportTheme } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { SPORT_NAMES } from './frame/sports'
 import { useFrame, type FrameColor } from './frame/StoryFrame'
+
+function PendingBoardNotice({ sport, scheme, sportName, palette }: ReturnType<typeof useFrame>) {
+  const t = sportTheme(sport, scheme)
+  const slot = SPORT_BOARDS[sport]
+  return (
+    <YStack
+      testID="board-pending-notice"
+      flex={1}
+      bg={t.boardSurface.hex as FrameColor}
+      px="$4"
+      pt={68}
+      pb={38}
+      justify="center"
+      gap="$3"
+    >
+      <Text
+        fontFamily="$display"
+        fontSize={28}
+        lineHeight={34}
+        fontWeight="700"
+        color={palette.text}
+      >
+        {sportName.toUpperCase()}
+      </Text>
+      <YStack
+        p="$4"
+        rounded="$3"
+        gap="$2"
+        bg={t.instrumentBackground.hex as FrameColor}
+        borderWidth={1}
+        borderColor={t.marker.hex as FrameColor}
+      >
+        <Text fontSize={14} fontWeight="700" color={t.marker.hex as FrameColor}>
+          BOARD PENDING · PHASE 2B
+        </Text>
+        <Text fontSize={14} color={palette.text}>
+          Gate 2 covers the 5 pilot boards (Basketball, Soccer, Track, Baseball, Swimming). Bespoke{' '}
+          {sportName} field geometry lands in Phase 2B after Gate 2 sign-off.
+        </Text>
+        <Text fontSize={12} color={palette.text} opacity={0.72}>
+          SLOT_TABLE contract: surface={slot.surface} · finish={slot.finish} · ball={slot.ball} ·
+          marker={t.marker.hex}
+        </Text>
+      </YStack>
+    </YStack>
+  )
+}
 
 function PilotContactSheet() {
   const { scheme, palette } = useFrame()
@@ -73,12 +127,17 @@ function PilotContactSheet() {
 }
 
 function ActiveSportProgram() {
-  const { sport, scheme, sportName, palette } = useFrame()
+  const frame = useFrame()
+  const { sport, scheme, sportName, palette } = frame
+  if (!hasBespokeBoard(sport)) {
+    return <PendingBoardNotice {...frame} />
+  }
   const t = sportTheme(sport, scheme)
 
+  // Budget inside 402×874 frame: top(68) + header(52) + gap(12) + program(548) + gap(12) + strip(124) + bottom(38) = 854 <= 874.
   return (
     <YStack flex={1} bg={t.boardSurface.hex as FrameColor} px="$4" pt={68} pb={38} gap="$3">
-      <YStack gap="$1">
+      <YStack gap="$0.5">
         <Text
           fontFamily="$display"
           fontSize={28}
@@ -89,21 +148,37 @@ function ActiveSportProgram() {
           {sportName.toUpperCase()}
         </Text>
         <Text fontSize={13} color={palette.text} opacity={0.72}>
-          Program board · {scheme}
+          Program board & finish strip · {scheme}
         </Text>
       </YStack>
-      <View rounded="$3" overflow="hidden">
-        <SportBoard sport={sport} scheme={scheme} variant="program" testID="active-program-board" />
+      <View items="center" rounded="$3" overflow="hidden">
+        <SportBoard
+          sport={sport}
+          scheme={scheme}
+          variant="program"
+          testID="active-program-board"
+          style={{ width: 266, height: 548 }}
+        />
       </View>
       <View rounded="$2" overflow="hidden">
-        <SportBoard sport={sport} scheme={scheme} variant="finishStrip" testID="active-finish-strip" />
+        <SportBoard
+          sport={sport}
+          scheme={scheme}
+          variant="finishStrip"
+          testID="active-finish-strip"
+          style={{ height: 124 }}
+        />
       </View>
     </YStack>
   )
 }
 
 function ActiveSportAllVariants() {
-  const { sport, scheme, sportName, palette } = useFrame()
+  const frame = useFrame()
+  const { sport, scheme, sportName, palette } = frame
+  if (!hasBespokeBoard(sport)) {
+    return <PendingBoardNotice {...frame} />
+  }
 
   return (
     <ScrollView
@@ -147,10 +222,24 @@ const meta = {
 export default meta
 
 export const ProgramAndStrip: StoryObj<typeof meta> = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByTestId('active-program-board')).toBeVisible()
-    await expect(canvas.getByTestId('active-finish-strip')).toBeVisible()
+    const sport = typeof globals.sport === 'string' ? globals.sport : 'basketball'
+    if (!hasBespokeBoard(sport)) {
+      await expect(canvas.getByTestId('board-pending-notice')).toBeVisible()
+      return
+    }
+    const frameEl = canvas.getByTestId('story-frame')
+    const programEl = canvas.getByTestId('active-program-board')
+    const stripEl = canvas.getByTestId('active-finish-strip')
+    await expect(programEl).toBeVisible()
+    await expect(stripEl).toBeVisible()
+    const frameRect = frameEl.getBoundingClientRect()
+    const stripRect = stripEl.getBoundingClientRect()
+    // Ensure the finish strip renders cleanly inside the 402×874 phone frame (never clipped below fold).
+    expect(stripRect.top).toBeGreaterThanOrEqual(frameRect.top)
+    expect(stripRect.bottom).toBeLessThanOrEqual(frameRect.bottom)
+    expect(stripRect.height).toBeGreaterThanOrEqual(100)
   },
 }
 
@@ -169,8 +258,13 @@ export const PilotContactSheetStory: StoryObj<typeof meta> = {
 export const AllNineVariants: StoryObj<typeof meta> = {
   name: 'All 9 Variants',
   render: () => <ActiveSportAllVariants />,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
+    const sport = typeof globals.sport === 'string' ? globals.sport : 'basketball'
+    if (!hasBespokeBoard(sport)) {
+      await expect(canvas.getByTestId('board-pending-notice')).toBeVisible()
+      return
+    }
     await expect(canvas.getByTestId('all-variants-list')).toBeVisible()
     for (const variant of BOARD_VARIANTS) {
       await expect(canvas.getByTestId(`variant-board-${variant}`)).toBeVisible()

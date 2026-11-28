@@ -1,15 +1,15 @@
-import { memo, useEffect, useMemo } from 'react'
-import { View, type StyleProp, type ViewStyle } from 'react-native'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { AccessibilityInfo, Platform, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg'
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { MOTION } from '../../lib/motion'
 import {
+  athletePointAt,
   boardAccessibilityLabel,
   boardGeometry,
   BOARD_VIEWBOX,
   LABEL_SIZE,
-  pointAlong,
   progressAt,
   type BallNode,
   type BoardGeometry,
@@ -71,7 +71,25 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
   }, [still, reduced, geometry, clock])
 
   const frame = geometry.frame ?? BOARD_VIEWBOX
-  const label = accessibilityLabel ?? boardAccessibilityLabel(sport, variant)
+  const label = accessibilityLabel ?? boardAccessibilityLabel(sport, variant, nextLeg)
+  const moveKey = `${resolveSportSlug(sport)}:${variant}:${nextLeg ?? 1}`
+  const prevMoveKey = useRef<string | null>(null)
+  const [liveAnnouncement, setLiveAnnouncement] = useState('')
+
+  useEffect(() => {
+    if (prevMoveKey.current === null) {
+      prevMoveKey.current = moveKey
+      return
+    }
+    if (prevMoveKey.current !== moveKey) {
+      prevMoveKey.current = moveKey
+      // DESIGN.md: A marker move is announced once (also under Reduce Motion).
+      setLiveAnnouncement(label)
+      if (Platform.OS !== 'web') {
+        AccessibilityInfo.announceForAccessibility(label)
+      }
+    }
+  }, [moveKey, label])
 
   return (
     <View
@@ -81,6 +99,14 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
       accessibilityLabel={label}
       style={[{ width: '100%', aspectRatio: frame.w / frame.h, backgroundColor: colors.boardSurface, overflow: 'hidden' }, style]}
     >
+      <View
+        testID={testID ? `${testID}-live-region` : 'sport-board-live-region'}
+        accessibilityLiveRegion="polite"
+        aria-live="polite"
+        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+      >
+        <Text>{liveAnnouncement}</Text>
+      </View>
       <View
         style={{ flex: 1 }}
         pointerEvents="none"
@@ -228,14 +254,14 @@ function BoardLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; 
   )
 }
 
-/** The athlete: a plain marker dot, no number. Slides along the leg as it draws. */
+/** The athlete: a plain marker dot, no number. Slides along the active leg as it draws. */
 function Athlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: string; clock: SharedValue<number> }) {
-  const { x, y, r, path, move, fade } = geometry.athlete
+  const { athlete } = geometry
   const animatedProps = useAnimatedProps(() => {
-    const at = path && move ? pointAlong(path, progressAt(clock.value, move)) : { x, y }
-    return { cx: at.x, cy: at.y, fillOpacity: progressAt(clock.value, fade) }
+    const at = athletePointAt(athlete, clock.value)
+    return { cx: at.x, cy: at.y, fillOpacity: progressAt(clock.value, athlete.fade) }
   })
-  return <AnimatedCircle r={r} fill={fill} animatedProps={animatedProps} />
+  return <AnimatedCircle r={athlete.r} fill={fill} animatedProps={animatedProps} />
 }
 
 /** A ball prop: the only drawing that carries its own fills. */
