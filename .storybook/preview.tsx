@@ -1,0 +1,78 @@
+import React from 'react'
+import type { Preview } from '@storybook/react-native-web-vite'
+import { setWasmUrl } from '@lottiefiles/dotlottie-react'
+import dotLottieWasm from '@lottiefiles/dotlottie-web/dist/dotlottie-player.wasm?url'
+import { sb } from 'storybook/test'
+import { loadFonts } from '../stories/workbench/frame/fonts'
+import {
+  DEFAULT_SCHEME,
+  DEFAULT_SPORT,
+  SPORT_NAMES,
+  SPORT_SLUGS,
+  isScheme,
+  isSportSlug,
+} from '../stories/workbench/frame/sports'
+import { StoryFrame } from '../stories/workbench/frame/StoryFrame'
+
+// Sport icons play through lottie-react-native's web build (dotlottie-web).
+// Serve its player from the build instead of a CDN, so checks run offline.
+setWasmUrl(dotLottieWasm)
+
+// Module mocks for stories that render real app screens (RealToday).
+// Automocked: every export becomes a spy that returns undefined until a story's
+// beforeEach gives it an implementation. Mirrors app/__tests__/today-card.test.tsx.
+// convex/react and expo-router are aliased to stories/workbench/mocks/ in main.ts.
+sb.mock(import('../hooks/useAuth.ts'))
+sb.mock(import('../hooks/useSportScheme.ts'))
+sb.mock(import('../components/SignOutButton.tsx'))
+
+const preview: Preview = {
+  globalTypes: {
+    sport: {
+      description: 'Sport',
+      toolbar: {
+        title: 'Sport',
+        icon: 'paintbrush',
+        items: SPORT_SLUGS.map((slug) => ({ value: slug, title: SPORT_NAMES[slug] })),
+        dynamicTitle: true,
+      },
+    },
+    scheme: {
+      description: 'Chalkboard (dark) or whiteboard (light)',
+      toolbar: {
+        title: 'Scheme',
+        icon: 'mirror',
+        items: [
+          { value: 'chalkboard', title: 'Chalkboard', icon: 'moon' },
+          { value: 'whiteboard', title: 'Whiteboard', icon: 'sun' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { sport: DEFAULT_SPORT, scheme: DEFAULT_SCHEME },
+  parameters: {
+    layout: 'fullscreen',
+    controls: { expanded: true },
+  },
+  // Fonts load before the story renders, so screenshots never catch a fallback face.
+  loaders: [
+    async () => {
+      await loadFonts()
+      return {}
+    },
+  ],
+  decorators: [
+    (Story, { globals }) => {
+      const sport = isSportSlug(globals.sport) ? globals.sport : DEFAULT_SPORT
+      const scheme = isScheme(globals.scheme) ? globals.scheme : DEFAULT_SCHEME
+      return (
+        <StoryFrame sport={sport} scheme={scheme}>
+          <Story />
+        </StoryFrame>
+      )
+    },
+  ],
+}
+
+export default preview
