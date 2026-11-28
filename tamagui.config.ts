@@ -558,6 +558,28 @@ const headingFont = createFont({
   },
 })
 
+// Display font - Barlow Condensed for the redesign's numbers and headlines.
+// Each weight is its own family on device (app/_layout.tsx loads them by
+// these names). Only components that ask for fontFamily="$display" use it.
+const displayFont = createFont({
+  family: 'BarlowCondensedBold',
+  size: headingFont.size,
+  lineHeight: headingFont.lineHeight,
+  weight: {
+    6: '600',
+    7: '700',
+    8: '800',
+  },
+  letterSpacing: {
+    4: 0,
+  },
+  face: {
+    600: { normal: 'BarlowCondensedSemiBold' },
+    700: { normal: 'BarlowCondensedBold' },
+    800: { normal: 'BarlowCondensedExtraBold' },
+  },
+})
+
 // Body font - Plus Jakarta Sans for UI text
 const bodyFont = createFont({
   family: 'PlusJakartaSans',
@@ -654,6 +676,7 @@ const customConfig = {
     ...defaultConfig.fonts,
     heading: headingFont,
     body: bodyFont,
+    display: displayFont,
   },
 }
 
