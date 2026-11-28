@@ -1,0 +1,143 @@
+import React, { type ReactNode } from 'react'
+import { Platform, Pressable } from 'react-native'
+import { ChevronRight } from '@tamagui/lucide-icons'
+import { XStack, YStack } from 'tamagui'
+import { SPACE } from '../../../lib/spaceScale'
+import type { Scheme, Sport } from '../../../lib/sportTokens'
+import {
+  Body,
+  Divider,
+  MUTED_OPACITY,
+  Overline,
+  Supporting,
+  SurfaceCard,
+  useSystemRoles,
+} from '../../system'
+
+export const RECORD_ROW_MIN_HEIGHT = 52
+
+export interface RecordRowProps {
+  label: string
+  supporting?: string
+  value?: string
+  /** Tabular figures on the value (a number the athlete counts). */
+  numericValue?: boolean
+  /** Value at full opacity (a number the athlete lifts) rather than muted. */
+  strongValue?: boolean
+  onPress?: () => void
+  accessibilityLabel?: string
+  testID: string
+}
+
+/**
+ * One grouped-list row: label (and optional supporting line) on the left,
+ * an optional value and a chevron on the right. Pressable rows are buttons
+ * with a 52pt target. Paint is the words colour only.
+ */
+export function RecordRow({
+  label,
+  supporting,
+  value,
+  numericValue = false,
+  strongValue = false,
+  onPress,
+  accessibilityLabel,
+  testID,
+}: RecordRowProps) {
+  const roles = useSystemRoles()
+
+  const content = (
+    <XStack
+      minH={RECORD_ROW_MIN_HEIGHT}
+      items="center"
+      gap="$3"
+      px="$4"
+      py="$2.5"
+      pointerEvents={onPress ? 'none' : 'auto'}
+    >
+      <YStack flex={1} shrink={1} gap="$0.5">
+        {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
+        <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
+          {label}
+        </Body>
+        {supporting ? (
+          <Supporting text="left" testID={`${testID}-supporting`}>
+            {supporting}
+          </Supporting>
+        ) : null}
+      </YStack>
+      {value ? (
+        <Body
+          testID={`${testID}-value`}
+          numeric={numericValue}
+          fontWeight={strongValue ? '600' : '400'}
+          opacity={strongValue ? 1 : MUTED_OPACITY}
+          text="right"
+          shrink={0}
+        >
+          {value}
+        </Body>
+      ) : null}
+      {onPress ? (
+        <YStack
+          opacity={MUTED_OPACITY}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <ChevronRight size={16} color={roles.words} />
+        </YStack>
+      ) : null}
+    </XStack>
+  )
+
+  if (!onPress) {
+    return <YStack testID={testID}>{content}</YStack>
+  }
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
+      style={({ pressed }) => ({
+        minHeight: RECORD_ROW_MIN_HEIGHT,
+        opacity: pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+      })}
+    >
+      {content}
+    </Pressable>
+  )
+}
+
+export interface RecordGroupProps {
+  sport: Sport | string
+  scheme: Scheme
+  /** Uppercase section label above the group. */
+  label?: string
+  children: ReactNode
+  testID: string
+}
+
+/**
+ * A labelled group of rows in one SurfaceCard, with inset hairline dividers
+ * between rows (DESIGN.md: a divider is the words at 0.72).
+ */
+export function RecordGroup({ sport, scheme, label, children, testID }: RecordGroupProps) {
+  const rows = React.Children.toArray(children).filter(Boolean)
+  return (
+    <YStack gap="$2" testID={testID}>
+      {label ? <Overline testID={`${testID}-label`}>{label}</Overline> : null}
+      <SurfaceCard sport={sport} scheme={scheme} padded={false}>
+        {rows.map((row, index) => (
+          <React.Fragment key={index}>
+            {index > 0 ? <Divider sport={sport} scheme={scheme} inset={SPACE[4]} /> : null}
+            {row}
+          </React.Fragment>
+        ))}
+      </SurfaceCard>
+    </YStack>
+  )
+}

@@ -1,0 +1,555 @@
+import React, { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { CheckInScreen, type EffortChoice, type EnergyChoice } from '../../components/screens/record/CheckInScreen'
+import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
+import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
+import { MaxSheet } from '../../components/screens/record/MaxSheet'
+import { SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
+import { ProfileScreen, SAMPLE_PROFILE } from '../../components/screens/record/ProfileScreen'
+import { ReassessmentMaxesScreen } from '../../components/screens/record/ReassessmentMaxesScreen'
+import { ReassessmentScreen, type NextStepChoice } from '../../components/screens/record/ReassessmentScreen'
+import { SettingsScreen } from '../../components/screens/record/SettingsScreen'
+import { TrainingScienceScreen } from '../../components/screens/record/TrainingScienceScreen'
+import { UnderstandingNumbersScreen } from '../../components/screens/record/UnderstandingNumbersScreen'
+import { SPORT_DISPLAY_NAMES } from '../../components/screens/onboarding/FirstRunSportScreen'
+import {
+  resolveSportSlug,
+  sportTheme,
+  type Scheme,
+  type SportSlug,
+} from '../../lib/sportTokens'
+import { figmaDesign } from './frame/design'
+import { useFrame } from './frame/StoryFrame'
+
+function hexToRgbString(hex: string): string {
+  const raw = hex.startsWith('#') ? hex.slice(1) : hex
+  const r = Number.parseInt(raw.slice(0, 2), 16)
+  const g = Number.parseInt(raw.slice(2, 4), 16)
+  const b = Number.parseInt(raw.slice(4, 6), 16)
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+function assertNoForbiddenCopy(root: HTMLElement) {
+  const text = root.textContent ?? ''
+  expect(text).not.toMatch(/\b1[23]\s*weeks\b/i)
+  expect(text).not.toMatch(/\$35\b/)
+  expect(text).not.toMatch(/\b[GS]PP\b/)
+  expect(text).not.toMatch(/\bSSP\b/)
+}
+
+function assertNeutralPrimaryCta(cta: HTMLElement, sport: SportSlug, scheme: Scheme) {
+  const theme = sportTheme(sport, scheme)
+  const bg = window.getComputedStyle(cta).backgroundColor
+  expect(bg).toBe(hexToRgbString(theme.button.hex))
+  expect(bg).not.toBe(hexToRgbString(theme.marker.hex))
+  expect(bg).not.toBe('rgb(37, 99, 235)')
+}
+
+/** Every role="button" with a filled face on screen: at most the one neutral button. */
+function assertAtMostOneFilledButton(root: HTMLElement, sport: SportSlug, scheme: Scheme) {
+  const theme = sportTheme(sport, scheme)
+  const filled = Array.from(root.querySelectorAll<HTMLElement>('[role="button"], [role="radio"], [role="tab"]')).filter(
+    (el) => {
+      const bg = window.getComputedStyle(el).backgroundColor
+      return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'
+    },
+  )
+  expect(filled.length).toBeLessThanOrEqual(1)
+  for (const el of filled) {
+    expect(window.getComputedStyle(el).backgroundColor).toBe(hexToRgbString(theme.button.hex))
+  }
+}
+
+/** Clicks leave focus on the control; clear it so the screenshot shows the resting state. */
+function blurActive(doc: Document) {
+  const active = doc.activeElement
+  if (active instanceof HTMLElement) active.blur()
+}
+
+function assertGround(el: HTMLElement, hex: string) {
+  expect(window.getComputedStyle(el).backgroundColor).toBe(hexToRgbString(hex))
+}
+
+function assertNoPlay(root: HTMLElement) {
+  expect(root.querySelector('[data-testid="sport-board-svg"]')).toBeNull()
+}
+
+function resolveGlobals(globals: Record<string, unknown>): { sport: SportSlug; scheme: Scheme } {
+  const sport = resolveSportSlug(typeof globals.sport === 'string' ? globals.sport : 'basketball')
+  const scheme: Scheme = globals.scheme === 'whiteboard' ? 'whiteboard' : 'chalkboard'
+  return { sport, scheme }
+}
+
+// ---- Story views -------------------------------------------------------------
+
+function HistoryEmptyView() {
+  const { sport, scheme } = useFrame()
+  return <HistoryEmptyScreen sport={sport} scheme={scheme} onStartWorkout={() => {}} />
+}
+
+function HistoryView() {
+  const { sport, scheme } = useFrame()
+  return <HistoryScreen sport={sport} scheme={scheme} />
+}
+
+function CheckInView() {
+  const { sport, scheme } = useFrame()
+  const [effort, setEffort] = useState<EffortChoice | null>('Just right')
+  const [energy, setEnergy] = useState<EnergyChoice | null>('Moderate')
+  const [notes, setNotes] = useState('')
+  return (
+    <CheckInScreen
+      sport={sport}
+      scheme={scheme}
+      effort={effort}
+      energy={energy}
+      notes={notes}
+      onChangeEffort={setEffort}
+      onChangeEnergy={setEnergy}
+      onChangeNotes={setNotes}
+      onContinue={() => {}}
+      onBack={() => {}}
+    />
+  )
+}
+
+function ReassessmentMaxesView() {
+  const { sport, scheme } = useFrame()
+  const [maxes, setMaxes] = useState<CoreMax[]>([...SAMPLE_MAXES])
+  return (
+    <ReassessmentMaxesScreen
+      sport={sport}
+      scheme={scheme}
+      maxes={maxes}
+      currentMaxes={SAMPLE_MAXES}
+      onChangeMax={(slug, value) =>
+        setMaxes((prev) => prev.map((m) => (m.slug === slug ? { ...m, value: value ?? 0 } : m)))
+      }
+      onContinue={() => {}}
+      onSkip={() => {}}
+      onBack={() => {}}
+    />
+  )
+}
+
+function ReassessmentView() {
+  const { sport, scheme } = useFrame()
+  const [nextStep, setNextStep] = useState<NextStepChoice>('move-on')
+  return (
+    <ReassessmentScreen
+      sport={sport}
+      scheme={scheme}
+      completedSessions={10}
+      plannedSessions={10}
+      nextStep={nextStep}
+      onChangeNextStep={setNextStep}
+      onConfirm={() => {}}
+      onBack={() => {}}
+    />
+  )
+}
+
+function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean }) {
+  const { sport, scheme } = useFrame()
+  const [maxes, setMaxes] = useState<CoreMax[]>([...SAMPLE_MAXES])
+  const [editing, setEditing] = useState<CoreMax['slug'] | null>(initialSheetOpen ? 'back_squat' : null)
+  const [draft, setDraft] = useState<number>(SAMPLE_MAXES[0].value)
+  const lift = maxes.find((m) => m.slug === editing) ?? maxes[0]
+
+  return (
+    <ProfileScreen
+      sport={sport}
+      scheme={scheme}
+      profile={{ ...SAMPLE_PROFILE, sport: SPORT_DISPLAY_NAMES[sport] }}
+      maxes={maxes}
+      onEditMax={(slug) => {
+        setDraft(maxes.find((m) => m.slug === slug)?.value ?? 0)
+        setEditing(slug)
+      }}
+      onOpenTrainingScience={() => {}}
+      onOpenSettings={() => {}}
+      onSignOut={() => {}}
+      overlay={
+        <MaxSheet
+          open={editing !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null)
+          }}
+          sport={sport}
+          scheme={scheme}
+          lift={lift}
+          value={draft}
+          onChangeValue={setDraft}
+          onSave={() => {
+            setMaxes((prev) => prev.map((m) => (m.slug === lift.slug ? { ...m, value: draft } : m)))
+            setEditing(null)
+          }}
+          testID="max-sheet"
+        />
+      }
+    />
+  )
+}
+
+function TrainingScienceView() {
+  const { sport, scheme } = useFrame()
+  return <TrainingScienceScreen sport={sport} scheme={scheme} onOpenNumbers={() => {}} onBack={() => {}} />
+}
+
+function UnderstandingNumbersView() {
+  const { sport, scheme } = useFrame()
+  return <UnderstandingNumbersScreen sport={sport} scheme={scheme} onBack={() => {}} />
+}
+
+function SettingsView() {
+  const { sport, scheme } = useFrame()
+  return <SettingsScreen sport={sport} scheme={scheme} onOpenRow={() => {}} onBack={() => {}} />
+}
+
+// ---- Meta --------------------------------------------------------------------
+
+const meta = {
+  title: 'Page 03 · Record/History, Reassessment, Profile & Settings',
+  component: HistoryEmptyView,
+  parameters: figmaDesign('72:7268'),
+} satisfies Meta<typeof HistoryEmptyView>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const HistoryEmpty: Story = {
+  parameters: figmaDesign('46:1686'),
+  render: () => <HistoryEmptyView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+
+    assertGround(canvas.getByTestId('history-empty'), theme.boardSurface.hex)
+    await expect(canvas.getByTestId('history-empty-title')).toHaveTextContent('History')
+    await expect(canvas.getByText('No workouts logged yet')).toBeVisible()
+    await expect(
+      canvas.getByText('Finish today’s session to strike your first mark on the board.'),
+    ).toBeVisible()
+
+    // The play already drawn: one board, no calendar.
+    await expect(canvas.getByTestId('history-empty-board')).toBeVisible()
+    expect(canvasElement.querySelectorAll('[data-testid="sport-board-svg"]')).toHaveLength(1)
+    expect(canvasElement.textContent ?? '').not.toMatch(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/)
+
+    assertNeutralPrimaryCta(canvas.getByTestId('history-empty-start'), sport, scheme)
+    await expect(canvas.getByTestId('history-empty-start')).toHaveTextContent('Go to today’s workout')
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+  },
+}
+
+export const History: Story = {
+  parameters: figmaDesign('46:3024'),
+  render: () => <HistoryView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('history'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('history-session-s6-name')).toHaveTextContent('Lower Body Foundation')
+    await expect(canvas.getByTestId('history-session-s6-meta')).toHaveTextContent(
+      'Wed, Nov 25 · 45 min · Build',
+    )
+    const done = canvas.getByTestId('history-session-s6-status')
+    await expect(done).toHaveTextContent('Done')
+    // Done is the word in the words colour, not a green chip.
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    expect(window.getComputedStyle(done).color).toBe(hexToRgbString(words))
+    expect(window.getComputedStyle(done).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+  },
+}
+
+export const CheckIn: Story = {
+  parameters: figmaDesign('46:3119'),
+  render: () => <CheckInView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('check-in'), theme.instrumentBackground.hex)
+
+    for (const label of ['Too easy', 'Just right', 'Challenging', 'Too hard', 'Low', 'Moderate', 'High']) {
+      await expect(canvas.getByRole('radio', { name: label })).toBeVisible()
+    }
+    const justRight = canvas.getByTestId('check-in-effort-just-right')
+    const moderate = canvas.getByTestId('check-in-energy-moderate')
+    await expect(justRight).toHaveAttribute('aria-checked', 'true')
+    await expect(moderate).toHaveAttribute('aria-checked', 'true')
+
+    // Selected = marker stroke on a transparent face, never a second filled button.
+    const marker = hexToRgbString(theme.marker.hex)
+    expect(window.getComputedStyle(justRight).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(window.getComputedStyle(justRight).borderTopColor).toBe(marker)
+    expect(window.getComputedStyle(moderate).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(window.getComputedStyle(moderate).borderTopColor).toBe(marker)
+
+    // Choose, then restore the sample selection for the screenshot.
+    const high = canvas.getByTestId('check-in-energy-high')
+    await userEvent.click(high)
+    await waitFor(() => expect(high).toHaveAttribute('aria-checked', 'true'))
+    await expect(moderate).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(moderate)
+    await waitFor(() => expect(moderate).toHaveAttribute('aria-checked', 'true'))
+    blurActive(canvasElement.ownerDocument)
+
+    const cta = canvas.getByTestId('check-in-continue')
+    await expect(cta).toHaveTextContent('Continue')
+    assertNeutralPrimaryCta(cta, sport, scheme)
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const ReassessmentMaxes: Story = {
+  parameters: figmaDesign('46:3189'),
+  render: () => <ReassessmentMaxesView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('reassessment-maxes'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('reassessment-maxes-back_squat-name')).toHaveTextContent('Back squat')
+    const squat = canvas.getByTestId('reassessment-maxes-back_squat-input') as HTMLInputElement
+    expect(squat.value).toBe('135')
+    await expect(canvas.getByTestId('reassessment-maxes-back_squat-current')).toHaveTextContent(
+      'Current 135 lb · 1RM',
+    )
+    expect(window.getComputedStyle(squat).fontVariantNumeric).toContain('tabular-nums')
+
+    // Typing a new max updates the field; restore the sample for the screenshot.
+    await userEvent.clear(squat)
+    await userEvent.type(squat, '140')
+    await waitFor(() => expect(squat.value).toBe('140'))
+    await userEvent.clear(squat)
+    await userEvent.type(squat, '135')
+    await waitFor(() => expect(squat.value).toBe('135'))
+    squat.blur()
+
+    const cta = canvas.getByTestId('reassessment-maxes-continue')
+    assertNeutralPrimaryCta(cta, sport, scheme)
+    const skip = canvas.getByTestId('reassessment-maxes-skip')
+    await expect(skip).toHaveTextContent('Skip, keep current maxes')
+    expect(window.getComputedStyle(skip).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const Reassessment: Story = {
+  parameters: figmaDesign('46:3252'),
+  render: () => <ReassessmentView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertGround(canvas.getByTestId('reassessment'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('reassessment-title')).toHaveTextContent('Build complete')
+    await expect(canvas.getByText('You finished Build')).toBeVisible()
+    await expect(canvas.getByTestId('reassessment-count')).toHaveTextContent('10 of 10')
+    await expect(canvas.getByTestId('reassessment-summary')).toHaveTextContent(
+      'You trained every planned session in this phase.',
+    )
+    expect(window.getComputedStyle(canvas.getByTestId('reassessment-count')).fontVariantNumeric).toContain(
+      'tabular-nums',
+    )
+
+    // The next leg draws on this same screen: one board, no phase fill.
+    await expect(canvas.getByTestId('reassessment-board')).toBeVisible()
+    expect(canvasElement.querySelectorAll('[data-testid="sport-board-svg"]')).toHaveLength(1)
+    await expect(canvas.getByTestId('reassessment-board')).toHaveAccessibleName(/moved to Train/)
+
+    const repeat = canvas.getByTestId('reassessment-next-repeat')
+    const moveOn = canvas.getByTestId('reassessment-next-move-on')
+    await userEvent.click(repeat)
+    await waitFor(() => expect(repeat).toHaveAttribute('aria-checked', 'true'))
+    await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent('Confirm & repeat Build')
+    await userEvent.click(moveOn)
+    await waitFor(() => expect(moveOn).toHaveAttribute('aria-checked', 'true'))
+    expect(window.getComputedStyle(moveOn).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    blurActive(canvasElement.ownerDocument)
+
+    const cta = canvas.getByTestId('reassessment-confirm')
+    await expect(cta).toHaveTextContent('Confirm & start Train')
+    assertNeutralPrimaryCta(cta, sport, scheme)
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const Profile: Story = {
+  parameters: figmaDesign('46:3387'),
+  render: () => <ProfileView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('profile'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('profile-name')).toHaveTextContent('Jordan Lee')
+    await expect(canvas.getByTestId('profile-sport-value')).toHaveTextContent(SPORT_DISPLAY_NAMES[sport])
+    await expect(canvas.getByTestId('profile-phase-value')).toHaveTextContent('Build')
+    await expect(canvas.getByTestId('profile-week-value')).toHaveTextContent('4')
+    await expect(canvas.getByTestId('profile-training-value')).toHaveTextContent('3 a week')
+    await expect(canvas.getByTestId('profile-experience-value')).toHaveTextContent('1–2 years')
+    await expect(canvas.getByTestId('profile-max-back_squat-label')).toHaveTextContent('Back squat')
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('135 lb')
+    for (const label of ['Training Science', 'Understand your program', 'App settings']) {
+      await expect(canvas.getByText(label)).toBeVisible()
+    }
+
+    // Sign out is a text action: no fill, no stroke.
+    const signOut = canvas.getByTestId('profile-sign-out')
+    await expect(signOut).toHaveTextContent('Sign out')
+    expect(window.getComputedStyle(signOut).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(window.getComputedStyle(signOut).borderTopWidth).toBe('0px')
+
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    await expect(canvas.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true')
+  },
+}
+
+export const MaxSheetOpen: Story = {
+  name: 'Max sheet',
+  parameters: figmaDesign('46:3506'),
+  render: () => <ProfileView initialSheetOpen />,
+  play: async ({ canvasElement, globals }) => {
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    const page = within(canvasElement.ownerDocument.body)
+
+    await waitFor(() => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(), {
+      timeout: 3000,
+    })
+    const dialog = page.getByRole('dialog', { name: 'Back squat 1RM' })
+    assertNoForbiddenCopy(canvasElement.ownerDocument.body)
+    // No court in the sheet or on Profile behind it.
+    assertNoPlay(canvasElement.ownerDocument.body)
+    assertGround(page.getByTestId('max-sheet-frame'), theme.instrumentBackground.hex)
+
+    const value = page.getByTestId('max-sheet-value')
+    await expect(value).toHaveTextContent('135')
+    expect(window.getComputedStyle(value).fontVariantNumeric).toContain('tabular-nums')
+
+    await userEvent.click(page.getByTestId('max-sheet-increase'))
+    await waitFor(() => expect(value).toHaveTextContent('140'))
+    await userEvent.click(page.getByTestId('max-sheet-decrease'))
+    await waitFor(() => expect(value).toHaveTextContent('135'))
+    blurActive(canvasElement.ownerDocument)
+
+    for (const id of ['max-sheet-increase', 'max-sheet-decrease']) {
+      expect(window.getComputedStyle(page.getByTestId(id)).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    }
+    const save = page.getByTestId('max-sheet-save')
+    await expect(save).toHaveTextContent('Save max')
+    assertNeutralPrimaryCta(save, sport, scheme)
+    assertAtMostOneFilledButton(dialog, sport, scheme)
+  },
+}
+
+export const TrainingScience: Story = {
+  parameters: figmaDesign('46:3631'),
+  render: () => <TrainingScienceView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('training-science'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('training-science-title')).toHaveTextContent('Training Science')
+    for (const phase of ['build', 'train', 'sharpen'] as const) {
+      const card = canvas.getByTestId(`training-science-phase-${phase}`)
+      // A phase has no fill: the card ground is the instrument ground.
+      expect(window.getComputedStyle(card).backgroundColor).toBe(
+        hexToRgbString(theme.instrumentBackground.hex),
+      )
+    }
+    await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent('1 · Build')
+    await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent('2 · Train')
+    await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent('3 · Sharpen')
+    await expect(canvas.getByText('Understanding your numbers')).toBeVisible()
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const UnderstandingYourNumbers: Story = {
+  parameters: figmaDesign('46:3686'),
+  render: () => <UnderstandingNumbersView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('understanding-numbers'), theme.instrumentBackground.hex)
+
+    await expect(canvas.getByTestId('understanding-numbers-title')).toHaveTextContent(
+      'Understanding your numbers',
+    )
+    await expect(canvas.getByText('The most weight you can lift once, with good form.')).toBeVisible()
+    await expect(canvas.getByTestId('understanding-numbers-worked')).toHaveTextContent(
+      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+    )
+    await expect(canvas.getByTestId('understanding-numbers-prescription')).toHaveTextContent('4 × 8 @ 100 lb')
+    // No promise about injury or a roster spot.
+    expect(canvasElement.textContent ?? '').not.toMatch(/injur|roster|guarantee/i)
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const Settings: Story = {
+  parameters: figmaDesign('46:3742'),
+  render: () => <SettingsView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    assertGround(canvas.getByTestId('settings'), theme.instrumentBackground.hex)
+
+    for (const label of ['Appearance', 'Training', 'Account']) {
+      await expect(canvas.getByText(label)).toBeVisible()
+    }
+    await expect(canvas.getByTestId('settings-theme-value')).toHaveTextContent(
+      scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard',
+    )
+    await expect(canvas.getByTestId('settings-sport-value')).toHaveTextContent(SPORT_DISPLAY_NAMES[sport])
+    await expect(canvas.getByTestId('settings-training-days-value')).toHaveTextContent('3 a week')
+    // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
+    expect(window.getComputedStyle(canvas.getByTestId('settings-sport-label')).textAlign).toBe('left')
+    expect(canvasElement.textContent ?? '').not.toMatch(/upgrade|% off|free trial/i)
+
+    const del = canvas.getByTestId('settings-delete-account')
+    expect(window.getComputedStyle(del).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    // Settings carries no filled button at all.
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    expect(
+      Array.from(canvasElement.querySelectorAll<HTMLElement>('[role="button"]')).filter(
+        (el) => window.getComputedStyle(el).backgroundColor === hexToRgbString(theme.button.hex),
+      ),
+    ).toHaveLength(0)
+  },
+}

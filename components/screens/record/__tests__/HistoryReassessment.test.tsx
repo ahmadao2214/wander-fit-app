@@ -1,0 +1,321 @@
+import React from 'react'
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { fireEvent, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../../tamagui.config'
+import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { CheckInScreen } from '../CheckInScreen'
+import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
+import { HistoryScreen, SAMPLE_HISTORY_WEEKS, sessionMeta } from '../HistoryScreen'
+import { SAMPLE_MAXES, parsePounds } from '../maxes'
+import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
+import { ReassessmentScreen, reassessmentSummary } from '../ReassessmentScreen'
+
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+
+jest.mock('../../../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => true,
+}))
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+}
+
+/** Boards on screen: SportBoard is the only element read aloud as an image. */
+function boardsOf(rendered: ReturnType<typeof render>) {
+  return rendered.UNSAFE_root.findAll(
+    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image',
+  )
+}
+
+const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
+const FORBIDDEN = [/\b1[23]\s*weeks\b/i, /\$35\b/, /\b[GS]PP\b/, /\bSSP\b/]
+
+function allText(rendered: ReturnType<typeof render>): string {
+  return JSON.stringify(rendered.toJSON())
+}
+
+function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
+  const text = allText(rendered)
+  for (const pattern of FORBIDDEN) {
+    expect(text).not.toMatch(pattern)
+  }
+}
+
+describe('HistoryEmptyScreen', () => {
+  it.each(SCHEMES)('paints boardSurface, draws one program board, and one neutral start button on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const onStartWorkout = jest.fn()
+    const onSelectTab = jest.fn()
+    const rendered = render(
+      <HistoryEmptyScreen
+        sport="basketball"
+        scheme={scheme}
+        onStartWorkout={onStartWorkout}
+        onSelectTab={onSelectTab}
+      />,
+      { wrapper: AllTheProviders },
+    )
+
+    expect(flatStyle(rendered.getByTestId('history-empty')).backgroundColor).toBe(theme.boardSurface.hex)
+    expect(rendered.getByTestId('history-empty-board')).toBeTruthy()
+    expect(boardsOf(rendered)).toHaveLength(1)
+    expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
+
+    const start = rendered.getByTestId('history-empty-start')
+    const startStyle = flatStyle(start)
+    expect(startStyle.backgroundColor).toBe(theme.button.hex)
+    expect(startStyle.backgroundColor).not.toBe(theme.marker.hex)
+    expect(startStyle.height).toBe(48)
+    expect(startStyle.borderRadius).toBe(14)
+    fireEvent.press(start)
+    expect(onStartWorkout).toHaveBeenCalledTimes(1)
+
+    expect(rendered.getByTestId('tab-history').props.accessibilityState).toMatchObject({ selected: true })
+    fireEvent.press(rendered.getByTestId('tab-today'))
+    expect(onSelectTab).toHaveBeenCalledWith('today')
+    expectNoForbiddenCopy(rendered)
+  })
+})
+
+describe('HistoryScreen', () => {
+  it('formats a session as date · minutes · phase', () => {
+    expect(sessionMeta(SAMPLE_HISTORY_WEEKS[0].sessions[0])).toBe('Wed, Nov 25 · 45 min · Build')
+  })
+
+  it.each(SCHEMES)('lists sessions on instrumentBackground with Done in the words colour on %s', (scheme) => {
+    const theme = sportTheme('soccer', scheme)
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    const rendered = render(<HistoryScreen sport="soccer" scheme={scheme} />, { wrapper: AllTheProviders })
+
+    expect(flatStyle(rendered.getByTestId('history')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(boardsOf(rendered)).toHaveLength(0)
+    expect(rendered.getByText('6 workouts logged')).toBeTruthy()
+    expect(rendered.getByText('This week')).toBeTruthy()
+    expect(rendered.getByText('Last week')).toBeTruthy()
+    expect(rendered.getByTestId('history-session-s6-meta').props.children).toBe('Wed, Nov 25 · 45 min · Build')
+    expect(flatStyle(rendered.getByTestId('history-session-s6-meta')).fontVariant).toEqual(['tabular-nums'])
+
+    const done = flatStyle(rendered.getByTestId('history-session-s6-status'))
+    expect(done.color).toBe(words)
+    expect(done.backgroundColor).toBeUndefined()
+    expect(rendered.getAllByText('Done')).toHaveLength(6)
+    expect(rendered.getByTestId('tab-history').props.accessibilityState).toMatchObject({ selected: true })
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('uses the singular for one workout', () => {
+    const rendered = render(
+      <HistoryScreen
+        sport="basketball"
+        scheme="chalkboard"
+        weeks={[{ label: 'This week', sessions: [SAMPLE_HISTORY_WEEKS[0].sessions[0]] }]}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByText('1 workout logged')).toBeTruthy()
+  })
+})
+
+describe('CheckInScreen', () => {
+  it.each(SCHEMES)('selects effort and energy with marker strokes, never a filled face, on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const onChangeEffort = jest.fn()
+    const onChangeEnergy = jest.fn()
+    const onChangeNotes = jest.fn()
+    const onContinue = jest.fn()
+    const rendered = render(
+      <CheckInScreen
+        sport="basketball"
+        scheme={scheme}
+        effort="Just right"
+        energy="Moderate"
+        onChangeEffort={onChangeEffort}
+        onChangeEnergy={onChangeEnergy}
+        onChangeNotes={onChangeNotes}
+        onContinue={onContinue}
+        onBack={jest.fn()}
+      />,
+      { wrapper: AllTheProviders },
+    )
+
+    expect(flatStyle(rendered.getByTestId('check-in')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(boardsOf(rendered)).toHaveLength(0)
+    expect(rendered.getByText('Build · Step 1 of 3')).toBeTruthy()
+
+    const justRight = rendered.getByTestId('check-in-effort-just-right')
+    expect(justRight.props.accessibilityState).toMatchObject({ selected: true })
+    expect(flatStyle(justRight).borderColor).toBe(theme.marker.hex)
+    expect(flatStyle(justRight).backgroundColor).toBe('transparent')
+
+    const moderate = rendered.getByTestId('check-in-energy-moderate')
+    expect(moderate.props.accessibilityState).toMatchObject({ selected: true })
+    expect(flatStyle(moderate).borderColor).toBe(theme.marker.hex)
+    expect(flatStyle(moderate).borderWidth).toBe(2)
+    expect(flatStyle(moderate).backgroundColor).toBe('transparent')
+    expect(flatStyle(moderate).minHeight).toBeGreaterThanOrEqual(44)
+    expect(flatStyle(rendered.getByTestId('check-in-energy-moderate-label')).color).toBe(theme.marker.hex)
+
+    const low = rendered.getByTestId('check-in-energy-low')
+    expect(low.props.accessibilityState).toMatchObject({ selected: false })
+    expect(flatStyle(low).borderWidth).toBe(1)
+
+    fireEvent.press(rendered.getByTestId('check-in-effort-too-hard'))
+    expect(onChangeEffort).toHaveBeenCalledWith('Too hard')
+    fireEvent.press(low)
+    expect(onChangeEnergy).toHaveBeenCalledWith('Low')
+    fireEvent.changeText(rendered.getByTestId('check-in-notes'), 'Knees felt good')
+    expect(onChangeNotes).toHaveBeenCalledWith('Knees felt good')
+
+    const cta = rendered.getByTestId('check-in-continue')
+    expect(flatStyle(cta).backgroundColor).toBe(theme.button.hex)
+    fireEvent.press(cta)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('disables Continue until both answers are chosen', () => {
+    const onContinue = jest.fn()
+    const rendered = render(
+      <CheckInScreen
+        sport="basketball"
+        scheme="chalkboard"
+        effort={null}
+        energy="High"
+        onChangeEffort={jest.fn()}
+        onChangeEnergy={jest.fn()}
+        onContinue={onContinue}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    const cta = rendered.getByTestId('check-in-continue')
+    expect(cta.props.accessibilityState).toMatchObject({ disabled: true })
+    fireEvent.press(cta)
+    expect(onContinue).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReassessmentMaxesScreen', () => {
+  it('parses typed pounds to digits only', () => {
+    expect(parsePounds('135')).toBe(135)
+    expect(parsePounds('1a4b0')).toBe(140)
+    expect(parsePounds('')).toBeNull()
+    expect(parsePounds('123456')).toBe(1234)
+  })
+
+  it.each(SCHEMES)('lists maxes with tabular values, one filled button and a text second action on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const onChangeMax = jest.fn()
+    const onContinue = jest.fn()
+    const onSkip = jest.fn()
+    const rendered = render(
+      <ReassessmentMaxesScreen
+        sport="basketball"
+        scheme={scheme}
+        maxes={SAMPLE_MAXES}
+        onChangeMax={onChangeMax}
+        onContinue={onContinue}
+        onSkip={onSkip}
+      />,
+      { wrapper: AllTheProviders },
+    )
+
+    expect(flatStyle(rendered.getByTestId('reassessment-maxes')).backgroundColor).toBe(
+      theme.instrumentBackground.hex,
+    )
+    expect(boardsOf(rendered)).toHaveLength(0)
+    expect(rendered.getByText('Back squat')).toBeTruthy()
+    expect(rendered.getByText('Current 135 lb · 1RM')).toBeTruthy()
+
+    const input = rendered.getByTestId('reassessment-maxes-back_squat-input')
+    expect(input.props.value).toBe('135')
+    expect(flatStyle(input).fontVariant).toEqual(['tabular-nums'])
+    fireEvent.changeText(input, '145')
+    expect(onChangeMax).toHaveBeenCalledWith('back_squat', 145)
+
+    // Focus moves the marker stroke to that field.
+    fireEvent(input, 'focus')
+    const field = flatStyle(rendered.getByTestId('reassessment-maxes-back_squat-field'))
+    expect(field.borderColor ?? field.borderTopColor).toBe(theme.marker.hex)
+    expect(field.borderWidth ?? field.borderTopWidth).toBe(2)
+
+    const cta = rendered.getByTestId('reassessment-maxes-continue')
+    expect(flatStyle(cta).backgroundColor).toBe(theme.button.hex)
+    fireEvent.press(cta)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+
+    const skip = rendered.getByTestId('reassessment-maxes-skip')
+    expect(flatStyle(skip).backgroundColor).toBe('transparent')
+    fireEvent.press(skip)
+    expect(onSkip).toHaveBeenCalledTimes(1)
+    expectNoForbiddenCopy(rendered)
+  })
+})
+
+describe('ReassessmentScreen', () => {
+  it('states the result in words', () => {
+    expect(reassessmentSummary(10, 10)).toBe('You trained every planned session in this phase.')
+    expect(reassessmentSummary(8, 10)).toBe('You trained 8 of 10 planned sessions in this phase.')
+  })
+
+  it.each(SCHEMES)('shows the result, the next leg on this screen, and one confirm button on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const onChangeNextStep = jest.fn()
+    const onConfirm = jest.fn()
+    const rendered = render(
+      <ReassessmentScreen
+        sport="basketball"
+        scheme={scheme}
+        completedSessions={10}
+        plannedSessions={10}
+        nextStep="move-on"
+        onChangeNextStep={onChangeNextStep}
+        onConfirm={onConfirm}
+      />,
+      { wrapper: AllTheProviders },
+    )
+
+    expect(flatStyle(rendered.getByTestId('reassessment')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(rendered.getByText('You finished Build')).toBeTruthy()
+    expect(rendered.getByText('10 of 10')).toBeTruthy()
+    expect(flatStyle(rendered.getByTestId('reassessment-count')).fontVariant).toEqual(['tabular-nums'])
+    expect(rendered.getByText('You trained every planned session in this phase.')).toBeTruthy()
+
+    // One nextLeg board on this same screen.
+    const board = rendered.getByTestId('reassessment-board')
+    expect(board.props.accessibilityLabel).toMatch(/moved to Train/)
+    expect(boardsOf(rendered)).toHaveLength(1)
+
+    fireEvent.press(rendered.getByTestId('reassessment-next-repeat'))
+    expect(onChangeNextStep).toHaveBeenCalledWith('repeat')
+
+    const cta = rendered.getByTestId('reassessment-confirm')
+    expect(flatStyle(cta).backgroundColor).toBe(theme.button.hex)
+    expect(rendered.getByText('Confirm & start Train')).toBeTruthy()
+    fireEvent.press(cta)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('redraws the Build leg when repeating Build', () => {
+    const rendered = render(
+      <ReassessmentScreen
+        sport="basketball"
+        scheme="chalkboard"
+        nextStep="repeat"
+        onChangeNextStep={jest.fn()}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build/)
+    expect(rendered.getByText('Confirm & repeat Build')).toBeTruthy()
+  })
+})

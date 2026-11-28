@@ -1,0 +1,205 @@
+import React from 'react'
+import { Platform, Pressable, TextInput } from 'react-native'
+import { Text, XStack, YStack } from 'tamagui'
+import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
+import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { TYPE_SCALE } from '../../../lib/typeScale'
+import {
+  ActionButton,
+  ChoiceRow,
+  MUTED_OPACITY,
+  Overline,
+  hexWithAlpha,
+  systemRoles,
+} from '../../system'
+import { RecordShell } from './RecordShell'
+
+export const EFFORT_CHOICES = ['Too easy', 'Just right', 'Challenging', 'Too hard'] as const
+export type EffortChoice = (typeof EFFORT_CHOICES)[number]
+
+export const ENERGY_CHOICES = ['Low', 'Moderate', 'High'] as const
+export type EnergyChoice = (typeof ENERGY_CHOICES)[number]
+
+function slugOf(label: string): string {
+  return label.toLowerCase().replace(/\s+/g, '-')
+}
+
+export interface CheckInScreenProps {
+  sport: Sport | string
+  scheme: Scheme
+  effort: EffortChoice | null
+  energy: EnergyChoice | null
+  notes?: string
+  onChangeEffort: (effort: EffortChoice) => void
+  onChangeEnergy: (energy: EnergyChoice) => void
+  onChangeNotes?: (notes: string) => void
+  onContinue?: () => void
+  onBack?: () => void
+  testID?: string
+}
+
+/**
+ * Check-in (DESIGN.md: Instrument). How the phase felt and energy level.
+ * A chosen item uses `marker` as its stroke and label, never a filled face.
+ * One filled button to continue. No play.
+ */
+export function CheckInScreen({
+  sport,
+  scheme,
+  effort,
+  energy,
+  notes = '',
+  onChangeEffort,
+  onChangeEnergy,
+  onChangeNotes,
+  onContinue,
+  onBack,
+  testID = 'check-in',
+}: CheckInScreenProps) {
+  const roles = systemRoles(sport, scheme)
+  const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+
+  return (
+    <RecordShell
+      sport={sport}
+      scheme={scheme}
+      title="How did Build feel?"
+      supporting="Week 4 of 4 is done. Tell us how the block went."
+      onBack={onBack}
+      contextLabel="Build · Step 1 of 3"
+      testID={testID}
+      footer={
+        <ActionButton
+          label="Continue"
+          onPress={onContinue}
+          disabled={effort === null || energy === null}
+          testID={`${testID}-continue`}
+        />
+      }
+    >
+      <YStack gap="$2" role="radiogroup" accessibilityLabel="Effort" testID={`${testID}-effort`}>
+        {EFFORT_CHOICES.map((choice) => (
+          <ChoiceRow
+            key={choice}
+            label={choice}
+            selected={effort === choice}
+            onPress={() => onChangeEffort(choice)}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-effort-${slugOf(choice)}`}
+          />
+        ))}
+      </YStack>
+
+      <YStack gap="$2">
+        <Overline>Energy level</Overline>
+        <XStack
+          gap="$2"
+          role="radiogroup"
+          accessibilityLabel="Energy level"
+          testID={`${testID}-energy`}
+        >
+          {ENERGY_CHOICES.map((choice) => {
+            const selected = energy === choice
+            const borderColor = selected ? roles.marker : mutedColor
+            const labelColor = selected ? roles.marker : roles.words
+            const webProps =
+              Platform.OS === 'web'
+                ? ({
+                    tabIndex: selected || (energy === null && choice === ENERGY_CHOICES[0]) ? 0 : -1,
+                    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+                      const index = ENERGY_CHOICES.indexOf(choice)
+                      if (event.key === ' ') {
+                        event.preventDefault()
+                        onChangeEnergy(choice)
+                        return
+                      }
+                      const isNext = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+                      const isPrev = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                      if (!isNext && !isPrev) return
+                      event.preventDefault()
+                      const nextIndex =
+                        (index + (isNext ? 1 : -1) + ENERGY_CHOICES.length) % ENERGY_CHOICES.length
+                      onChangeEnergy(ENERGY_CHOICES[nextIndex])
+                      if (typeof document !== 'undefined') {
+                        const next = document.querySelector<HTMLElement>(
+                          `[data-testid="${testID}-energy-${slugOf(ENERGY_CHOICES[nextIndex])}"]`,
+                        )
+                        next?.focus()
+                      }
+                    },
+                  } as Record<string, unknown>)
+                : null
+
+            return (
+              <Pressable
+                key={choice}
+                testID={`${testID}-energy-${slugOf(choice)}`}
+                role="radio"
+                accessibilityRole="radio"
+                accessibilityLabel={choice}
+                accessibilityState={{ selected }}
+                aria-checked={selected}
+                {...webProps}
+                onPress={() => onChangeEnergy(choice)}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 44,
+                  borderRadius: RADIUS_ROLES.container,
+                  borderWidth: selected ? 2 : 1,
+                  borderColor: String(borderColor),
+                  backgroundColor: 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: pressed ? 0.82 : 1,
+                  cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+                })}
+              >
+                <Text
+                  testID={`${testID}-energy-${slugOf(choice)}-label`}
+                  fontFamily="$body"
+                  fontSize={TYPE_SCALE.body.size}
+                  lineHeight={TYPE_SCALE.body.lineHeight}
+                  fontWeight={selected ? '700' : '500'}
+                  color={labelColor}
+                  selectable={false}
+                  pointerEvents="none"
+                >
+                  {choice}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </XStack>
+      </YStack>
+
+      <YStack gap="$2">
+        <Overline>Notes (optional)</Overline>
+        <TextInput
+          testID={`${testID}-notes`}
+          value={notes}
+          onChangeText={onChangeNotes}
+          placeholder="Anything worth remembering…"
+          placeholderTextColor={String(mutedColor)}
+          accessibilityLabel="Notes"
+          aria-label="Notes"
+          multiline
+          textAlignVertical="top"
+          style={{
+            minHeight: 72,
+            paddingHorizontal: SPACE[4],
+            paddingVertical: SPACE[3],
+            borderRadius: RADIUS_ROLES.container,
+            borderWidth: 1,
+            borderColor: String(mutedColor),
+            backgroundColor: 'transparent',
+            color: String(roles.words),
+            fontFamily: 'PlusJakartaSans',
+            fontSize: TYPE_SCALE.body.size,
+            lineHeight: TYPE_SCALE.body.lineHeight,
+          }}
+        />
+      </YStack>
+    </RecordShell>
+  )
+}
