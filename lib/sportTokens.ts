@@ -1,13 +1,78 @@
 import { contrastRatio } from './contrast'
+import { getSportSlug } from './intakeUI'
 import { channels, maxChroma, oklchToHex, type Oklch } from './oklch'
 
 export { channels, maxChroma }
 
+/**
+ * Every seeded sport, by slug (getSportSlug of the Convex name). The keys match
+ * SPORT_ANIMATIONS in lib/sportAnimations.ts. Decision 1B: each one gets its own board.
+ */
+export const ALL_SPORTS = [
+  'basketball',
+  'soccer',
+  'track-sprints-jumps',
+  'football',
+  'baseball',
+  'softball',
+  'volleyball',
+  'tennis',
+  'badminton',
+  'racquetball',
+  'lacrosse',
+  'field-hockey',
+  'rugby',
+  'ultimate-frisbee',
+  'cricket',
+  'ice-hockey',
+  'swimming',
+  'diving',
+  'track-distance',
+  'cross-country',
+  'golf',
+  'wrestling',
+  'martial-arts',
+  'gymnastics',
+  'cheerleading',
+  'weightlifting',
+  'general-fitness',
+] as const
+
+/**
+ * The three reference sports the play-final sketch drew. First Run, the
+ * contact sheets and the stories still render these three. `track` is the
+ * legacy name for `track-sprints-jumps`.
+ */
 export const SPORTS = ['basketball', 'soccer', 'track'] as const
 export const SCHEMES = ['chalkboard', 'whiteboard'] as const
 
-export type Sport = (typeof SPORTS)[number]
+export type SportSlug = (typeof ALL_SPORTS)[number]
+/** Any sport slug, plus the legacy `track` alias. */
+export type Sport = SportSlug | (typeof SPORTS)[number]
 export type Scheme = (typeof SCHEMES)[number]
+
+export const DEFAULT_SPORT: SportSlug = 'basketball'
+
+const LEGACY_ALIASES: Readonly<Record<string, SportSlug>> = {
+  track: 'track-sprints-jumps',
+}
+
+const SLUGS: ReadonlySet<string> = new Set(ALL_SPORTS)
+
+export function isSportSlug(value: string): value is SportSlug {
+  return SLUGS.has(value)
+}
+
+/**
+ * A Convex display name ("Track (Sprints/Jumps)"), a slug ("track-sprints-jumps"),
+ * or the legacy "track", as a canonical slug. Anything unknown is basketball.
+ */
+export function resolveSportSlug(input: string | null | undefined): SportSlug {
+  if (!input) return DEFAULT_SPORT
+  const slug = getSportSlug(input)
+  if (isSportSlug(slug)) return slug
+  return LEGACY_ALIASES[slug] ?? DEFAULT_SPORT
+}
 export type Token = Oklch & { hex: string }
 
 export type SportTheme = {
@@ -21,11 +86,36 @@ export type SportTheme = {
   instrumentBackground: Token
 }
 
-// Hues of the play-final marker inks: basketball #E8762D, soccer #45C27A, track #EE5D47.
-const HUE: Record<Sport, number> = {
+// The first three are the play-final marker inks and stay exact:
+// basketball #E8762D, soccer #45C27A, track #EE5D47.
+export const HUE: Readonly<Record<SportSlug, number>> = {
   basketball: 49.013,
   soccer: 154.358,
-  track: 31.072,
+  'track-sprints-jumps': 31.072,
+  football: 58,
+  baseball: 26,
+  softball: 102,
+  volleyball: 252,
+  tennis: 118,
+  badminton: 188,
+  racquetball: 268,
+  lacrosse: 215,
+  'field-hockey': 168,
+  rugby: 142,
+  'ultimate-frisbee': 42,
+  cricket: 22,
+  'ice-hockey': 232,
+  swimming: 222,
+  diving: 205,
+  'track-distance': 244,
+  'cross-country': 148,
+  golf: 138,
+  wrestling: 18,
+  'martial-arts': 285,
+  gymnastics: 322,
+  cheerleading: 352,
+  weightlifting: 35,
+  'general-fitness': 178,
 }
 
 const BLUE_HUE = 250
@@ -79,7 +169,7 @@ const NEUTRALS: Record<Scheme, ReturnType<typeof neutralsFor>> = {
 
 export function sportTheme(sport: Sport, scheme: Scheme): SportTheme {
   const recipe = RECIPE[scheme]
-  const hue = HUE[sport]
+  const hue = HUE[resolveSportSlug(sport)]
   const neutrals = NEUTRALS[scheme]
   // Decision 5: the button face is chalk on a chalkboard and ink on a whiteboard.
   const button = scheme === 'chalkboard' ? neutrals.chalk : neutrals.ink
@@ -128,7 +218,7 @@ function walk(
 }
 
 export function contrastFailure(
-  sport: Sport,
+  sport: string,
   pairName: string,
   foreground: string,
   background: string,
@@ -144,4 +234,34 @@ export function contrastFailure(
   const delta = (Number(shownTo) - Number(shownFrom)).toFixed(2)
   const signed = Number(delta) >= 0 ? `+${delta}` : delta
   return `${sport} ${pairName}: lightness ${shownFrom} → ${shownTo} (${signed})`
+}
+
+/** Muted body text is the body colour at this alpha over the board. */
+export const MUTED_ALPHA = 0.72
+
+/** `foreground` at `alpha` over an opaque `background`, as #rrggbb. */
+export function blendHex(foreground: string, background: string, alpha: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+  return `#${[0, 1, 2]
+    .map((i) => Math.round(channel(foreground, i) * alpha + channel(background, i) * (1 - alpha)))
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+export type ContrastPair = readonly [name: string, foreground: string, background: string, minimum: number]
+
+/**
+ * The AA pairs every sport board must clear: the four sport pairs, then muted
+ * body text on the board.
+ */
+export function sportContrastPairs(sport: Sport, scheme: Scheme): readonly ContrastPair[] {
+  const theme = sportTheme(sport, scheme)
+  const body = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+  return [
+    ['body-on-board', body, theme.boardSurface.hex, 4.5],
+    ['body-on-instrument', body, theme.instrumentBackground.hex, 4.5],
+    ['marker-line-on-board', theme.marker.hex, theme.boardSurface.hex, 3],
+    ['hero-on-instrument', theme.marker.hex, theme.instrumentBackground.hex, 4.5],
+    ['muted-on-board', blendHex(body, theme.boardSurface.hex, MUTED_ALPHA), theme.boardSurface.hex, 4.5],
+  ]
 }

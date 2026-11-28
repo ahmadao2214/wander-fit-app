@@ -1,8 +1,16 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import config from '../../tamagui.config'
-import { sportTheme } from '../sportTokens'
-import { sportThemeOverrides } from '../sportTamaguiTheme'
+import { SPORT_ANIMATIONS } from '../sportAnimations'
+import { ALL_SPORTS, SCHEMES, sportTheme } from '../sportTokens'
+import {
+  buildAllSportTamaguiThemes,
+  sportSubThemeName,
+  sportSubThemeOverrides,
+  sportTamaguiTheme,
+  sportThemeKey,
+  sportThemeOverrides,
+} from '../sportTamaguiTheme'
 
 // Issue #208: the basketball chalkboard and whiteboard themes sit beside light
 // and dark. Compare the parsed themes Tamagui actually built, not the inputs.
@@ -155,5 +163,85 @@ describe('SportThemeProof', () => {
 
   it('is not mounted from the app root', () => {
     expect(read('app/_layout.tsx')).not.toContain('SportThemeProof')
+  })
+})
+
+describe('Option A2: nested sport sub-themes', () => {
+  const DARK = { background: 'dark-bg', color: 'dark-color', borderColor: 'dark-border' }
+  const LIGHT = { background: 'light-bg', color: 'light-color', borderColor: 'light-border' }
+  const built = buildAllSportTamaguiThemes(DARK, LIGHT) as unknown as Record<string, Record<string, string>>
+  const slugs = Object.keys(SPORT_ANIMATIONS)
+
+  it('keys every sport as one segment with no _ or -, and no two alike', () => {
+    const keys = slugs.map((slug) => sportThemeKey(slug))
+    expect(keys.filter((key) => !/^[a-z0-9]+$/.test(key))).toEqual([])
+    expect(new Set(keys).size).toBe(27)
+    expect(slugs.filter((slug) => !ALL_SPORTS.includes(slug as (typeof ALL_SPORTS)[number]))).toEqual([])
+  })
+
+  it.each([
+    ['track-sprints-jumps', 'tracksprintsjumps'],
+    ['Track (Sprints/Jumps)', 'tracksprintsjumps'],
+    ['track', 'tracksprintsjumps'],
+    ['ice-hockey', 'icehockey'],
+    ['Basketball', 'basketball'],
+    ['General Fitness', 'generalfitness'],
+    ['Curling', 'basketball'],
+  ])('sportThemeKey(%p) is %p', (input, key) => {
+    expect(sportThemeKey(input)).toBe(key)
+  })
+
+  it('names a sub-theme scheme_key', () => {
+    expect(sportSubThemeName('Ice Hockey', 'chalkboard')).toBe('chalkboard_icehockey')
+    expect(sportSubThemeName('track', 'whiteboard')).toBe('whiteboard_tracksprintsjumps')
+  })
+
+  it('builds 2 full themes and 54 sub-themes, 56 in all', () => {
+    const names = Object.keys(built)
+    expect(names).toHaveLength(56)
+    const expected = ['chalkboard', 'whiteboard', ...SCHEMES.flatMap((s) => ALL_SPORTS.map((sport) => sportSubThemeName(sport, s)))]
+    expect(names.sort()).toEqual(expected.sort())
+  })
+
+  it('gives every sub-theme only boardSurface and marker, from sportTheme', () => {
+    const wrong = SCHEMES.flatMap((scheme) =>
+      ALL_SPORTS.filter((sport) => {
+        const sub = built[sportSubThemeName(sport, scheme)]
+        const theme = sportTheme(sport, scheme)
+        return (
+          JSON.stringify(Object.keys(sub).sort()) !== JSON.stringify(['boardSurface', 'marker']) ||
+          sub.marker !== theme.marker.hex ||
+          sub.boardSurface !== theme.boardSurface.hex
+        )
+      }).map((sport) => `${scheme}_${sport}`),
+    )
+    expect(wrong).toEqual([])
+    expect(sportSubThemeOverrides('soccer', 'whiteboard')).toEqual({
+      marker: sportTheme('soccer', 'whiteboard').marker.hex,
+      boardSurface: sportTheme('soccer', 'whiteboard').boardSurface.hex,
+    })
+  })
+
+  it('builds the full themes as basketball over the base, with the board added', () => {
+    expect(built.chalkboard).toEqual({
+      ...DARK,
+      ...sportThemeOverrides('basketball', 'chalkboard'),
+      boardSurface: chalk.boardSurface.hex,
+    })
+    expect(built.whiteboard).toEqual({
+      ...LIGHT,
+      ...sportThemeOverrides('basketball', 'whiteboard'),
+      boardSurface: white.boardSurface.hex,
+    })
+    expect(built.chalkboard.borderColor).toBe('dark-border')
+    expect(built.whiteboard.borderColor).toBe('light-border')
+  })
+
+  it('leaves the existing single-sport exports as they were', () => {
+    expect(sportTamaguiTheme('basketball', 'chalkboard', DARK)).toEqual({
+      ...DARK,
+      ...sportThemeOverrides('basketball', 'chalkboard'),
+    })
+    expect(Object.keys(sportThemeOverrides('basketball', 'chalkboard'))).not.toContain('boardSurface')
   })
 })
