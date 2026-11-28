@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Platform, Pressable, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ClipboardList, Dumbbell, History as HistoryIcon, User } from '@tamagui/lucide-icons'
@@ -44,11 +44,34 @@ export interface TabBarProps {
  */
 export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarProps) {
   const insets = useSafeAreaInsets()
+  const tabRefs = useRef<Partial<Record<SystemTabId, unknown>>>({})
   const theme = sportTheme(resolveSportSlug(sport), scheme)
   const wordsHex = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
   const words = wordsHex as ColorTokens
   const marker = theme.marker.hex as ColorTokens
   const dividerColor = hexToRgba(wordsHex, MUTED_ALPHA)
+
+  const handleWebKeyDown = (index: number, id: SystemTabId, event: { key: string; preventDefault: () => void }) => {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      onSelect(id)
+      return
+    }
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TAB_CONFIG.length
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TAB_CONFIG.length) % TAB_CONFIG.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = TAB_CONFIG.length - 1
+    if (nextIndex === null) return
+
+    event.preventDefault()
+    const nextId = TAB_CONFIG[nextIndex].id
+    onSelect(nextId)
+    const node = tabRefs.current[nextId]
+    if (node && typeof (node as { focus?: () => void }).focus === 'function') {
+      ;(node as { focus: () => void }).focus()
+    }
+  }
 
   return (
     <XStack
@@ -63,20 +86,32 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
       px="$2"
       items="stretch"
     >
-      {TAB_CONFIG.map(({ id, label, Icon }) => {
+      {TAB_CONFIG.map(({ id, label, Icon }, index) => {
         const isActive = activeTab === id
         const tint = isActive ? marker : words
         const opacity = isActive ? 1 : MUTED_ALPHA
+        const webProps =
+          Platform.OS === 'web'
+            ? ({
+                tabIndex: isActive ? 0 : -1,
+                onKeyDown: (e: { key: string; preventDefault: () => void }) =>
+                  handleWebKeyDown(index, id, e),
+              } as Record<string, unknown>)
+            : null
 
         return (
           <Pressable
             key={id}
+            ref={(el) => {
+              tabRefs.current[id] = el
+            }}
             onPress={() => onSelect(id)}
             testID={`tab-${id}`}
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected: isActive }}
             aria-selected={isActive}
+            {...webProps}
             style={({ pressed }): ViewStyle => ({
               flex: 1,
               minHeight: 44,

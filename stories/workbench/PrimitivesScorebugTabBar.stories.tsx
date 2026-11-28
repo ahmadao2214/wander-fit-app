@@ -259,6 +259,20 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
 
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
     await expect(board.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
+    await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '0')
+    await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '-1')
+
+    // Arrow key navigation moves focus and activates next/prev tab inside the single-Tab-stop tablist.
+    instrument.getByTestId('tab-today').focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(instrument.getByTestId('tab-program')).toHaveFocus()
+    await expect(instrument.getByTestId('tab-program')).toHaveAttribute('aria-selected', 'true')
+    await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '0')
+    await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '-1')
+
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(instrument.getByTestId('tab-today')).toHaveFocus()
+    await expect(instrument.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
 
     const sequence: SystemTabId[] = ['program', 'history', 'profile', 'today']
     for (const next of sequence) {

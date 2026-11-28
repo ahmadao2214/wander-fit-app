@@ -266,6 +266,7 @@ describe('components/system/Button', () => {
     fireEvent.press(getByTestId('act-btn'))
     expect(onPress).toHaveBeenCalledTimes(1)
 
+    mockUseReducedMotion.mockReturnValue(false)
     rerender(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
@@ -275,6 +276,24 @@ describe('components/system/Button', () => {
     expect(queryByText('Log Set')).toBeNull()
     fireEvent.press(getByTestId('act-btn'))
     expect(onPress).toHaveBeenCalledTimes(1)
+
+    // Under reduced motion (true or unresolved null), show static loading text with no spinner.
+    for (const pref of [true, null] as const) {
+      mockUseReducedMotion.mockReturnValue(pref)
+      rerender(
+        <SystemThemeProvider sport="basketball" scheme="chalkboard">
+          <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
+        </SystemThemeProvider>,
+      )
+      expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading...')
+      expect(queryByText('Log Set')).toBeNull()
+      expect(getByTestId('act-btn').props.accessibilityState).toEqual({
+        disabled: true,
+        busy: true,
+      })
+      fireEvent.press(getByTestId('act-btn'))
+      expect(onPress).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('scales on pressIn normally and disables press scale transform when reduced motion is enabled', () => {

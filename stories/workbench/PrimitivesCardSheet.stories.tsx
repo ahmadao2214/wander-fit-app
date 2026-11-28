@@ -269,14 +269,27 @@ export const CardsAndChoices: StoryObj<typeof meta> = {
     const canvas = within(canvasElement)
     const option3 = canvas.getByTestId('choice-3-days')
     const option4 = canvas.getByTestId('choice-4-days')
+    const option5 = canvas.getByTestId('choice-5-days')
 
     await expect(option3).toHaveAttribute('aria-checked', 'true')
     await expect(option4).toHaveAttribute('aria-checked', 'false')
 
+    // Click selection + roving tabIndex check (only checked radio is a Tab stop).
     await userEvent.click(option4)
-
     await waitFor(() => expect(option4).toHaveAttribute('aria-checked', 'true'))
     await expect(option3).toHaveAttribute('aria-checked', 'false')
+    await expect(option4).toHaveAttribute('tabindex', '0')
+    await expect(option3).toHaveAttribute('tabindex', '-1')
+    await expect(option5).toHaveAttribute('tabindex', '-1')
+
+    // Keyboard arrow navigation inside radiogroup: ArrowRight selects 5 days, ArrowLeft returns to 4 days.
+    option4.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(option5).toHaveAttribute('aria-checked', 'true'))
+    await expect(option5).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(option4).toHaveAttribute('aria-checked', 'true'))
+    await expect(option4).toHaveFocus()
   },
 }
 
@@ -284,16 +297,25 @@ export const SheetInteractive: StoryObj<typeof meta> = {
   render: () => <SheetDemo />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByTestId('open-system-sheet'))
+    const opener = canvas.getByTestId('open-system-sheet')
+    await userEvent.click(opener)
 
     // Tamagui Sheet portals out of the story root.
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(() => expect(page.getByTestId('sheet-fact-row')).toBeVisible(), { timeout: 3000 })
+    const dialog = page.getByRole('dialog', { name: 'Edit set' })
+    await expect(dialog).toBeVisible()
     await expect(page.getByTestId('primitive-sheet-title')).toHaveTextContent('Edit set')
     await expect(page.getByText('6 reps')).toBeVisible()
 
-    await userEvent.click(page.getByTestId('close-system-sheet'))
+    // Focus moves inside dialog on open and stays contained across Tab; Escape dismisses and restores focus.
+    await waitFor(() => expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true))
+    await userEvent.keyboard('{Tab}')
+    await expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
+
+    await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(page.queryByTestId('sheet-fact-row')).toBeNull(), { timeout: 3000 })
+    await waitFor(() => expect(opener).toHaveFocus())
   },
 }
 
@@ -302,6 +324,11 @@ export const SheetOpen: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(() => expect(page.getByTestId('sheet-fact-row')).toBeVisible(), { timeout: 3000 })
+    const dialog = page.getByRole('dialog', { name: 'Edit set' })
+    await expect(dialog).toBeVisible()
     await expect(page.getByTestId('primitive-sheet-title')).toHaveTextContent('Edit set')
+    await waitFor(() => expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true))
+    await userEvent.keyboard('{Tab}')
+    await expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
   },
 }

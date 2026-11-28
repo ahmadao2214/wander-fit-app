@@ -16,8 +16,10 @@ export interface ActionButtonProps {
   label: string
   onPress?: () => void
   disabled?: boolean
-  /** Shows a spinner in `buttonLabel` and blocks interaction while pending. */
+  /** Shows a spinner (or static loading text under reduced motion) and blocks interaction while pending. */
   loading?: boolean
+  /** Static label shown while loading under reduced motion. Default `"Loading..."`. */
+  loadingLabel?: string
   /** Stretches to container width by default. */
   fullWidth?: boolean
   sport?: Sport | string
@@ -36,6 +38,7 @@ export function ActionButton({
   onPress,
   disabled = false,
   loading = false,
+  loadingLabel = 'Loading...',
   fullWidth = true,
   sport,
   scheme,
@@ -91,11 +94,25 @@ export function ActionButton({
         pointerEvents="none"
       >
         {loading ? (
-          <Spinner
-            size="small"
-            color={roles.buttonLabel}
-            testID={testID ? `${testID}-spinner` : undefined}
-          />
+          isReducedMotion ? (
+            <Text
+              testID={testID ? `${testID}-loading-text` : undefined}
+              fontFamily="$body"
+              fontWeight="700"
+              fontSize={TYPE_SCALE.body.size}
+              lineHeight={TYPE_SCALE.body.lineHeight}
+              color={roles.buttonLabel}
+              selectable={false}
+            >
+              {loadingLabel}
+            </Text>
+          ) : (
+            <Spinner
+              size="small"
+              color={roles.buttonLabel}
+              testID={testID ? `${testID}-spinner` : undefined}
+            />
+          )
         ) : (
           <Text
             fontFamily="$body"

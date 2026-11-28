@@ -1,7 +1,8 @@
-import React, { useEffect, useState, type ReactNode } from 'react'
+import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Keyboard, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
@@ -15,6 +16,14 @@ import { TYPE_SCALE } from '../../lib/typeScale'
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
 const GRAB_ALPHA = 0.4
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="radio"]:not([aria-disabled="true"])'
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.tabIndex >= 0 && !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true',
+  )
+}
 
 function hexWithAlpha(hex: string, opacity: number): ColorTokens {
   const clean = hex.replace(/^#/, '')
@@ -65,7 +74,11 @@ export function SystemSheet({
   children,
 }: SystemSheetProps) {
   const insets = useSafeAreaInsets()
+  const reducedMotion = useReducedMotion()
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
+  const dialogRef = useRef<unknown>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const wasOpenRef = useRef(false)
 
   useEffect(() => {
     if (Platform.OS === 'web') return
@@ -83,6 +96,93 @@ export function SystemSheet({
     }
   }, [])
 
+  // Web modal dialog focus management: move focus inside on open, contain Tab,
+  // dismiss on Escape, and restore focus to the opener on close.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return
+
+    if (!open) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        const opener = openerRef.current
+        openerRef.current = null
+        if (opener && typeof opener.focus === 'function' && document.contains(opener)) {
+          opener.focus()
+        }
+      }
+      return
+    }
+
+    wasOpenRef.current = true
+    const getDialogEl = (): HTMLElement | null => {
+      const node = dialogRef.current
+      return node instanceof HTMLElement ? node : null
+    }
+
+    const activeBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const initialDialog = getDialogEl()
+    if (activeBefore && (!initialDialog || !initialDialog.contains(activeBefore))) {
+      openerRef.current = activeBefore
+    }
+
+    const focusInside = () => {
+      const dialogEl = getDialogEl()
+      if (!dialogEl) return
+      if (dialogEl.contains(document.activeElement)) return
+      const focusables = getFocusableElements(dialogEl)
+      ;(focusables[0] ?? dialogEl).focus()
+    }
+
+    focusInside()
+    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusInside) : null
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const dialogEl = getDialogEl()
+      if (!dialogEl) return
+
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onOpenChange(false)
+        return
+      }
+
+      if (event.key !== 'Tab') return
+
+      const focusables = getFocusableElements(dialogEl)
+      if (focusables.length === 0) {
+        event.preventDefault()
+        dialogEl.focus()
+        return
+      }
+
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+
+      if (!active || !dialogEl.contains(active)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+        return
+      }
+
+      if (event.shiftKey && (active === first || active === dialogEl)) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId)
+      }
+      document.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [open, onOpenChange])
+
   const theme = sportTheme(resolveSportSlug(sport), scheme)
   const wordsHex = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
   const scrimBase = scheme === 'chalkboard' ? theme.instrumentBackground.hex : theme.ink.hex
@@ -94,6 +194,7 @@ export function SystemSheet({
   const grabColor = hexWithAlpha(wordsHex, GRAB_ALPHA)
 
   const activeSnapPoints = isKeyboardVisible ? keyboardSnapPoints : snapPoints
+  const sheetAnimationConfig = reducedMotion !== false ? ({ type: 'direct' } as const) : undefined
 
   return (
     <Sheet
@@ -102,6 +203,7 @@ export function SystemSheet({
       onOpenChange={onOpenChange}
       snapPoints={activeSnapPoints}
       dismissOnSnapToBottom={dismissOnSnapToBottom}
+      animationConfig={sheetAnimationConfig}
     >
       <Sheet.Overlay
         testID={testID ? `${testID}-overlay` : undefined}
@@ -124,7 +226,17 @@ export function SystemSheet({
         pt="$2"
       >
         {open ? (
-          <>
+          <YStack
+            ref={dialogRef as never}
+            testID={testID ? `${testID}-dialog` : undefined}
+            role="dialog"
+            aria-modal
+            aria-label={title ?? 'Sheet'}
+            accessibilityViewIsModal
+            tabIndex={Platform.OS === 'web' ? -1 : undefined}
+            flex={1}
+            width="100%"
+          >
             <View
               testID={testID ? `${testID}-handle` : undefined}
               self="center"
@@ -175,7 +287,7 @@ export function SystemSheet({
                 {children}
               </YStack>
             </ScrollView>
-          </>
+          </YStack>
         ) : null}
       </Sheet.Frame>
     </Sheet>

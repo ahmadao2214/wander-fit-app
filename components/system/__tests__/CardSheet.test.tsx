@@ -232,6 +232,10 @@ describe('SystemSheet', () => {
       { wrapper: AllTheProviders },
     )
 
+    const dialogNode = getByTestId('sys-sheet-dialog')
+    expect(dialogNode.props.role).toBe('dialog')
+    expect(dialogNode.props['aria-label']).toBe('Edit set')
+
     const titleNode = getByTestId('sys-sheet-title')
     expect(titleNode.props.accessibilityRole).toBe('header')
     expect(getByText('Edit set')).toBeTruthy()
