@@ -1,13 +1,10 @@
 import { Stack } from 'expo-router'
 
 /**
- * Reassessment Flow Layout
- *
- * 4-screen flow after completing a phase:
- * 1. Celebration — congrats + completion stats
- * 2. Self-Assessment — difficulty, energy, notes
- * 3. Maxes — update 1RM values
- * 4. Results — summary + confirm to advance
+ * The end-of-block check-in, three steps (SPEC.md slice 6):
+ * 1. celebration — Check-in: how the block felt (the path Today links to)
+ * 2. maxes — update the core-lift maxes, or skip
+ * 3. results — the result in words, then move on or repeat
  */
 export default function ReassessmentLayout() {
   return (
@@ -18,7 +15,6 @@ export default function ReassessmentLayout() {
       }}
     >
       <Stack.Screen name="celebration" />
-      <Stack.Screen name="self-assessment" />
       <Stack.Screen name="maxes" />
       <Stack.Screen name="results" />
     </Stack>
