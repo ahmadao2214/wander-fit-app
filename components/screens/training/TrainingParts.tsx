@@ -1,0 +1,306 @@
+import React, { type ReactNode } from 'react'
+import { Platform, Pressable, ScrollView, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Check } from '@tamagui/lucide-icons'
+import { View, XStack, YStack, type ColorTokens } from 'tamagui'
+import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import type { Scheme, Sport } from '../../../lib/sportTokens'
+import {
+  Body,
+  DIVIDER_OPACITY,
+  GRAB_OPACITY,
+  MUTED_OPACITY,
+  SCRIM_OPACITY,
+  TabBar,
+  hexWithAlpha,
+  useSystemRoles,
+  type SystemTabId,
+} from '../../system'
+
+/** Minimum touch target, in points (DESIGN.md: a control is at least 44pt tall). */
+export const MIN_TOUCH = 44
+
+/**
+ * Style for a pressable row. On web a `button` role renders a <button>, whose
+ * user-agent `text-align: center` would centre every line in the row.
+ */
+export const ROW_PRESS: ViewStyle =
+  Platform.OS === 'web' ? ({ textAlign: 'left', width: '100%' } as ViewStyle) : {}
+
+export interface TrainingScreenProps {
+  sport: Sport | string
+  scheme: Scheme
+  /** `instrument` paints `instrumentBackground`; `board` paints `boardSurface`. */
+  ground: 'instrument' | 'board'
+  /** The four-tab bar, on Today and Program only. */
+  activeTab?: SystemTabId
+  onSelectTab?: (tab: SystemTabId) => void
+  /** Pinned under the scroll: the one filled button. */
+  footer?: ReactNode
+  /** Layers drawn over the screen (a scrim, a drawer, a dialog). */
+  overlay?: ReactNode
+  /** Hide the screen beneath an overlay from assistive tech. */
+  hiddenFromAccessibility?: boolean
+  testID: string
+  children: ReactNode
+}
+
+/**
+ * The frame every Page 02 screen sits in: the ground, safe-area padding,
+ * a scrolling body, then either a pinned footer or the tab bar.
+ */
+export function TrainingScreen({
+  sport,
+  scheme,
+  ground,
+  activeTab,
+  onSelectTab,
+  footer,
+  overlay,
+  hiddenFromAccessibility = false,
+  testID,
+  children,
+}: TrainingScreenProps) {
+  const insets = useSafeAreaInsets()
+  const roles = useSystemRoles()
+  const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
+
+  return (
+    <YStack testID={testID} flex={1} bg={bg} position="relative">
+      <YStack
+        flex={1}
+        aria-hidden={hiddenFromAccessibility || undefined}
+        importantForAccessibility={hiddenFromAccessibility ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={hiddenFromAccessibility}
+        pointerEvents={hiddenFromAccessibility ? 'none' : 'auto'}
+      >
+        <ScrollView
+          testID={`${testID}-scroll`}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
+            {children}
+          </YStack>
+        </ScrollView>
+
+        {footer ? (
+          <YStack px="$4" pt="$3" pb={insets.bottom + 16} testID={`${testID}-footer`}>
+            {footer}
+          </YStack>
+        ) : null}
+
+        {activeTab ? (
+          <TabBar
+            activeTab={activeTab}
+            onSelect={onSelectTab ?? (() => {})}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-tab-bar`}
+          />
+        ) : null}
+      </YStack>
+      {overlay ?? null}
+    </YStack>
+  )
+}
+
+/** Scrim behind a drawer or dialog: `instrumentBackground` (chalkboard) or `ink` (whiteboard) at 0.72. */
+export function Scrim({ testID }: { testID?: string }) {
+  const roles = useSystemRoles()
+  return (
+    <View
+      testID={testID}
+      position="absolute"
+      t={0}
+      r={0}
+      b={0}
+      l={0}
+      bg={hexWithAlpha(roles.scrimColor, SCRIM_OPACITY)}
+      aria-hidden
+      accessible={false}
+      importantForAccessibility="no"
+    />
+  )
+}
+
+/** A flat container with the 12pt radius and a 1px hairline in the words colour at 0.72. */
+export function ListCard({
+  children,
+  surface = 'instrument',
+  selected = false,
+  testID,
+}: {
+  children: ReactNode
+  surface?: 'instrument' | 'board'
+  /** The chosen item: a `marker` stroke, never a fill. */
+  selected?: boolean
+  testID?: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <YStack
+      testID={testID}
+      rounded={RADIUS_ROLES.container}
+      borderWidth={selected ? 2 : 1}
+      borderColor={selected ? roles.marker : hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+      bg={surface === 'board' ? roles.boardSurface : roles.instrumentBackground}
+      overflow="hidden"
+    >
+      {children}
+    </YStack>
+  )
+}
+
+/** Thin progress segments in the words colour. Decorative; the words carry the count. */
+export function ProgressSegments({
+  total,
+  filled,
+  current,
+  testID,
+}: {
+  total: number
+  filled: number
+  /** Index drawn at full opacity as the current one. */
+  current?: number
+  testID?: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <XStack
+      testID={testID}
+      gap="$1.5"
+      aria-hidden
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      {Array.from({ length: total }, (_, index) => {
+        const isCurrent = index === current
+        const isFilled = index < filled
+        return (
+          <View
+            key={index}
+            flex={1}
+            height={4}
+            rounded={2}
+            bg={roles.words}
+            opacity={isCurrent ? 1 : isFilled ? MUTED_OPACITY : GRAB_OPACITY / 2}
+          />
+        )
+      })}
+    </XStack>
+  )
+}
+
+/** Status as the word Done in the words colour, with a check glyph. Never a green chip. */
+export function DoneWord({ testID }: { testID?: string }) {
+  const roles = useSystemRoles()
+  return (
+    <XStack testID={testID} items="center" gap="$1.5">
+      <YStack aria-hidden accessible={false} importantForAccessibility="no-hide-descendants">
+        <Check size={16} color={roles.words} />
+      </YStack>
+      <Body>Done</Body>
+    </XStack>
+  )
+}
+
+/** A 44pt icon-only control with no fill and no stroke. */
+export function IconControl({
+  label,
+  onPress,
+  children,
+  testID,
+}: {
+  label: string
+  onPress?: () => void
+  children: ReactNode
+  testID?: string
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }): ViewStyle => ({
+        minWidth: MIN_TOUCH,
+        minHeight: MIN_TOUCH,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'transparent',
+        opacity: pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+      })}
+    >
+      <YStack pointerEvents="none" aria-hidden>
+        {children}
+      </YStack>
+    </Pressable>
+  )
+}
+
+export interface SegmentedProps<T extends string> {
+  options: readonly { value: T; label: string }[]
+  value: T
+  onChange?: (value: T) => void
+  label: string
+  testID: string
+}
+
+/**
+ * Two or more segments. The chosen segment takes a `marker` stroke and a
+ * `marker` label; no segment has a fill.
+ */
+export function Segmented<T extends string>({ options, value, onChange, label, testID }: SegmentedProps<T>) {
+  const roles = useSystemRoles()
+  const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
+  return (
+    <XStack
+      testID={testID}
+      role="radiogroup"
+      aria-label={label}
+      accessibilityLabel={label}
+      p="$1"
+      gap="$1"
+      rounded={RADIUS_ROLES.container}
+      borderWidth={1}
+      borderColor={hairline}
+    >
+      {options.map((option) => {
+        const selected = option.value === value
+        const color: ColorTokens = selected ? roles.marker : roles.words
+        return (
+          <Pressable
+            key={option.value}
+            testID={`${testID}-${option.value}`}
+            role="radio"
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            aria-checked={selected}
+            onPress={() => onChange?.(option.value)}
+            style={({ pressed }): ViewStyle => ({
+              flex: 1,
+              minHeight: MIN_TOUCH,
+              paddingHorizontal: 14,
+              borderRadius: RADIUS_ROLES.container - 4,
+              borderWidth: selected ? 2 : 0,
+              borderColor: String(roles.marker),
+              backgroundColor: 'transparent',
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? MUTED_OPACITY : 1,
+              cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+            })}
+          >
+            <Body color={color} fontWeight={selected ? '700' : '500'} selectable={false}>
+              {option.label}
+            </Body>
+          </Pressable>
+        )
+      })}
+    </XStack>
+  )
+}

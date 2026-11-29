@@ -54,6 +54,24 @@ const preview: Preview = {
   parameters: {
     layout: 'fullscreen',
     controls: { expanded: true },
+    options: {
+      // Default sort is file import order. Page 02 and Page 04 were added
+      // after the server was up, so they landed under the workbench, and
+      // Page 01's files put Splash after Paywall.
+      storySort: {
+        order: [
+          'Page 01 · Onboarding',
+          ['Splash, Reveal & Auth', 'First Run 1–4', 'Paywall & Landing', 'Choices'],
+          'Page 02 · Core',
+          'Page 03 · Record',
+          'Page 04 · Multi-sport',
+          'Primitives',
+          ['Typography & Buttons', 'Cards, Choices & Sheet', 'Scorebug & TabBar'],
+          'Workbench',
+          '*',
+        ],
+      },
+    },
   },
   // Fonts load before the story renders, so screenshots never catch a fallback face.
   loaders: [
