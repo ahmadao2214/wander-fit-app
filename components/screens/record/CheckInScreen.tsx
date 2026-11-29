@@ -5,6 +5,13 @@ import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import {
+  EFFORT_LABELS,
+  ENERGY_LABELS,
+  type EffortLabel,
+  type EnergyLabel,
+} from '../../../lib/reassessmentFlow'
+import type { PhaseName } from '../../../lib/todayScorebug'
+import {
   ActionButton,
   ChoiceRow,
   MUTED_OPACITY,
@@ -14,11 +21,11 @@ import {
 } from '../../system'
 import { RecordShell } from './RecordShell'
 
-export const EFFORT_CHOICES = ['Too easy', 'Just right', 'Challenging', 'Too hard'] as const
-export type EffortChoice = (typeof EFFORT_CHOICES)[number]
+export const EFFORT_CHOICES = EFFORT_LABELS
+export type EffortChoice = EffortLabel
 
-export const ENERGY_CHOICES = ['Low', 'Moderate', 'High'] as const
-export type EnergyChoice = (typeof ENERGY_CHOICES)[number]
+export const ENERGY_CHOICES = ENERGY_LABELS
+export type EnergyChoice = EnergyLabel
 
 function slugOf(label: string): string {
   return label.toLowerCase().replace(/\s+/g, '-')
@@ -27,6 +34,10 @@ function slugOf(label: string): string {
 export interface CheckInScreenProps {
   sport: Sport | string
   scheme: Scheme
+  /** The phase whose block just ended. Default Build. */
+  phase?: PhaseName
+  /** Weeks in that block, for `Week 4 of 4 is done.` Null leaves the week out. Default 4. */
+  weeksInBlock?: number | null
   effort: EffortChoice | null
   energy: EnergyChoice | null
   notes?: string
@@ -38,6 +49,14 @@ export interface CheckInScreenProps {
   testID?: string
 }
 
+/** The line under the check-in title. */
+export function checkInSupporting(weeksInBlock: number | null): string {
+  if (weeksInBlock && weeksInBlock > 0) {
+    return `Week ${weeksInBlock} of ${weeksInBlock} is done. Tell us how the block went.`
+  }
+  return 'Tell us how the block went.'
+}
+
 /**
  * Check-in (DESIGN.md: Instrument). How the phase felt and energy level.
  * A chosen item uses `marker` as its stroke and label, never a filled face.
@@ -46,6 +65,8 @@ export interface CheckInScreenProps {
 export function CheckInScreen({
   sport,
   scheme,
+  phase = 'Build',
+  weeksInBlock = 4,
   effort,
   energy,
   notes = '',
@@ -63,10 +84,10 @@ export function CheckInScreen({
     <RecordShell
       sport={sport}
       scheme={scheme}
-      title="How did Build feel?"
-      supporting="Week 4 of 4 is done. Tell us how the block went."
+      title={`How did ${phase} feel?`}
+      supporting={checkInSupporting(weeksInBlock)}
       onBack={onBack}
-      contextLabel="Build · Step 1 of 3"
+      contextLabel={`${phase} · Step 1 of 3`}
       testID={testID}
       footer={
         <ActionButton

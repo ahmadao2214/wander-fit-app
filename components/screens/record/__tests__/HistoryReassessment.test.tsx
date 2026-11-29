@@ -9,7 +9,7 @@ import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
 import { HistoryScreen, SAMPLE_HISTORY_WEEKS, sessionMeta } from '../HistoryScreen'
 import { SAMPLE_MAXES, parsePounds } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
-import { ReassessmentScreen, reassessmentSummary } from '../ReassessmentScreen'
+import { ReassessmentScreen, reassessmentSummary, type NextStepChoice } from '../ReassessmentScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -182,6 +182,26 @@ describe('CheckInScreen', () => {
     expectNoForbiddenCopy(rendered)
   })
 
+  it('names the phase that ended and its length', () => {
+    const rendered = render(
+      <CheckInScreen
+        sport="soccer"
+        scheme="whiteboard"
+        phase="Sharpen"
+        weeksInBlock={3}
+        effort={null}
+        energy={null}
+        onChangeEffort={jest.fn()}
+        onChangeEnergy={jest.fn()}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByText('How did Sharpen feel?')).toBeTruthy()
+    expect(rendered.getByText('Week 3 of 3 is done. Tell us how the block went.')).toBeTruthy()
+    expect(rendered.getByText('Sharpen · Step 1 of 3')).toBeTruthy()
+    expect(flatStyle(rendered.getByTestId('check-in-notes')).fontSize).toBeGreaterThanOrEqual(16)
+  })
+
   it('disables Continue until both answers are chosen', () => {
     const onContinue = jest.fn()
     const rendered = render(
@@ -270,66 +290,222 @@ describe('ReassessmentMaxesScreen', () => {
   })
 })
 
+describe('ReassessmentMaxesScreen with real data', () => {
+  const noDeadlift = SAMPLE_MAXES.map((m) => (m.slug === 'trap_bar_deadlift' ? { ...m, value: null } : m))
+
+  it('lets a lift with no max yet stay empty, and Continue stays on', () => {
+    const rendered = render(
+      <ReassessmentMaxesScreen
+        sport="basketball"
+        scheme="chalkboard"
+        phase="Train"
+        nextPhase="Sharpen"
+        maxes={noDeadlift}
+        onChangeMax={jest.fn()}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByTestId('reassessment-maxes-trap_bar_deadlift-input').props.value).toBe('')
+    expect(rendered.getByText('No max yet · 1RM')).toBeTruthy()
+    expect(rendered.getByText('Train · Step 2 of 3')).toBeTruthy()
+    expect(
+      rendered.getByText('Working weights for Sharpen scale from these numbers. Change one only if you tested it.'),
+    ).toBeTruthy()
+    expect(rendered.getByTestId('reassessment-maxes-continue').props.accessibilityState).toMatchObject({
+      disabled: false,
+    })
+    // A lift that had a max can't be cleared.
+    fireEvent.changeText(rendered.getByTestId('reassessment-maxes-back_squat-input'), '')
+    expect(rendered.getByTestId('reassessment-maxes-continue').props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+  })
+
+  it('shows a failed save in words and holds Skip while saving', () => {
+    const onSkip = jest.fn()
+    const rendered = render(
+      <ReassessmentMaxesScreen
+        sport="basketball"
+        scheme="chalkboard"
+        maxes={SAMPLE_MAXES}
+        onChangeMax={jest.fn()}
+        saving
+        error="That didn't save. Check your connection and try again."
+        onSkip={onSkip}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByTestId('reassessment-maxes-error')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('reassessment-maxes-skip'))
+    expect(onSkip).not.toHaveBeenCalled()
+  })
+})
+
 describe('ReassessmentScreen', () => {
   it('states the result in words', () => {
     expect(reassessmentSummary(10, 10)).toBe('You trained every planned session in this phase.')
     expect(reassessmentSummary(8, 10)).toBe('You trained 8 of 10 planned sessions in this phase.')
   })
 
+  /** The screen as a route drives it: confirming saves, then `confirmed` is set. */
+  function Harness(props: Partial<React.ComponentProps<typeof ReassessmentScreen>> & { onSave?: () => void }) {
+    const [nextStep, setNextStep] = React.useState<NextStepChoice>(props.nextStep ?? 'move-on')
+    const [confirmed, setConfirmed] = React.useState<NextStepChoice | null>(null)
+    return (
+      <ReassessmentScreen
+        sport="basketball"
+        scheme="chalkboard"
+        {...props}
+        nextStep={nextStep}
+        onChangeNextStep={(choice) => {
+          setNextStep(choice)
+          props.onChangeNextStep?.(choice)
+        }}
+        confirmed={confirmed}
+        onConfirm={() => {
+          props.onSave?.()
+          setConfirmed(nextStep)
+        }}
+      />
+    )
+  }
+
   it.each(SCHEMES)('shows the result, the next leg on this screen, and one confirm button on %s', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const onChangeNextStep = jest.fn()
-    const onConfirm = jest.fn()
+    const onSave = jest.fn()
+    const onDone = jest.fn()
     const rendered = render(
-      <ReassessmentScreen
-        sport="basketball"
+      <Harness
         scheme={scheme}
         completedSessions={10}
         plannedSessions={10}
-        nextStep="move-on"
         onChangeNextStep={onChangeNextStep}
-        onConfirm={onConfirm}
+        onSave={onSave}
+        onDone={onDone}
       />,
       { wrapper: AllTheProviders },
     )
 
     expect(flatStyle(rendered.getByTestId('reassessment')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(rendered.getByText('Build complete')).toBeTruthy()
     expect(rendered.getByText('You finished Build')).toBeTruthy()
     expect(rendered.getByText('10 of 10')).toBeTruthy()
     expect(flatStyle(rendered.getByTestId('reassessment-count')).fontVariant).toEqual(['tabular-nums'])
     expect(rendered.getByText('You trained every planned session in this phase.')).toBeTruthy()
+    expect(rendered.getByText('Build · Step 3 of 3')).toBeTruthy()
 
-    // The finished play stays still until Confirm. Choosing a row does not draw.
+    // The finished play stays still until the choice is saved. Choosing a row does not draw.
     const board = rendered.getByTestId('reassessment-board')
     expect(board.props.accessibilityLabel).not.toMatch(/moved to/)
     expect(boardsOf(rendered)).toHaveLength(1)
 
     fireEvent.press(rendered.getByTestId('reassessment-next-repeat'))
     expect(onChangeNextStep).toHaveBeenCalledWith('repeat')
+    expect(rendered.getByText('Confirm & repeat Build')).toBeTruthy()
     expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
+    fireEvent.press(rendered.getByTestId('reassessment-next-move-on'))
 
     const cta = rendered.getByTestId('reassessment-confirm')
     expect(flatStyle(cta).backgroundColor).toBe(theme.button.hex)
     expect(rendered.getByText('Confirm & start Train')).toBeTruthy()
     fireEvent.press(cta)
-    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
+
+    // Saved: one button, to Today, and the rows are locked.
+    expect(rendered.queryByTestId('reassessment-confirm')).toBeNull()
+    const done = rendered.getByTestId('reassessment-done')
+    expect(flatStyle(done).backgroundColor).toBe(theme.button.hex)
+    fireEvent.press(done)
+    expect(onDone).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('reassessment-next-repeat'))
     expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
     expectNoForbiddenCopy(rendered)
   })
 
   it('draws the Build leg only after confirming a repeat', () => {
-    const rendered = render(
-      <ReassessmentScreen
-        sport="basketball"
-        scheme="chalkboard"
-        nextStep="repeat"
-        onChangeNextStep={jest.fn()}
-      />,
-      { wrapper: AllTheProviders },
-    )
+    const rendered = render(<Harness nextStep="repeat" />, { wrapper: AllTheProviders })
     expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
     expect(rendered.getByText('Confirm & repeat Build')).toBeTruthy()
     fireEvent.press(rendered.getByTestId('reassessment-confirm'))
     expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build/)
+  })
+
+  it('says a block with sessions missed is over, not complete', () => {
+    const rendered = render(
+      <Harness completedSessions={0} plannedSessions={16} felt="Too hard · Low energy" maxesUpdated={false} />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByText('Your Build block is over')).toBeTruthy()
+    expect(rendered.queryByText('You finished Build')).toBeNull()
+    expect(rendered.getByText('Sessions trained in Build')).toBeTruthy()
+    expect(rendered.getByText('0 of 16')).toBeTruthy()
+    expect(rendered.getByText('Too hard · Low energy')).toBeTruthy()
+    expect(rendered.getByText('Run another Build block at your current maxes.')).toBeTruthy()
+  })
+
+  it('names the real phases, draws Sharpen as leg 3, and states a skill raise', () => {
+    const rendered = render(
+      <Harness phase="Train" nextPhase="Sharpen" skillLevelUp="Moderate" />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByText('Train complete')).toBeTruthy()
+    expect(rendered.getByText('Train · Step 3 of 3')).toBeTruthy()
+    expect(rendered.getByText('Move on to Sharpen')).toBeTruthy()
+    expect(
+      rendered.getByText('Next phase draws onto your board today. Your skill level goes up to Moderate.'),
+    ).toBeTruthy()
+    expect(rendered.getByText('Repeat Train')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('reassessment-confirm'))
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Sharpen, leg 3 of 3/)
+  })
+
+  it('starts a new cycle at Build after Sharpen', () => {
+    const rendered = render(<Harness phase="Sharpen" nextPhase="Build" isFullCycleComplete />, {
+      wrapper: AllTheProviders,
+    })
+    expect(rendered.getByText('Move on to Build')).toBeTruthy()
+    expect(rendered.getByText('A new cycle draws onto your board today.')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('reassessment-confirm'))
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build, leg 1 of 3/)
+  })
+
+  it('shows a failed save in words and keeps the play still', () => {
+    const onConfirm = jest.fn()
+    const rendered = render(
+      <ReassessmentScreen
+        sport="basketball"
+        scheme="whiteboard"
+        nextStep="move-on"
+        onChangeNextStep={jest.fn()}
+        error="That didn't save. Check your connection and try again."
+        onConfirm={onConfirm}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByTestId('reassessment-error')).toBeTruthy()
+    expect(rendered.getByText("That didn't save. Check your connection and try again.")).toBeTruthy()
+    expect(rendered.getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
+    fireEvent.press(rendered.getByTestId('reassessment-confirm'))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks the choice and Back while saving', () => {
+    const onChangeNextStep = jest.fn()
+    const rendered = render(
+      <ReassessmentScreen
+        sport="basketball"
+        scheme="chalkboard"
+        nextStep="move-on"
+        onChangeNextStep={onChangeNextStep}
+        saving
+        onBack={jest.fn()}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(rendered.getByTestId('reassessment-next-repeat'))
+    expect(onChangeNextStep).not.toHaveBeenCalled()
+    expect(rendered.queryByTestId('reassessment-back')).toBeNull()
   })
 })

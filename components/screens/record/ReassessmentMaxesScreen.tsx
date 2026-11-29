@@ -13,17 +13,28 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../../system'
-import { formatPounds, isSavableMax, parsePounds, sanitizePoundsDraft, type CoreMax } from './maxes'
+import { maxesReady, type CheckInMax } from '../../../lib/reassessmentFlow'
+import type { PhaseName } from '../../../lib/todayScorebug'
+import { formatPounds, parsePounds, sanitizePoundsDraft } from './maxes'
 import { RecordShell } from './RecordShell'
 
 export interface ReassessmentMaxesScreenProps {
   sport: Sport | string
   scheme: Scheme
-  maxes: readonly CoreMax[]
+  /** The phase whose block just ended. Default Build. */
+  phase?: PhaseName
+  /** The phase the athlete moves on to. Default Train. */
+  nextPhase?: PhaseName
+  /** A null value is a lift the athlete has never set: its field starts empty and may stay empty. */
+  maxes: readonly CheckInMax[]
   /** Called with the lift and its new value (null while the field is empty). */
-  onChangeMax: (slug: CoreMax['slug'], value: number | null) => void
+  onChangeMax: (slug: CheckInMax['slug'], value: number | null) => void
   /** The values the athlete started this step with, shown as `Current … · 1RM`. */
-  currentMaxes?: readonly CoreMax[]
+  currentMaxes?: readonly CheckInMax[]
+  /** The maxes are saving: Continue shows its spinner and Skip waits. */
+  saving?: boolean
+  /** Shown above the buttons when the save failed. */
+  error?: string | null
   onContinue?: () => void
   onSkip?: () => void
   onBack?: () => void
@@ -38,9 +49,13 @@ export interface ReassessmentMaxesScreenProps {
 export function ReassessmentMaxesScreen({
   sport,
   scheme,
+  phase = 'Build',
+  nextPhase = 'Train',
   maxes,
   onChangeMax,
   currentMaxes = maxes,
+  saving = false,
+  error = null,
   onContinue,
   onSkip,
   onBack,
@@ -48,11 +63,15 @@ export function ReassessmentMaxesScreen({
 }: ReassessmentMaxesScreenProps) {
   const roles = systemRoles(sport, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  const [focused, setFocused] = useState<CoreMax['slug'] | null>(null)
+  const [focused, setFocused] = useState<CheckInMax['slug'] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(maxes.map((max) => [max.slug, String(max.value)])),
+    Object.fromEntries(maxes.map((max) => [max.slug, max.value === null ? '' : String(max.value)])),
   )
-  const canContinue = maxes.every((max) => isSavableMax(parsePounds(drafts[max.slug] ?? '')))
+  const edits = Object.fromEntries(maxes.map((max) => [max.slug, parsePounds(drafts[max.slug] ?? '')]))
+  const canContinue = maxesReady(
+    maxes.map((max) => currentMaxes.find((m) => m.slug === max.slug) ?? max),
+    edits,
+  )
 
   return (
     <RecordShell
@@ -61,19 +80,27 @@ export function ReassessmentMaxesScreen({
       title="Update your maxes"
       supporting="Adjust any core lift before starting your next block."
       onBack={onBack}
-      contextLabel="Build · Step 2 of 3"
+      contextLabel={`${phase} · Step 2 of 3`}
       testID={testID}
       footer={
         <>
+          {error ? (
+            <Body accessibilityLiveRegion="polite" testID={`${testID}-error`}>
+              {error}
+            </Body>
+          ) : null}
           <ActionButton
             label="Continue"
             onPress={onContinue}
             disabled={!canContinue}
+            loading={saving}
+            loadingLabel="Saving…"
             testID={`${testID}-continue`}
           />
           <TextAction
             label="Skip, keep current maxes"
             onPress={onSkip}
+            disabled={saving}
             testID={`${testID}-skip`}
           />
         </>
@@ -91,7 +118,7 @@ export function ReassessmentMaxesScreen({
                     {max.name}
                   </Body>
                   <Supporting numeric testID={`${testID}-${max.slug}-current`}>
-                    {`Current ${formatPounds(current.value)} · 1RM`}
+                    {current.value === null ? 'No max yet · 1RM' : `Current ${formatPounds(current.value)} · 1RM`}
                   </Supporting>
                 </YStack>
                 <XStack
@@ -144,7 +171,7 @@ export function ReassessmentMaxesScreen({
         })}
       </YStack>
       <Supporting testID={`${testID}-note`}>
-        Working weights for Train scale from these numbers. Change one only if you tested it.
+        {`Working weights for ${nextPhase} scale from these numbers. Change one only if you tested it.`}
       </Supporting>
     </RecordShell>
   )

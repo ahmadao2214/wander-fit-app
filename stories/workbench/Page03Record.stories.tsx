@@ -6,6 +6,7 @@ import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmpty
 import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { isSavableMax, SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
+import type { CheckInMax } from '../../lib/reassessmentFlow'
 import { ProfileScreen, SAMPLE_PROFILE } from '../../components/screens/record/ProfileScreen'
 import { ReassessmentMaxesScreen } from '../../components/screens/record/ReassessmentMaxesScreen'
 import { ReassessmentScreen, type NextStepChoice } from '../../components/screens/record/ReassessmentScreen'
@@ -114,15 +115,15 @@ function CheckInView() {
   )
 }
 
-function ReassessmentMaxesView() {
+function ReassessmentMaxesView({ initial = SAMPLE_MAXES }: { initial?: readonly CheckInMax[] }) {
   const { sport, scheme } = useFrame()
-  const [maxes, setMaxes] = useState<CoreMax[]>([...SAMPLE_MAXES])
+  const [maxes, setMaxes] = useState<CheckInMax[]>([...initial])
   return (
     <ReassessmentMaxesScreen
       sport={sport}
       scheme={scheme}
       maxes={maxes}
-      currentMaxes={SAMPLE_MAXES}
+      currentMaxes={initial}
       onChangeMax={(slug, value) => {
         if (!isSavableMax(value)) return
         setMaxes((prev) => prev.map((m) => (m.slug === slug ? { ...m, value } : m)))
@@ -134,18 +135,46 @@ function ReassessmentMaxesView() {
   )
 }
 
-function ReassessmentView() {
+/** An athlete who never set a deadlift max: that field starts empty and may stay empty. */
+const MAXES_WITHOUT_DEADLIFT: readonly CheckInMax[] = SAMPLE_MAXES.map((m) =>
+  m.slug === 'trap_bar_deadlift' ? { ...m, value: null } : m,
+)
+
+function ReassessmentView({
+  completedSessions = 10,
+  plannedSessions = 10,
+  felt,
+  maxesUpdated,
+  failSave = false,
+}: {
+  completedSessions?: number
+  plannedSessions?: number
+  felt?: string
+  maxesUpdated?: boolean
+  /** The save fails: the error line shows and the play stays still. */
+  failSave?: boolean
+}) {
   const { sport, scheme } = useFrame()
   const [nextStep, setNextStep] = useState<NextStepChoice>('move-on')
+  const [confirmed, setConfirmed] = useState<NextStepChoice | null>(null)
+  const [error, setError] = useState<string | null>(null)
   return (
     <ReassessmentScreen
       sport={sport}
       scheme={scheme}
-      completedSessions={10}
-      plannedSessions={10}
+      completedSessions={completedSessions}
+      plannedSessions={plannedSessions}
+      felt={felt}
+      maxesUpdated={maxesUpdated}
       nextStep={nextStep}
       onChangeNextStep={setNextStep}
-      onConfirm={() => {}}
+      confirmed={confirmed}
+      error={error}
+      onConfirm={() => {
+        if (failSave) setError("That didn't save. Check your connection and try again.")
+        else setConfirmed(nextStep)
+      }}
+      onDone={() => {}}
       onBack={() => {}}
     />
   )
@@ -360,6 +389,24 @@ export const ReassessmentMaxes: Story = {
   },
 }
 
+/** A lift with no max yet starts empty and may stay empty; Continue stays on. */
+export const ReassessmentMaxesNoMaxYet: Story = {
+  parameters: figmaDesign('46:3189'),
+  render: () => <ReassessmentMaxesView initial={MAXES_WITHOUT_DEADLIFT} />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertNoForbiddenCopy(canvasElement)
+    const deadlift = canvas.getByTestId('reassessment-maxes-trap_bar_deadlift-input') as HTMLInputElement
+    expect(deadlift.value).toBe('')
+    await expect(canvas.getByTestId('reassessment-maxes-trap_bar_deadlift-current')).toHaveTextContent(
+      'No max yet · 1RM',
+    )
+    await expect(canvas.getByTestId('reassessment-maxes-continue')).toBeEnabled()
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
 export const Reassessment: Story = {
   parameters: figmaDesign('46:3252'),
   render: () => <ReassessmentView />,
@@ -403,6 +450,54 @@ export const Reassessment: Story = {
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     await userEvent.click(cta)
     await waitFor(() => expect(board).toHaveAccessibleName(/moved to Train/))
+    // Saved: the one button now leaves for Today, and the choice can't change.
+    const done = canvas.getByTestId('reassessment-done')
+    await expect(done).toHaveTextContent('Go to Today')
+    assertNeutralPrimaryCta(done, sport, scheme)
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+    blurActive(canvasElement.ownerDocument)
+  },
+}
+
+/** A block that ran out with nothing logged: it is over, not complete (design audit F04). */
+export const ReassessmentBlockOver: Story = {
+  parameters: figmaDesign('46:3252'),
+  render: () => (
+    <ReassessmentView completedSessions={0} plannedSessions={16} felt="Too hard · Low energy" maxesUpdated={false} />
+  ),
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByTestId('reassessment-title')).toHaveTextContent('Your Build block is over')
+    expect(canvasElement.textContent ?? '').not.toMatch(/You finished Build|Build complete/)
+    await expect(canvas.getByTestId('reassessment-result-label')).toHaveTextContent('Sessions trained in Build')
+    await expect(canvas.getByTestId('reassessment-count')).toHaveTextContent('0 of 16')
+    await expect(canvas.getByTestId('reassessment-summary')).toHaveTextContent(
+      'You trained 0 of 16 planned sessions in this phase.',
+    )
+    await expect(canvas.getByText('Run another Build block at your current maxes.')).toBeVisible()
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+/** The save failed: the reason is in words, the play stays still, and Confirm stays. */
+export const ReassessmentSaveFailed: Story = {
+  parameters: figmaDesign('46:3252'),
+  render: () => <ReassessmentView failSave />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const board = canvas.getByTestId('reassessment-board')
+    await userEvent.click(canvas.getByTestId('reassessment-confirm'))
+    await waitFor(() =>
+      expect(canvas.getByTestId('reassessment-error')).toHaveTextContent(
+        "That didn't save. Check your connection and try again.",
+      ),
+    )
+    await expect(board).not.toHaveAccessibleName(/moved to/)
+    await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent('Confirm & start Train')
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
     blurActive(canvasElement.ownerDocument)
   },
 }
