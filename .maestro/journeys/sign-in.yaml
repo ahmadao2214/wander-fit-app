@@ -16,19 +16,21 @@ url: ${VERIFY_URL}
 - assertVisible: "Start Workout"
 - takeScreenshot: 03-today
 - tapOn: "Profile"
+# Section labels are uppercase on the redesign Profile, so match either case.
 - extendedWaitUntil:
-    visible: "Training info"
+    visible: "(?i)training info"
     timeout: 30000
 # The profile list scrolls inside the page. Maestro web only scrolls the window,
 # and it omits text that sits outside the viewport.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
-    visible: "Sign Out"
+    visible: "Sign out"
     timeout: 30000
 - takeScreenshot: 04-profile
-- tapOn:
-    id: sign-out
+# Sign out is a text action with an accessibility label, which web reports
+# in place of its testID (profile-sign-out), so tap it by its words.
+- tapOn: "Sign out"
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
     visible: "Let's build your plan for this season."

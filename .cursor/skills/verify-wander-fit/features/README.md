@@ -36,3 +36,4 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake, seeing the reveal, creating the account with the program, and starting Day 1's warm-up, checked with `persona inspect`.
 - [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the scorebug, the week schedule, and the system tab bar.
 - [History](./history.md) covers a persona with one completed GPP session seeing it listed on the History tab.
+- [Profile](./profile.md) covers the redesign Profile: the name, the three core maxes, the Max sheet, and Training Science with Understanding your numbers in place.

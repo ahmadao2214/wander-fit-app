@@ -14,6 +14,8 @@ export interface HistoryEmptyScreenProps {
   scheme: Scheme
   onStartWorkout?: () => void
   onSelectTab?: (tab: SystemTabId) => void
+  /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
+  hostTabBar?: boolean
   testID?: string
 }
 
@@ -27,6 +29,7 @@ export function HistoryEmptyScreen({
   scheme,
   onStartWorkout,
   onSelectTab,
+  hostTabBar = false,
   testID = 'history-empty',
 }: HistoryEmptyScreenProps) {
   const boardWidth = useMemo(() => {
@@ -42,6 +45,7 @@ export function HistoryEmptyScreen({
       title="History"
       supporting="Your completed training sessions"
       activeTab="history"
+      hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
       testID={testID}
       footer={

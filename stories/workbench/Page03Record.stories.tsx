@@ -3,10 +3,16 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CheckInScreen, type EffortChoice, type EnergyChoice } from '../../components/screens/record/CheckInScreen'
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
-import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
+import { HistoryScreen, SAMPLE_HISTORY_EDGE_WEEKS } from '../../components/screens/record/HistoryScreen'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { isSavableMax, SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
-import { ProfileScreen, SAMPLE_PROFILE } from '../../components/screens/record/ProfileScreen'
+import {
+  ProfileScreen,
+  SAMPLE_PROFILE,
+  SAMPLE_PROFILE_NEW_ATHLETE,
+  SAMPLE_UNSET_MAXES,
+} from '../../components/screens/record/ProfileScreen'
+import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
 import { ReassessmentMaxesScreen } from '../../components/screens/record/ReassessmentMaxesScreen'
 import { ReassessmentScreen, type NextStepChoice } from '../../components/screens/record/ReassessmentScreen'
 import { SettingsScreen } from '../../components/screens/record/SettingsScreen'
@@ -93,6 +99,24 @@ function HistoryView() {
   return <HistoryScreen sport={sport} scheme={scheme} />
 }
 
+/** Real worst cases: a long name, no duration, a session not finished, an older week, and the progress line. */
+function HistoryEdgeCasesView() {
+  const { sport, scheme } = useFrame()
+  return (
+    <HistoryScreen
+      sport={sport}
+      scheme={scheme}
+      weeks={SAMPLE_HISTORY_EDGE_WEEKS}
+      summary="15 workouts done · 2 weeks on plan"
+    />
+  )
+}
+
+function RecordLoadingView() {
+  const { sport, scheme } = useFrame()
+  return <RecordLoadingScreen sport={sport} scheme={scheme} />
+}
+
 function CheckInView() {
   const { sport, scheme } = useFrame()
   const [effort, setEffort] = useState<EffortChoice | null>('Just right')
@@ -171,6 +195,7 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
         setEditing(slug)
       }}
       onOpenTrainingScience={() => {}}
+      onOpenFeedback={() => {}}
       onOpenSettings={() => {}}
       onSignOut={() => {}}
       overlay={
@@ -184,6 +209,7 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
           lift={lift}
           value={draft}
           onChangeValue={setDraft}
+          lastTestedLabel="Sep 28"
           onSave={() => {
             if (!isSavableMax(draft)) return
             setMaxes((prev) => prev.map((m) => (m.slug === lift.slug ? { ...m, value: draft } : m)))
@@ -196,14 +222,30 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
   )
 }
 
+/** The app as it ships on this branch: no feedback or settings logic yet, a new athlete with no maxes. */
+function ProfileNewAthleteView() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ProfileScreen
+      sport={sport}
+      scheme={scheme}
+      profile={SAMPLE_PROFILE_NEW_ATHLETE}
+      maxes={SAMPLE_UNSET_MAXES}
+      onEditMax={() => {}}
+      onOpenTrainingScience={() => {}}
+      onSignOut={() => {}}
+    />
+  )
+}
+
 function TrainingScienceView() {
   const { sport, scheme } = useFrame()
   return <TrainingScienceScreen sport={sport} scheme={scheme} onOpenNumbers={() => {}} onBack={() => {}} />
 }
 
-function UnderstandingNumbersView() {
+function UnderstandingNumbersView({ oneRepMax }: { oneRepMax?: number | null }) {
   const { sport, scheme } = useFrame()
-  return <UnderstandingNumbersScreen sport={sport} scheme={scheme} onBack={() => {}} />
+  return <UnderstandingNumbersScreen sport={sport} scheme={scheme} oneRepMax={oneRepMax} onBack={() => {}} />
 }
 
 function SettingsView() {
@@ -275,6 +317,33 @@ export const History: Story = {
 
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+  },
+}
+
+export const HistoryEdgeCases: Story = {
+  name: 'History · edge cases',
+  render: () => <HistoryEdgeCasesView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    await expect(canvas.getByTestId('history-supporting')).toHaveTextContent('15 workouts done · 2 weeks on plan')
+    await expect(canvas.getByTestId('history-session-e2-meta')).toHaveTextContent('Tue, Nov 24 · Train')
+    await expect(canvas.getByTestId('history-session-e1-status')).toHaveTextContent('Not finished')
+    await expect(canvas.getByText('Week of Nov 9')).toBeVisible()
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const RecordLoading: Story = {
+  name: 'Record loading',
+  render: () => <RecordLoadingView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertGround(canvas.getByTestId('record-loading'), sportTheme(sport, scheme).instrumentBackground.hex)
+    await expect(canvas.getByText('Loading...')).toBeVisible()
   },
 }
 
@@ -451,6 +520,24 @@ export const Profile: Story = {
   },
 }
 
+export const ProfileNewAthlete: Story = {
+  name: 'Profile · new athlete',
+  render: () => <ProfileNewAthleteView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertNoForbiddenCopy(canvasElement)
+    assertNoPlay(canvasElement)
+    await expect(canvas.getByTestId('profile-title')).toHaveTextContent('Alexandra Montgomery-Okonkwo')
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('Not set')
+    expect(canvas.queryByTestId('profile-phase-line')).toBeNull()
+    // No feedback or settings logic on this branch, so those groups are off.
+    expect(canvas.queryByText('Rate AsraFit')).toBeNull()
+    expect(canvas.queryByText('App settings')).toBeNull()
+    assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
 export const MaxSheetOpen: Story = {
   name: 'Max sheet',
   parameters: figmaDesign('46:3506'),
@@ -551,6 +638,18 @@ export const UnderstandingYourNumbers: Story = {
     // No promise about injury or a roster spot.
     expect(canvasElement.textContent ?? '').not.toMatch(/injur|roster|guarantee/i)
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
+  },
+}
+
+export const UnderstandingYourNumbersNoMax: Story = {
+  name: 'Understanding your numbers · no max yet',
+  render: () => <UnderstandingNumbersView oneRepMax={null} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByTestId('understanding-numbers-worked')).toHaveTextContent(
+      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+    )
   },
 }
 
