@@ -284,7 +284,7 @@ export const Step5Reveal: StoryObj<typeof meta> = {
     const scheme: Scheme = globals.scheme === 'whiteboard' ? 'whiteboard' : 'chalkboard'
     const theme = sportTheme(resolveSportSlug(sport), scheme)
 
-    await expect(canvas.getByText('5 of 5')).toBeVisible()
+    await expect(canvas.getByText('FINAL')).toBeVisible()
     await expect(canvas.getByTestId('reveal-story-board')).toBeVisible()
     await expect(canvas.getByText('Build')).toBeVisible()
     await expect(canvas.getByText('Train')).toBeVisible()

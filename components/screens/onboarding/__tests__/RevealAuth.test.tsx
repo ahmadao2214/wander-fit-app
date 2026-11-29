@@ -91,7 +91,7 @@ describe('FirstRunRevealScreen', () => {
       )
 
       expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(rendered.getByText('5 of 5')).toBeTruthy()
+      expect(rendered.getByText('FINAL')).toBeTruthy()
       expect(rendered.getByTestId('reveal-board')).toBeTruthy()
       expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(1)
 
@@ -389,5 +389,102 @@ describe('SavePlanSheet sign-up steps', () => {
     const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="saving" />, { wrapper: AllTheProviders })
     expect(getByTestId('sheet-saving')).toBeTruthy()
     expect(getByText('Saving your plan…')).toBeTruthy()
+  })
+
+  it('guards email submit and Change email while isSubmitting is true', () => {
+    const onSubmitEmail = jest.fn()
+    const onChangeEmail = jest.fn()
+    const choose = render(
+      <SavePlanSheet {...base} initialEmail="a@b.co" isSubmitting onSubmitEmail={onSubmitEmail} />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent(choose.getByTestId('sheet-email-input'), 'submitEditing')
+    expect(onSubmitEmail).not.toHaveBeenCalled()
+    choose.unmount()
+
+    const account = render(
+      <SavePlanSheet {...base} step="account" isSubmitting onChangeEmail={onChangeEmail} />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(account.getByTestId('sheet-change-email'))
+    expect(onChangeEmail).not.toHaveBeenCalled()
+  })
+})
+
+describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', () => {
+  it('offers Continue with Google alongside email code and preserves suffix digits when editing a middle box', () => {
+    const onContinueWithGoogle = jest.fn()
+    const onVerifyCode = jest.fn()
+    const onResendCode = jest.fn()
+    const rendered = render(
+      <SignInScreen
+        sport="basketball"
+        scheme="chalkboard"
+        onContinueWithGoogle={onContinueWithGoogle}
+        onVerifyCode={onVerifyCode}
+        onResendCode={onResendCode}
+        testID="signin"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(rendered.getByTestId('signin-google'))
+    expect(onContinueWithGoogle).toHaveBeenCalledTimes(1)
+    rendered.unmount()
+
+    const codeStep = render(
+      <SignInScreen
+        sport="basketball"
+        scheme="chalkboard"
+        initialStep="code"
+        initialEmail="a@b.co"
+        initialCode="123456"
+        onVerifyCode={onVerifyCode}
+        onResendCode={onResendCode}
+        testID="signin"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    // Correcting digit index 2 preserves digits 456 after it.
+    fireEvent.changeText(codeStep.getByTestId('signin-code-input-digit-2'), '9')
+    fireEvent.press(codeStep.getByTestId('signin-verify-code'))
+    expect(onVerifyCode).toHaveBeenCalledWith({ email: 'a@b.co', code: '129456' })
+    fireEvent.press(codeStep.getByTestId('signin-resend-code'))
+    expect(onResendCode).toHaveBeenCalledWith('a@b.co')
+  })
+
+  it('blocks duplicate Enter submits while isSubmitting is true', () => {
+    const onSendCode = jest.fn()
+    const onVerifyCode = jest.fn()
+    const emailStep = render(
+      <SignInScreen
+        sport="basketball"
+        scheme="chalkboard"
+        initialEmail="a@b.co"
+        isSubmitting
+        onSendCode={onSendCode}
+        testID="signin"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent(emailStep.getByTestId('signin-email-input'), 'submitEditing')
+    expect(onSendCode).not.toHaveBeenCalled()
+    emailStep.unmount()
+
+    const codeStep = render(
+      <SignInScreen
+        sport="basketball"
+        scheme="chalkboard"
+        initialStep="code"
+        initialEmail="a@b.co"
+        initialCode="123456"
+        isSubmitting
+        onVerifyCode={onVerifyCode}
+        testID="signin"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent(codeStep.getByTestId('signin-code-input-digit-5'), 'submitEditing')
+    fireEvent(codeStep.getByTestId('signin-code-input-digit-5'), 'submitEditing')
+    expect(onVerifyCode).not.toHaveBeenCalled()
   })
 })

@@ -9,6 +9,7 @@ import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTok
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, ChoiceRow, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
+import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 const DAY_ROW = 44
@@ -25,6 +26,7 @@ function monthIndex(month: { y: number; m: number }): number {
 export interface FirstRunSeasonScreenProps {
   sport: Sport | string
   scheme: Scheme
+  scorebug?: FirstRunScorebugSummary
   /** Local ISO date `YYYY-MM-DD`, or `null` when "No set season" is chosen. */
   seasonStart: string | null
   onChangeSeasonStart: (next: string | null) => void
@@ -42,6 +44,7 @@ export interface FirstRunSeasonScreenProps {
 export function FirstRunSeasonScreen({
   sport,
   scheme,
+  scorebug,
   seasonStart,
   onChangeSeasonStart,
   defaultDate = '2027-05-15',
@@ -84,6 +87,7 @@ export function FirstRunSeasonScreen({
       sport={slug}
       scheme={scheme}
       step={2}
+      scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
       boardVariant={hasDate ? 'stage2' : 'stage1'}
       title={`When is your ${firstEventLabel}?`}
       supporting="We pace Build, Train, and Sharpen around that date."

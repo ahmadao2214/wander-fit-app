@@ -13,7 +13,6 @@ import { isComplete } from '../lib/firstRun'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
-  FIRST_RUN_SCHEME,
   draftSportSlug,
   firstUnanswered,
   seasonScreenState,
@@ -24,6 +23,7 @@ import {
 import { selectionFeedback } from '../lib/haptics'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
+import { useSportScheme } from './useSportScheme'
 
 /**
  * The First Run adapter: one hook per screen, each turning the draft and the
@@ -52,18 +52,26 @@ export function useReachStep(step: FirstRunStep) {
 /** The draft, the sports list, and the sport the screens paint with. */
 function useFirstRunBase() {
   const router = useRouter()
+  const scheme = useSportScheme()
   const { draft, save } = useFirstRunDraft()
   const sports = useQuery(api.sports.list)
   const chosen = draftSportSlug(sports, draft?.answers.sportId)
   const sport = shownSport(chosen)
   const ready = draft !== null && sports !== undefined
+  const now = useMemo(() => new Date(), [])
   // Back without history (a relaunch that resumed mid-way) goes to the step before.
   const backTo = (route: string) => () => (router.canGoBack() ? router.back() : router.replace(href(route)))
-  return { router, draft, save, sports, chosen, sport, ready, backTo }
+  const scorebug = {
+    seasonStart: draft?.answers.seasonStart,
+    trainingDays: draft?.answers.trainingDays,
+    ageGroup: draft?.answers.ageGroup ?? null,
+    now,
+  }
+  return { router, scheme, draft, save, sports, chosen, sport, ready, now, scorebug, backTo }
 }
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
-  const { router, draft, save, sports, chosen, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
   useReachStep('sport')
   if (!ready || !draft) return { ready: false, props: null }
 
@@ -71,7 +79,8 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
     ready: true,
     props: {
       sport,
-      scheme: FIRST_RUN_SCHEME,
+      scheme,
+      scorebug,
       onSelectSport: (slug: SportSlug) => {
         const id = sportIdForSlug(sports, slug)
         // A sport this deployment hasn't seeded can't be saved; the tap does nothing.
@@ -94,9 +103,8 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
 }
 
 export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
-  const { router, draft, save, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, save, sport, ready, now, scorebug, backTo } = useFirstRunBase()
   useReachStep('season')
-  const now = useMemo(() => new Date(), [])
   // The date before No set season, so a tap on the calendar row brings it back.
   const lastPicked = useRef<string | null>(null)
   const stored = draft?.answers.seasonStart
@@ -108,7 +116,8 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
     ready: true,
     props: {
       sport,
-      scheme: FIRST_RUN_SCHEME,
+      scheme,
+      scorebug,
       seasonStart,
       defaultDate,
       onChangeSeasonStart: (next: string | null) => {
@@ -126,7 +135,7 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 }
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
-  const { router, draft, save, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
   useReachStep('days')
   if (!ready || !draft) return { ready: false, props: null }
 
@@ -135,7 +144,8 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
     ready: true,
     props: {
       sport,
-      scheme: FIRST_RUN_SCHEME,
+      scheme,
+      scorebug,
       trainingDays,
       onChangeTrainingDays: (next: number[]) => {
         selectionFeedback()
@@ -152,7 +162,7 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 }
 
 export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
-  const { router, draft, save, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
   useReachStep('about')
   if (!ready || !draft) return { ready: false, props: null }
 
@@ -161,7 +171,8 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
     ready: true,
     props: {
       sport,
-      scheme: FIRST_RUN_SCHEME,
+      scheme,
+      scorebug,
       ageGroup,
       years,
       trainingDays: shownTrainingDays(draft.answers.trainingDays),
@@ -192,9 +203,8 @@ export type AdaptedReveal =
  * sent to the first unanswered step. The route owns the Save plan sheet.
  */
 export function useFirstRunReveal(): AdaptedReveal {
-  const { router, draft, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, sport, ready, now, backTo } = useFirstRunBase()
   useReachStep('reveal')
-  const now = useMemo(() => new Date(), [])
   if (!draft) return { state: 'loading' }
   const answers = draft.answers
   if (!isComplete(answers)) return { state: 'redirect', to: href(firstUnanswered(answers)) }
@@ -206,7 +216,7 @@ export function useFirstRunReveal(): AdaptedReveal {
     now,
     props: {
       sport,
-      scheme: FIRST_RUN_SCHEME,
+      scheme,
       trainingDays: shownTrainingDays(answers.trainingDays),
       seasonStart: answers.seasonStart,
       now,

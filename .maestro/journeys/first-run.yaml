@@ -18,7 +18,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "1 of 5"
+- assertVisible: "1/5"
 - tapOn:
     id: "Basketball"
 - takeScreenshot: 02-sport
@@ -58,7 +58,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Basketball plan"
     timeout: 60000
-- assertVisible: "5 of 5"
+- assertVisible: "FINAL"
 - assertVisible: "Open season"
 - assertVisible: "Build"
 - assertVisible: "Train"

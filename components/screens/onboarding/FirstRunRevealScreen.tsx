@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ScrollView, View } from 'react-native'
-import LottieView from 'lottie-react-native'
+import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
@@ -14,7 +13,6 @@ import {
   type YearsChoice,
 } from '../../../lib/firstRun'
 import { DAY_SHORT, WEEK_ORDER } from '../../../lib/firstRunStory'
-import { getSportAnimation } from '../../../lib/sportAnimations'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { AgeGroup } from '../../../types'
@@ -22,7 +20,6 @@ import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
   Body,
-  Caption,
   Display,
   Divider,
   Title,
@@ -33,34 +30,9 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { FirstRunScorebug } from './FirstRunScorebug'
 
 const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
-const PLAN_ICON = 96
-
-/** The sport picture plays once beside the plan name, then holds. No disc behind it. */
-function PlanMark({ name, size }: { name: string; size: number }) {
-  const source = getSportAnimation(name)
-  const reduced = useReducedMotion()
-  const play = reduced === false && source !== undefined
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size }}
-    >
-      {source ? (
-        <LottieView
-          key={play ? 'once' : 'still'}
-          source={source}
-          autoPlay={Boolean(play)}
-          loop={false}
-          style={{ width: size, height: size }}
-          webStyle={{ width: size, height: size }}
-        />
-      ) : null}
-    </View>
-  )
-}
 
 export interface FirstRunRevealScreenProps {
   sport?: Sport | string
@@ -151,38 +123,38 @@ function FirstRunRevealInner({
           justify="space-between"
         >
           <YStack gap="$3">
-            {/* Top bar: Back action + tabular step counter */}
-            <XStack items="center" justify="space-between" minH={44}>
+            {/* Persistent 44pt Broadcast Scorebug (FINAL) + Back action */}
+            <YStack gap="$2">
+              <FirstRunScorebug
+                sport={sport}
+                scheme={scheme}
+                step={5}
+                seasonStart={seasonStart ?? null}
+                trainingDays={normalizedDays}
+                ageGroup={ageGroup ?? null}
+                now={now}
+                testID={`${testID}-progress`}
+                stepTestID={`${testID}-step`}
+              />
               {onBack ? (
-                <TextAction
-                  testID={`${testID}-back`}
-                  label="Back"
-                  onPress={onBack}
-                  accessibilityLabel="Back to previous step"
-                />
-              ) : (
-                <XStack width={44} />
-              )}
-              <Caption testID={`${testID}-step`} numeric>
-                5 of 5
-              </Caption>
-            </XStack>
+                <XStack items="center" justify="flex-start">
+                  <TextAction
+                    testID={`${testID}-back`}
+                    label="Back"
+                    onPress={onBack}
+                    accessibilityLabel="Back to previous step"
+                  />
+                </XStack>
+              ) : null}
+            </YStack>
 
-            <XStack testID={`${testID}-progress`} gap="$1" accessibilityLabel="Step 5 of 5">
-              <YStack flex={1} height={3} bg={roles.words} rounded={2} />
-              <YStack flex={1} height={3} bg={roles.words} rounded={2} />
-            </XStack>
-
-            <XStack items="center" gap="$3">
-              <YStack flex={1} gap="$1">
-                <Overline testID={`${testID}-sport`}>{sportName}</Overline>
-                <Title testID={`${testID}-title`}>{`${sportName} plan`}</Title>
-                <Display testID={`${testID}-payoff`} color="marker" numeric>
-                  {resolvedTarget}
-                </Display>
-              </YStack>
-              <PlanMark name={sportName} size={PLAN_ICON} />
-            </XStack>
+            <YStack gap="$1">
+              <Overline testID={`${testID}-sport`}>{sportName}</Overline>
+              <Title testID={`${testID}-title`}>{`${sportName} plan`}</Title>
+              <Display testID={`${testID}-payoff`} color="marker" numeric>
+                {resolvedTarget}
+              </Display>
+            </YStack>
 
             <YStack gap="$1" items="center" width="100%">
               <SportBoard

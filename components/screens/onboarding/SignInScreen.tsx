@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Input, YStack } from 'tamagui'
-import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import { Input, Text, XStack, YStack } from 'tamagui'
+import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
+import { GoogleIcon } from '../../GoogleIcon'
 import {
   ActionButton,
   Display,
+  Divider,
   MUTED_OPACITY,
   Supporting,
   SystemThemeProvider,
@@ -15,6 +17,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../../system'
+import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const CODE_PATTERN = /^\d{6}$/
@@ -30,6 +33,8 @@ function validateEmail(raw: string): string | null {
 function CodeCells({
   value,
   onChange,
+  onSubmit,
+  disabled = false,
   testID,
   borderColor,
   color,
@@ -37,6 +42,8 @@ function CodeCells({
 }: {
   value: string
   onChange: (next: string) => void
+  onSubmit?: () => void
+  disabled?: boolean
   testID: string
   borderColor: string
   color: string
@@ -45,15 +52,19 @@ function CodeCells({
   const inputs = useRef<Array<React.ElementRef<typeof TextInput> | null>>([])
 
   const write = (index: number, text: string) => {
+    if (disabled) return
     const digits = text.replace(/\D/g, '')
     if (!digits) return
-    const next = (value.slice(0, index) + digits).slice(0, CODE_LENGTH)
+    const prefix = value.slice(0, index)
+    const suffix = value.slice(index + digits.length)
+    const next = (prefix + digits + suffix).slice(0, CODE_LENGTH)
     onChange(next)
-    const focusAt = Math.min(next.length, CODE_LENGTH - 1)
+    const focusAt = Math.min(index + digits.length, CODE_LENGTH - 1)
     inputs.current[focusAt]?.focus()
   }
 
   const erase = (index: number) => {
+    if (disabled) return
     if (value[index]) {
       onChange(value.slice(0, index) + value.slice(index + 1))
       return
@@ -73,7 +84,9 @@ function CodeCells({
           }}
           testID={`${testID}-digit-${index}`}
           value={value[index] ?? ''}
+          editable={!disabled}
           onChangeText={(text) => write(index, text)}
+          onSubmitEditing={disabled ? undefined : onSubmit}
           onKeyPress={({ nativeEvent }) => {
             if (nativeEvent.key === 'Backspace') erase(index)
           }}
@@ -126,11 +139,15 @@ export interface SignInScreenProps {
    */
   onSendCode?: (email: string) => void | boolean | Promise<void | boolean>
   onVerifyCode?: (payload: { email: string; code: string }) => void
+  onResendCode?: (email: string) => void | Promise<void>
+  onContinueWithGoogle?: () => void
   onBuildPlanInstead?: () => void
   testID?: string
 }
 
 function SignInScreenInner({
+  sport,
+  scheme,
   initialStep = 'email',
   initialEmail = '',
   initialCode = '',
@@ -138,20 +155,26 @@ function SignInScreenInner({
   isSubmitting = false,
   onSendCode,
   onVerifyCode,
+  onResendCode,
+  onContinueWithGoogle,
   onBuildPlanInstead,
   testID,
-}: Required<Pick<SignInScreenProps, 'testID'>> & Omit<SignInScreenProps, 'sport' | 'scheme' | 'testID'>) {
+}: Required<Pick<SignInScreenProps, 'sport' | 'scheme' | 'testID'>> &
+  Omit<SignInScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
 
   const [step, setStep] = useState<SignInStep>(initialStep)
   const [email, setEmail] = useState(initialEmail)
+  const [codeSentTo, setCodeSentTo] = useState(initialEmail.trim())
   const [code, setCode] = useState(initialCode)
   // `error` is the screen's own validation; `initialError` comes from the parent.
   const [error, setError] = useState('')
   const [initialErrorDismissed, setInitialErrorDismissed] = useState(false)
   const shownError = error || (initialErrorDismissed ? '' : initialError)
+  const sendingRef = useRef(false)
+  const pendingEmailRef = useRef<string | null>(null)
 
   useEffect(() => {
     setStep(initialStep)
@@ -159,7 +182,8 @@ function SignInScreenInner({
 
   useEffect(() => {
     setEmail(initialEmail)
-  }, [initialEmail])
+    if (initialStep === 'code') setCodeSentTo(initialEmail.trim())
+  }, [initialEmail, initialStep])
 
   useEffect(() => {
     setCode(initialCode)
@@ -175,6 +199,7 @@ function SignInScreenInner({
   }
 
   const handleSendCode = () => {
+    if (isSubmitting || sendingRef.current) return
     const validationError = validateEmail(email)
     if (validationError) {
       setError(validationError)
@@ -184,21 +209,33 @@ function SignInScreenInner({
     setEmail(trimmed)
     setError('')
     setInitialErrorDismissed(false)
+    pendingEmailRef.current = trimmed
     const sent = onSendCode?.(trimmed)
     if (sent instanceof Promise) {
+      sendingRef.current = true
       // A rejected promise counts as not sent: the athlete stays on the email step.
       void sent.then(
         (ok) => {
-          if (ok !== false) setStep('code')
+          sendingRef.current = false
+          if (ok !== false && pendingEmailRef.current === trimmed) {
+            setCodeSentTo(trimmed)
+            setStep('code')
+          }
         },
-        () => undefined,
+        () => {
+          sendingRef.current = false
+        },
       )
       return
     }
-    if (sent !== false) setStep('code')
+    if (sent !== false) {
+      setCodeSentTo(trimmed)
+      setStep('code')
+    }
   }
 
   const handleVerifyCode = () => {
+    if (isSubmitting) return
     const validationError = validateCode(code)
     if (validationError) {
       setError(validationError)
@@ -207,10 +244,25 @@ function SignInScreenInner({
     const digits = code.replace(/\D/g, '')
     setError('')
     setInitialErrorDismissed(false)
-    onVerifyCode?.({ email: email.trim(), code: digits })
+    onVerifyCode?.({ email: codeSentTo || email.trim(), code: digits })
+  }
+
+  const handleResendCode = () => {
+    if (isSubmitting || sendingRef.current) return
+    const target = codeSentTo || email.trim()
+    if (!target) return
+    setError('')
+    setInitialErrorDismissed(false)
+    if (onResendCode) {
+      void onResendCode(target)
+      return
+    }
+    void onSendCode?.(target)
   }
 
   const handleUseDifferentEmail = () => {
+    if (isSubmitting) return
+    pendingEmailRef.current = null
     setStep('email')
     setCode('')
     clearErrors()
@@ -246,6 +298,46 @@ function SignInScreenInner({
                 </YStack>
 
                 <YStack gap="$3">
+                  {onContinueWithGoogle ? (
+                    <>
+                      <Pressable
+                        testID={`${testID}-google`}
+                        onPress={isSubmitting ? undefined : onContinueWithGoogle}
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityLabel="Continue with Google"
+                        accessibilityState={{ disabled: Boolean(isSubmitting) }}
+                        aria-disabled={Boolean(isSubmitting)}
+                        style={({ pressed }) => ({
+                          width: '100%',
+                          minHeight: ACTION_BUTTON_HEIGHT,
+                          borderRadius: ACTION_BUTTON_RADIUS,
+                          borderWidth: 1,
+                          borderColor: String(hairlineColor),
+                          backgroundColor: 'transparent',
+                          paddingHorizontal: SPACE[4],
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          opacity: isSubmitting ? 0.5 : pressed ? MUTED_OPACITY : 1,
+                          cursor: Platform.OS === 'web' && !isSubmitting ? 'pointer' : 'auto',
+                        })}
+                      >
+                        <XStack items="center" gap="$2.5">
+                          <GoogleIcon size={18} />
+                          <Text
+                            fontFamily="$body"
+                            fontSize={TYPE_SCALE.body.size}
+                            fontWeight="600"
+                            color={roles.words}
+                          >
+                            Continue with Google
+                          </Text>
+                        </XStack>
+                      </Pressable>
+                      <Divider sport={sport} scheme={scheme} testID={`${testID}-divider`} />
+                    </>
+                  ) : null}
+
                   <YStack gap="$2">
                     <Supporting fontWeight="500">Email address</Supporting>
                     <Input
@@ -264,11 +356,13 @@ function SignInScreenInner({
                       autoCorrect={false}
                       autoComplete="email"
                       returnKeyType="done"
+                      editable={!isSubmitting}
                       accessibilityLabel="Email address"
                       fontFamily="$body"
                       fontSize={TYPE_SCALE.body.size}
                       value={email}
                       onChangeText={(next) => {
+                        if (isSubmitting) return
                         setEmail(next)
                         if (shownError) clearErrors()
                       }}
@@ -307,8 +401,8 @@ function SignInScreenInner({
                 <YStack gap="$2">
                   <Display testID={`${testID}-title`}>Check your email</Display>
                   <Supporting testID={`${testID}-supporting`}>
-                    {email.trim()
-                      ? `Enter the 6-digit code sent to ${email.trim()}.`
+                    {(codeSentTo || email.trim())
+                      ? `Enter the 6-digit code sent to ${codeSentTo || email.trim()}.`
                       : 'Enter the 6-digit code from your email.'}
                   </Supporting>
                 </YStack>
@@ -319,6 +413,8 @@ function SignInScreenInner({
                     <CodeCells
                       testID={`${testID}-code-input`}
                       value={code}
+                      disabled={isSubmitting}
+                      onSubmit={handleVerifyCode}
                       onChange={(next) => {
                         setCode(next)
                         if (shownError) clearErrors()
@@ -347,11 +443,20 @@ function SignInScreenInner({
                     loading={isSubmitting}
                   />
 
-                  <TextAction
-                    testID={`${testID}-different-email`}
-                    label="Use a different email"
-                    onPress={handleUseDifferentEmail}
-                  />
+                  <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
+                    <TextAction
+                      testID={`${testID}-resend-code`}
+                      label="Resend code"
+                      onPress={handleResendCode}
+                      disabled={isSubmitting}
+                    />
+                    <TextAction
+                      testID={`${testID}-different-email`}
+                      label="Use a different email"
+                      onPress={handleUseDifferentEmail}
+                      disabled={isSubmitting}
+                    />
+                  </XStack>
                 </YStack>
               </YStack>
             )}
@@ -375,7 +480,7 @@ export function SignInScreen({
 }: SignInScreenProps) {
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
-      <SignInScreenInner testID={testID} {...rest} />
+      <SignInScreenInner sport={sport} scheme={scheme} testID={testID} {...rest} />
     </SystemThemeProvider>
   )
 }

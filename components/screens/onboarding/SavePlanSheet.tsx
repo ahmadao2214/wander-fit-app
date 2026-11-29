@@ -4,6 +4,7 @@ import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
+import { GoogleIcon } from '../../GoogleIcon'
 import {
   ActionButton,
   Divider,
@@ -19,37 +20,14 @@ import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const GOOGLE_LETTERS = [
-  ['G', '#4285F4'],
-  ['o', '#EA4335'],
-  ['o', '#FBBC05'],
-  ['g', '#4285F4'],
-  ['l', '#34A853'],
-  ['e', '#EA4335'],
-] as const
-
 function BrandLabel({ brand, words }: { brand: 'google' | 'apple'; words: ColorTokens }) {
   return (
-    <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={words}>
-      Continue with{' '}
-      {brand === 'apple' ? (
-        <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="700" color={words}>
-          Apple
-        </Text>
-      ) : (
-        GOOGLE_LETTERS.map(([letter, color], index) => (
-          <Text
-            key={`${letter}-${index}`}
-            fontFamily="$body"
-            fontSize={TYPE_SCALE.body.size}
-            fontWeight="700"
-            color={color}
-          >
-            {letter}
-          </Text>
-        ))
-      )}
-    </Text>
+    <XStack items="center" gap="$2.5">
+      {brand === 'google' ? <GoogleIcon size={18} /> : null}
+      <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={words}>
+        {brand === 'google' ? 'Continue with Google' : 'Continue with Apple'}
+      </Text>
+    </XStack>
   )
 }
 
@@ -243,6 +221,7 @@ function SavePlanSheetInner({
   }, [step, initialError])
 
   const handleSubmit = () => {
+    if (isSubmitting) return
     const validationError = validateEmail(email)
     if (validationError) {
       setError(validationError)
@@ -351,11 +330,13 @@ function SavePlanSheetInner({
                   autoCorrect={false}
                   autoComplete="email"
                   returnKeyType="done"
+                  editable={!isSubmitting}
                   accessibilityLabel="Email address"
                   fontFamily="$body"
                   fontSize={TYPE_SCALE.body.size}
                   value={email}
                   onChangeText={(next) => {
+                    if (isSubmitting) return
                     setEmail(next)
                     if (error) setError('')
                   }}
@@ -377,10 +358,13 @@ function SavePlanSheetInner({
 
               <ActionButton
                 testID={`${testID}-submit`}
-                label="Continue with email"
+                label="Send code"
                 onPress={handleSubmit}
                 loading={isSubmitting}
               />
+              {accountExists ? (
+                <TextAction testID={`${testID}-sign-in`} label="Sign in instead" onPress={onSignInInstead} />
+              ) : null}
             </YStack>
           </>
         ) : null}
@@ -423,12 +407,19 @@ function SavePlanSheetInner({
               testID={`${testID}-create`}
               label="Create account"
               loading={isSubmitting}
-              onPress={() => onCreateAccount?.({ ...account.current })}
+              onPress={() => {
+                if (!isSubmitting) onCreateAccount?.({ ...account.current })
+              }}
             />
             {accountExists ? (
               <TextAction testID={`${testID}-sign-in`} label="Sign in instead" onPress={onSignInInstead} />
             ) : null}
-            <TextAction testID={`${testID}-change-email`} label="Change email" onPress={onChangeEmail} />
+            <TextAction
+              testID={`${testID}-change-email`}
+              label="Change email"
+              disabled={isSubmitting}
+              onPress={onChangeEmail}
+            />
           </YStack>
         ) : null}
 
@@ -438,7 +429,9 @@ function SavePlanSheetInner({
               testID={`${testID}-code`}
               label="Verification code"
               value={code}
+              editable={!isSubmitting}
               onChangeText={(next) => {
+                if (isSubmitting) return
                 const digits = next.replace(/\D/g, '').slice(0, CODE_LENGTH)
                 setCode(digits)
                 if (error) setError('')
@@ -455,9 +448,16 @@ function SavePlanSheetInner({
               label="Verify and save"
               loading={isSubmitting}
               disabled={code.length < CODE_LENGTH}
-              onPress={() => onSubmitCode?.(code)}
+              onPress={() => {
+                if (!isSubmitting) onSubmitCode?.(code)
+              }}
             />
-            <TextAction testID={`${testID}-resend`} label="Resend code" onPress={onResendCode} />
+            <TextAction
+              testID={`${testID}-resend`}
+              label="Resend code"
+              disabled={isSubmitting}
+              onPress={onResendCode}
+            />
             {/* Hidden while the code is checked, so a late success can't save to the old address. */}
             {isSubmitting ? null : (
               <TextAction testID={`${testID}-change-email`} label="Change email" onPress={onChangeEmail} />

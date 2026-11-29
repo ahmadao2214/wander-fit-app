@@ -11,13 +11,16 @@ const mockSignIn = {
   attemptFirstFactor: jest.fn(),
 }
 const mockSetActive = jest.fn()
+const mockStartSSOFlow = jest.fn()
 const mockClerk = { isLoaded: true as boolean }
 jest.mock('@clerk/clerk-expo', () => ({
   useSignIn: () =>
     mockClerk.isLoaded
       ? { isLoaded: true, signIn: mockSignIn, setActive: mockSetActive }
       : { isLoaded: false, signIn: undefined, setActive: undefined },
+  useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
 }))
+jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'myapp://oauth' }))
 
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))

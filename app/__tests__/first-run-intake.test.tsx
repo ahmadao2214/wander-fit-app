@@ -89,7 +89,7 @@ describe('First Run sport', () => {
   it('saves the tapped sport as its Convex id and records the step', async () => {
     await show(<FirstRunSport />)
     expect(screen.getByTestId('first-run-sport-screen')).toBeTruthy()
-    expect(screen.getByTestId('first-run-step').props.children).toBe('1 of 5')
+    expect(screen.getByTestId('first-run-step').props.children).toBe('1/5')
     await press('sport-row-soccer')
     expect(answers()?.sportId).toBe('soccer')
     expect(isOn(screen.getByTestId('sport-row-soccer'))).toBe(true)
@@ -126,7 +126,7 @@ describe('First Run season', () => {
     await testDraft.seed({ answers: { sportId: 'soccer' } })
     await show(<FirstRunSeason />)
     expect(screen.getByTestId('first-run-title').props.children).toMatch(/^When is your /)
-    expect(screen.getByTestId('first-run-step').props.children).toBe('2 of 5')
+    expect(screen.getByTestId('first-run-step').props.children).toBe('2/5')
   })
 
   it('starts on the default date and stores it on Continue', async () => {

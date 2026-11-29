@@ -19,6 +19,7 @@ import {
   systemRoles,
 } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
+import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
 /** The six sports the First Run pins above the rest, in that order. */
 export const PINNED_SPORTS = [
@@ -66,6 +67,7 @@ export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
 export interface FirstRunSportScreenProps {
   sport: Sport | string
   scheme: Scheme
+  scorebug?: FirstRunScorebugSummary
   onSelectSport: (sport: SportSlug) => void
   onContinue: () => void
   onBack?: () => void
@@ -219,6 +221,7 @@ function SportGrid({ children }: { children: React.ReactNode }) {
 export function FirstRunSportScreen({
   sport,
   scheme,
+  scorebug,
   onSelectSport,
   onContinue,
   onBack,
@@ -258,6 +261,7 @@ export function FirstRunSportScreen({
       sport={selectedSlug}
       scheme={scheme}
       step={1}
+      scorebug={scorebug}
       boardVariant="stage1"
       title="What sport are you training for?"
       supporting="Your play and workouts adapt to your sport."

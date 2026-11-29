@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, within } from 'storybook/test'
 import { FirstRunRevealScreen } from '../../components/screens/onboarding/FirstRunRevealScreen'
 import { ProgramScreen } from '../../components/screens/training'
-import { boardAccessibilityLabel } from '../../lib/sportBoards'
+import { boardAccessibilityLabel, boardSpecFor } from '../../lib/sportBoards'
 import { sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
@@ -69,7 +69,7 @@ async function playReveal(canvasElement: HTMLElement, sport: SportSlug, scheme: 
   const canvas = within(canvasElement)
   const theme = sportTheme(sport, scheme)
   const text = canvasElement.textContent ?? ''
-  for (const line of ['Your play is ready', 'Build', 'Train', 'Sharpen', 'Save my plan']) {
+  for (const line of [`${boardSpecFor(sport).name} plan`, 'Build', 'Train', 'Sharpen', 'Save my plan']) {
     expect(text).toContain(line)
   }
   assertNoForbiddenCopy(canvasElement)

@@ -114,8 +114,9 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step1.getByTestId('first-run-header')).paddingTop).toBe(44 + 12)
       expect(flatStyle(step1.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
       expect(step1.getByTestId('first-run-scroll').props.keyboardShouldPersistTaps).toBe('handled')
-      expect(step1.getByTestId('first-run-step').props.children).toBe('1 of 5')
+      expect(step1.getByTestId('first-run-step').props.children).toBe('1/5')
       expect(flatStyle(step1.getByTestId('first-run-step')).fontVariant).toEqual(['tabular-nums'])
+      expect(step1.getByTestId('first-run-progress-val-sport').props.children).toBe('BASKETBALL')
       const step1CtaStyle = flatStyle(step1.getByTestId('first-run-primary-cta'))
       expect(step1CtaStyle.backgroundColor).toBe(theme.button.hex)
       expect(step1CtaStyle.backgroundColor).not.toBe(theme.marker.hex)
@@ -136,7 +137,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step2.getByTestId('first-run-season-screen')).backgroundColor).toBe(
         theme.boardSurface.hex,
       )
-      expect(step2.getByTestId('first-run-step').props.children).toBe('2 of 5')
+      expect(step2.getByTestId('first-run-step').props.children).toBe('2/5')
       expect(flatStyle(step2.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex,
       )
@@ -157,7 +158,8 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step3.getByTestId('first-run-days-screen')).backgroundColor).toBe(
         theme.boardSurface.hex,
       )
-      expect(step3.getByTestId('first-run-step').props.children).toBe('3 of 5')
+      expect(step3.getByTestId('first-run-step').props.children).toBe('3/5')
+      expect(step3.getByTestId('first-run-progress-val-days').props.children).toBe('3/WK')
       expect(flatStyle(step3.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex,
       )
@@ -180,7 +182,8 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
         theme.boardSurface.hex,
       )
-      expect(step4.getByTestId('first-run-step').props.children).toBe('4 of 5')
+      expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
+      expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex,
       )

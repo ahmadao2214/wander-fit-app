@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { TERMS_VERSION } from '../../lib/legal'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -40,6 +41,7 @@ jest.mock('@clerk/clerk-expo', () => ({
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'myapp://oauth' }))
 
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
+const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
 const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
 jest.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -49,7 +51,9 @@ jest.mock('convex/react', () => ({
   },
   useMutation: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
-    return name === 'users:createUser' ? mockCreateUser : mockCompleteIntake
+    if (name === 'users:createUser') return mockCreateUser
+    if (name === 'users:recordTermsAcceptance') return mockRecordTerms
+    return mockCompleteIntake
   },
 }))
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }))
@@ -93,16 +97,13 @@ async function show() {
   await press('first-run-reveal-save-plan')
 }
 
-async function toAccountStep(email = 'a@b.co') {
+async function submitEmail(email = 'a@b.co') {
   await type('save-plan-email-input', email)
   await press('save-plan-submit')
 }
 
-async function signUpWithEmail() {
-  await toAccountStep()
-  await type('save-plan-name', 'Sam')
-  await type('save-plan-password', 'long-enough-1')
-  await press('save-plan-create')
+async function signUpWithEmailCode(email = 'a@b.co') {
+  await submitEmail(email)
   await type('save-plan-code', '424242')
   await act(async () => {})
 }
@@ -133,18 +134,25 @@ describe('Save your plan', () => {
 
   it('checks the email before asking for anything else', async () => {
     await show()
-    await toAccountStep('not-an-email')
+    await submitEmail('not-an-email')
     expect(screen.getByTestId('save-plan-email-error').props.children).toBe('Enter a valid email address.')
-    expect(screen.queryByTestId('save-plan-name')).toBeNull()
+    expect(screen.queryByTestId('save-plan-code')).toBeNull()
   })
 
-  it('email sign-up creates the athlete, saves the program with firstLaunchAt, then clears the draft', async () => {
+  it('email-code sign-up creates the athlete with terms acceptance, saves the program with firstLaunchAt, then clears the draft', async () => {
     await show()
-    await signUpWithEmail()
+    await signUpWithEmailCode()
 
-    expect(mockSignUp.create).toHaveBeenCalledWith({ emailAddress: 'a@b.co', password: 'long-enough-1' })
+    expect(mockSignUp.create).toHaveBeenCalledWith({ emailAddress: 'a@b.co' })
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledWith({ strategy: 'email_code' })
     expect(mockSignUp.attemptEmailAddressVerification).toHaveBeenCalledWith({ code: '424242' })
-    expect(mockCreateUser).toHaveBeenCalledWith({ clerkId: 'user_1', email: 'a@b.co', name: 'Sam', role: 'client' })
+    expect(mockCreateUser).toHaveBeenCalledWith({
+      clerkId: 'user_1',
+      email: 'a@b.co',
+      name: 'Sam',
+      role: 'client',
+      termsAcceptance: { termsVersion: TERMS_VERSION, ageGroup: '14-17' },
+    })
     expect(mockCompleteIntake).toHaveBeenCalledWith(
       expect.objectContaining({
         sportId: 'basketball',
@@ -164,7 +172,7 @@ describe('Save your plan', () => {
   it('tells the Program tab when an existing program was kept', async () => {
     mockCompleteIntake.mockResolvedValueOnce({ keptExistingProgram: true })
     await show()
-    await signUpWithEmail()
+    await signUpWithEmailCode()
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', kept: '1' } })
   })
 
@@ -172,30 +180,25 @@ describe('Save your plan', () => {
     mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
     jest.spyOn(console, 'error').mockImplementation(() => {})
     await show()
-    await signUpWithEmail()
+    await signUpWithEmailCode()
     expect(screen.getByTestId('save-plan-email-error').props.children).toMatch(/couldn't save your plan/)
     expect(router.replace).not.toHaveBeenCalled()
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
 
-  it('labels the name and password, with a show-password control', async () => {
+  it('falls back to name and password when Clerk reports password as a missing field', async () => {
+    mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
     await show()
-    await toAccountStep()
+    await submitEmail()
     expect(screen.getByText('Create your account for a@b.co.')).toBeTruthy()
     expect(screen.getByTestId('save-plan-name').props.accessibilityLabel).toBe('First name')
     expect(screen.getByTestId('save-plan-password').props.accessibilityLabel).toBe('Password')
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(true)
     await press('save-plan-show-password')
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(false)
-  })
-
-  it('shows field errors next to the fields', async () => {
-    await show()
-    await toAccountStep()
     await press('save-plan-create')
     expect(screen.getByText('Enter your first name.')).toBeTruthy()
     expect(screen.getByText('Choose a password of at least 8 characters.')).toBeTruthy()
-    expect(mockSignUp.create).not.toHaveBeenCalled()
   })
 
   it('saves to the signed-in account, or lets the athlete switch', async () => {
@@ -213,15 +216,11 @@ describe('Save your plan', () => {
 
   it('goes back to fix a mistyped email after the code is sent', async () => {
     await show()
-    await toAccountStep('a@b.cm')
-    await type('save-plan-name', 'Sam')
-    await type('save-plan-password', 'long-enough-1')
-    await press('save-plan-create')
+    await submitEmail('a@b.cm')
     expect(screen.getByText('Check your email')).toBeTruthy()
     await press('save-plan-change-email')
-    await toAccountStep('a@b.co')
-    await press('save-plan-create')
-    expect(mockSignUp.create).toHaveBeenLastCalledWith(expect.objectContaining({ emailAddress: 'a@b.co' }))
+    await submitEmail('a@b.co')
+    expect(mockSignUp.create).toHaveBeenLastCalledWith({ emailAddress: 'a@b.co' })
   })
 
   it('hides Change email while the code is being checked', async () => {
@@ -233,10 +232,7 @@ describe('Save your plan', () => {
         })
     )
     await show()
-    await toAccountStep()
-    await type('save-plan-name', 'Sam')
-    await type('save-plan-password', 'long-enough-1')
-    await press('save-plan-create')
+    await submitEmail()
     await type('save-plan-code', '424242')
     expect(screen.queryByTestId('save-plan-change-email')).toBeNull()
     await act(async () => finishVerify())
@@ -245,10 +241,7 @@ describe('Save your plan', () => {
   it('offers sign-in when the email already has an account', async () => {
     mockSignUp.create.mockRejectedValueOnce({ errors: [{ code: 'form_identifier_exists' }] })
     await show()
-    await toAccountStep()
-    await type('save-plan-name', 'Sam')
-    await type('save-plan-password', 'long-enough-1')
-    await press('save-plan-create')
+    await submitEmail()
     await press('save-plan-sign-in')
     expect(router.push).toHaveBeenCalledWith('/(auth)/sign-in')
   })
@@ -261,6 +254,7 @@ describe('Save your plan', () => {
     }))
     await show()
     await press('save-plan-google')
+    await act(async () => {})
     expect(mockStartSSOFlow).toHaveBeenCalledWith(expect.objectContaining({ strategy: 'oauth_google' }))
     expect(mockCompleteIntake).toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: NEXT } })

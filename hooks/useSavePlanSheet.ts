@@ -39,6 +39,7 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<SavePlanStep>('choose')
   const [email, setEmail] = useState('')
+  const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
@@ -87,8 +88,35 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     }
   }
 
+  const submitEmail = async (next: string) => {
+    if (!isLoaded || busy) return
+    Keyboard.dismiss()
+    reset()
+    setEmail(next)
+    setBusy(true)
+    try {
+      const created = await signUp.create({ emailAddress: next })
+      const missingFields = (created as { missingFields?: string[] } | undefined)?.missingFields ?? []
+      if (missingFields.includes('password')) {
+        // Clerk instance still requires a password on sign-up; fall back cleanly.
+        setStep('account')
+        return
+      }
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      setCodeSentTo(next)
+      setStep('code')
+    } catch (err) {
+      const mapped = getSignUpFormErrors(err)
+      setFieldErrors({ email: mapped.email, password: mapped.password })
+      setError(mapped.general || '')
+      setAccountExists(mapped.accountExists)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const createAccount = async (fields: { name: string; password: string }) => {
-    if (!isLoaded) return
+    if (!isLoaded || busy) return
     Keyboard.dismiss()
     const trimmedName = fields.name.trim()
     const missing: SavePlanFieldErrors = {
@@ -106,6 +134,7 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
       // The Clerk instance doesn't collect names; the name goes to our users row.
       await signUp.create({ emailAddress: email, password: fields.password })
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      setCodeSentTo(email)
       setStep('code')
     } catch (err) {
       const mapped = getSignUpFormErrors(err)
@@ -156,7 +185,7 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     },
     step,
     initialEmail: email,
-    codeSentTo: email,
+    codeSentTo: codeSentTo || email,
     initialError: error,
     fieldErrors,
     accountExists,
@@ -165,15 +194,12 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     showApple: APPLE_SIGN_IN_ENABLED,
     onContinueWithGoogle: () => void sso('oauth_google', 'Google'),
     onContinueWithApple: () => void sso('oauth_apple', 'Apple'),
-    onSubmitEmail: (next: string) => {
-      reset()
-      setEmail(next)
-      setStep('account')
-    },
+    onSubmitEmail: (next: string) => void submitEmail(next),
     onCreateAccount: (fields) => void createAccount(fields),
     onSubmitCode: (code) => void submitCode(code),
     onResendCode: () => void resendCode(),
     onChangeEmail: () => {
+      if (busy) return
       reset()
       setStep('choose')
     },

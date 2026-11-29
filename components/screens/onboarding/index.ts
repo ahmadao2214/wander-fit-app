@@ -1,4 +1,9 @@
 export { FirstRunLoading, type FirstRunLoadingProps } from './FirstRunLoading'
+export {
+  FirstRunScorebug,
+  type FirstRunScorebugProps,
+  type FirstRunScorebugSummary,
+} from './FirstRunScorebug'
 export { FirstRunShell, type FirstRunShellProps } from './FirstRunShell'
 export { FirstRunSportScreen, type FirstRunSportScreenProps } from './FirstRunSportScreen'
 export { FirstRunSeasonScreen, type FirstRunSeasonScreenProps } from './FirstRunSeasonScreen'

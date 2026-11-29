@@ -7,7 +7,6 @@ import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
-  Caption,
   Display,
   Divider,
   Supporting,
@@ -15,12 +14,15 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
 
 export interface FirstRunShellProps {
   sport: Sport | string
   scheme: Scheme
   step: 1 | 2 | 3 | 4 | 5
   totalSteps?: number
+  /** Live draft answers shown in the Broadcast Scorebug. */
+  scorebug?: FirstRunScorebugSummary
   boardVariant: BoardVariant
   /** Weekday indexes drawn as marker crosses on the route. */
   dayMarks?: readonly number[]
@@ -44,6 +46,7 @@ function FirstRunShellInner({
   scheme,
   step,
   totalSteps = 5,
+  scorebug,
   boardVariant,
   dayMarks,
   rings,
@@ -64,13 +67,21 @@ function FirstRunShellInner({
 
   return (
     <YStack flex={1} bg={roles.boardSurface} testID={testID}>
-      <YStack pt={insets.top + 12} px="$4" pb="$2" testID="first-run-header">
-        <XStack
-          minH={44}
-          items="center"
-          justify={onBack ? 'space-between' : 'flex-end'}
-        >
-          {onBack ? (
+      <YStack pt={insets.top + 12} px="$4" pb="$2" gap="$2" testID="first-run-header">
+        <FirstRunScorebug
+          sport={sport}
+          scheme={scheme}
+          step={step}
+          totalSteps={totalSteps}
+          seasonStart={scorebug?.seasonStart}
+          trainingDays={scorebug?.trainingDays ?? dayMarks}
+          ageGroup={scorebug?.ageGroup}
+          now={scorebug?.now}
+          testID="first-run-progress"
+          stepTestID="first-run-step"
+        />
+        {onBack ? (
+          <XStack items="center" justify="flex-start">
             <TextAction
               label={backLabel}
               onPress={onBack}
@@ -78,23 +89,8 @@ function FirstRunShellInner({
               scheme={scheme}
               testID="first-run-back"
             />
-          ) : null}
-          <Caption numeric testID="first-run-step">
-            {`${step} of ${totalSteps}`}
-          </Caption>
-        </XStack>
-        <XStack testID="first-run-progress" gap="$1" mt="$2" accessibilityLabel={`Step ${step} of ${totalSteps}`}>
-          {Array.from({ length: totalSteps }, (_, index) => (
-            <YStack
-              key={index}
-              flex={1}
-              height={3}
-              rounded={2}
-              bg={roles.words}
-              opacity={index < step ? 1 : 0.28}
-            />
-          ))}
-        </XStack>
+          </XStack>
+        ) : null}
       </YStack>
 
       <YStack px="$4" pb="$2" items="center">

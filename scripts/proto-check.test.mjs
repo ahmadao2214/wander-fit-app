@@ -17,7 +17,7 @@ import { join } from 'node:path'
 describe('SPORTS', () => {
   it('lists every sport that has an animation in lib/sportAnimations.ts', () => {
     const source = readFileSync(join(__dirname, '../lib/sportAnimations.ts'), 'utf8')
-    const slugs = [...source.matchAll(/^\s+"?([a-z-]+)"?: require\(/gm)].map((m) => m[1])
+    const slugs = [...source.matchAll(/^\s+['"]?([a-z-]+)['"]?: require\(/gm)].map((m) => m[1])
     expect([...SPORTS].sort()).toEqual([...slugs].sort())
     expect(SPORTS).toHaveLength(27)
   })

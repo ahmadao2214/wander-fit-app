@@ -7,6 +7,7 @@ import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTok
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
+import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
 /** Weekdays in Monday-first order mapped to `0 = Sunday … 6 = Saturday` (`completeIntake`). */
 export const TRAINING_WEEKDAYS = WEEK_ORDER.map((day) => ({
@@ -18,6 +19,7 @@ export const TRAINING_WEEKDAYS = WEEK_ORDER.map((day) => ({
 export interface FirstRunDaysScreenProps {
   sport: Sport | string
   scheme: Scheme
+  scorebug?: FirstRunScorebugSummary
   /** Selected weekdays (`0 = Sunday … 6 = Saturday`). */
   trainingDays: readonly number[]
   onChangeTrainingDays: (next: number[]) => void
@@ -34,6 +36,7 @@ export interface FirstRunDaysScreenProps {
 export function FirstRunDaysScreen({
   sport,
   scheme,
+  scorebug,
   trainingDays,
   onChangeTrainingDays,
   onContinue,
@@ -60,6 +63,7 @@ export function FirstRunDaysScreen({
       sport={slug}
       scheme={scheme}
       step={3}
+      scorebug={{ ...scorebug, trainingDays }}
       boardVariant="stage3"
       dayMarks={trainingDays}
       title="Which days can you train?"
@@ -71,7 +75,7 @@ export function FirstRunDaysScreen({
       testID={testID}
     >
       <YStack gap="$4" items="center">
-        <XStack gap="$1.5" width="100%" testID="training-days-grid">
+        <XStack gap="$1.5" width="100%" flexWrap="wrap" justify="center" testID="training-days-grid">
           {TRAINING_WEEKDAYS.map((item) => {
             const selected = selectedSet.has(item.day)
             const borderColor = selected ? roles.marker : mutedColor
@@ -102,10 +106,11 @@ export function FirstRunDaysScreen({
                 {...webProps}
                 onPress={() => toggleDay(item.day)}
                 style={({ pressed }) => ({
-                  flex: 1,
+                  flexGrow: 1,
+                  flexBasis: 44,
                   minWidth: 44,
-                  minHeight: 112,
-                  height: 112,
+                  minHeight: 88,
+                  height: 88,
                   borderRadius: RADIUS_ROLES.container,
                   borderWidth: selected ? 2 : 1,
                   borderColor: String(borderColor),

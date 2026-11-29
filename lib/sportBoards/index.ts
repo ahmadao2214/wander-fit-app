@@ -83,7 +83,7 @@ const cache = new Map<string, BoardGeometry>()
 /** Board geometry for a sport and variant. Pure and memoised: the same input draws the same board on every platform. */
 export function boardGeometry(sport: Sport | string | null | undefined, variant: BoardVariant, options: BuildOptions = {}): BoardGeometry {
   const spec = boardSpecFor(sport)
-  const days = options.dayMarks?.join('.') ?? ''
+  const days = options.dayMarks?.join('.') ?? 'default'
   const key = `${spec.sport}:${variant}:${options.nextLeg ?? 1}:${days}:${options.rings ?? 0}:${options.shot === false ? 0 : 1}`
   let g = cache.get(key)
   if (!g) {

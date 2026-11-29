@@ -11,10 +11,12 @@ import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTok
 import type { AgeGroup } from '../../../types'
 import { ChoiceRow, SectionTitle } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
+import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
 export interface FirstRunAboutScreenProps {
   sport: Sport | string
   scheme: Scheme
+  scorebug?: FirstRunScorebugSummary
   ageGroup?: AgeGroup
   years?: YearsChoice
   /** Days already chosen, so their marks stay on the play. */
@@ -34,6 +36,7 @@ export interface FirstRunAboutScreenProps {
 export function FirstRunAboutScreen({
   sport,
   scheme,
+  scorebug,
   ageGroup,
   years,
   trainingDays = DEFAULT_TRAINING_DAYS,
@@ -50,6 +53,7 @@ export function FirstRunAboutScreen({
       sport={slug}
       scheme={scheme}
       step={4}
+      scorebug={{ ...scorebug, trainingDays, ageGroup: ageGroup ?? null }}
       boardVariant="stage4"
       dayMarks={trainingDays}
       rings={intakeRings(ageGroup, years)}

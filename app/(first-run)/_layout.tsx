@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import { Theme } from 'tamagui'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { FIRST_RUN_SCHEME } from '../../lib/firstRunScreens'
+import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT, sportTheme } from '../../lib/sportTokens'
 
 /** Between questions: a slide on iOS, a crossfade on web, nothing with Reduce Motion. */
@@ -20,16 +20,19 @@ export function pageTurn(platform: string, reduced: boolean | null): 'slide_from
  * program is saved from inside the reveal and the athlete then lands on the
  * Program tab.
  *
- * Always the chalkboard scheme, whatever the phone's theme. Each screen paints
- * its own ground; the stack's ground only shows between pages.
+ * Follows the phone's light/dark theme (`whiteboard` / `chalkboard`) so there
+ * is no abrupt theme jump after saving the plan. Each screen paints its own
+ * ground; the stack's ground only shows between pages.
  */
 export default function FirstRunLayout() {
   const reduced = useReducedMotion()
-  const ground = sportTheme(DEFAULT_SPORT, FIRST_RUN_SCHEME).instrumentBackground.hex
+  const scheme = useSportScheme()
+  const isDark = scheme === 'chalkboard'
+  const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
 
   return (
-    <Theme name="dark">
-      <StatusBar style="light" />
+    <Theme name={isDark ? 'dark' : 'light'}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <FlowErrorBoundary
         fallbackRoute="/(first-run)"
         errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."

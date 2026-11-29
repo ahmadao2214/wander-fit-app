@@ -1,7 +1,13 @@
 import { useCallback, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useSignIn } from '@clerk/clerk-expo'
+import { useSignIn, useSSO } from '@clerk/clerk-expo'
+import * as AuthSession from 'expo-auth-session'
+
+const ssoRedirect = () =>
+  Platform.OS === 'web'
+    ? AuthSession.makeRedirectUri()
+    : AuthSession.makeRedirectUri({ scheme: 'myapp', path: 'oauth' })
 
 /**
  * Email-code sign-in for returning athletes, the flow `SignInScreen` draws:
@@ -103,12 +109,15 @@ export interface EmailCodeSignInState {
   /** Resolves `true` when the code was sent, so the screen moves to the code step. */
   sendCode: (email: string) => Promise<boolean>
   verifyCode: (payload: { email: string; code: string }) => Promise<void>
+  resendCode: (email: string) => Promise<void>
+  continueWithGoogle: () => Promise<void>
   /** "Build your play": a new athlete starts the First Run instead. */
   buildPlanInstead: () => void
 }
 
 export function useEmailCodeSignIn(): EmailCodeSignInState {
   const { signIn, setActive, isLoaded } = useSignIn()
+  const { startSSOFlow } = useSSO()
   const router = useRouter()
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -166,9 +175,37 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
     [isLoaded, signIn, setActive, goToToday],
   )
 
+  const resendCode = useCallback(
+    async (email: string) => {
+      await sendCode(email)
+    },
+    [sendCode],
+  )
+
+  const continueWithGoogle = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setError('')
+    setIsSubmitting(true)
+    try {
+      const result = await startSSOFlow({ strategy: 'oauth_google', redirectUrl: ssoRedirect() })
+      let sessionId = result.createdSessionId
+      if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
+      if (!sessionId) return
+      await result.setActive!({ session: sessionId })
+      goToToday()
+    } catch (err) {
+      console.error('Google sign-in failed:', err)
+      setError("Google sign-in didn't finish. Try again, or sign in with email.")
+    } finally {
+      inFlight.current = false
+      setIsSubmitting(false)
+    }
+  }, [startSSOFlow, goToToday])
+
   const buildPlanInstead = useCallback(() => {
     router.push('/(first-run)')
   }, [router])
 
-  return { error, isSubmitting, sendCode, verifyCode, buildPlanInstead }
+  return { error, isSubmitting, sendCode, verifyCode, resendCode, continueWithGoogle, buildPlanInstead }
 }
