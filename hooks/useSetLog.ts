@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import {
+  logSet as writeSet,
+  withWarmupRecords,
+  type ExecutionExercise,
+  type ExerciseCompletion,
+  type SetData,
+  type WarmupRecords,
+} from '../lib/workoutExecution'
+
+/** How long the log waits after the last change before it saves. */
+export const AUTOSAVE_DELAY_MS = 2000
+
+export interface SetLogSave<TId extends string> {
+  exercises: ExerciseCompletion<TId>[]
+  exerciseOrder?: number[]
+}
+
+/**
+ * The set log: what the athlete has logged for each main exercise, and the
+ * debounced save that keeps the session up to date.
+ *
+ * The log holds main exercises only, in template order. The warmup records
+ * are kept to one side and put back in every save, so a saved session always
+ * lines up with its template.
+ */
+export function useSetLog<TId extends string>({
+  templateExercises,
+  order,
+  ready,
+  endedRef,
+  save,
+}: {
+  templateExercises: readonly ExecutionExercise<TId>[] | undefined
+  /** The athlete's order, saved with the sets. */
+  order: readonly number[]
+  /** The log has been loaded from the session; nothing saves before that. */
+  ready: boolean
+  /** True once the session was completed or paused; nothing saves after that. */
+  endedRef: MutableRefObject<boolean>
+  /** Saves progress. Rejections are swallowed here, see `autosave`. */
+  save: (progress: SetLogSave<TId>) => Promise<unknown>
+}) {
+  const [completions, setCompletions] = useState<ExerciseCompletion<TId>[]>([])
+  const warmupRef = useRef<WarmupRecords<TId> | null>(null)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  /** Seed the log from a saved session. */
+  const load = useCallback((saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
+    warmupRef.current = warmup
+    setCompletions(saved)
+  }, [])
+
+  /** The full exercises array (warmup + main) a save sends. */
+  const payload = useCallback(
+    (main: readonly ExerciseCompletion<TId>[]) => withWarmupRecords(templateExercises, warmupRef.current, main),
+    [templateExercises],
+  )
+
+  const cancelPendingSave = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
+      timeoutRef.current = null
+    }
+  }, [])
+
+  const autosave = useCallback(() => {
+    if (endedRef.current) return
+    cancelPendingSave()
+    timeoutRef.current = setTimeout(async () => {
+      // The session may have ended while the save was waiting
+      if (endedRef.current) return
+      if (completions.length === 0) return
+      try {
+        await save({
+          exercises: payload(completions),
+          exerciseOrder: order.length > 0 ? [...order] : undefined,
+        })
+      } catch (error) {
+        // "Already completed or abandoned" is expected when the workout ends
+        // while a save is in flight
+        if (!String(error).includes('completed or abandoned')) {
+          console.error('Failed to save progress:', error)
+        }
+      }
+    }, AUTOSAVE_DELAY_MS)
+  }, [endedRef, cancelPendingSave, completions, order, save, payload])
+
+  useEffect(() => {
+    if (endedRef.current) return
+    if (ready && completions.length > 0) autosave()
+  }, [completions, order, ready, autosave, endedRef])
+
+  useEffect(() => cancelPendingSave, [cancelPendingSave])
+
+  /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
+  const logSet = useCallback((slot: number | undefined, setIndex: number, data: SetData) => {
+    setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
+  }, [])
+
+  return {
+    /** One completion per main exercise, in template order. */
+    completions,
+    load,
+    logSet,
+    /** The exercises array to send for the log as it stands. */
+    currentPayload: useCallback(() => payload(completions), [payload, completions]),
+    cancelPendingSave,
+  }
+}
