@@ -13,6 +13,15 @@ import { SplashScreen } from '../SplashScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
+jest.mock('lottie-react-native', () => {
+  const ReactActual = require('react')
+  const { View } = require('react-native')
+  return {
+    __esModule: true,
+    default: () => ReactActual.createElement(View, { testID: 'lottie-mark' }),
+  }
+})
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -47,7 +56,7 @@ describe('SplashScreen', () => {
     expect(flatStyle(rendered.getByTestId('splash')).backgroundColor).toBe(
       theme.instrumentBackground.hex,
     )
-    expect(rendered.getByText('WanderFit')).toBeTruthy()
+    expect(rendered.getByText('AsraFit')).toBeTruthy()
     expect(rendered.getByText('Training built around your season')).toBeTruthy()
     expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
   })
@@ -102,9 +111,8 @@ describe('FirstRunRevealScreen', () => {
       expect(flatStyle(rendered.getByTestId('reveal-rhythm-value')).fontVariant).toEqual([
         'tabular-nums',
       ])
-      expect(flatStyle(rendered.getByTestId('reveal-target-value')).fontVariant).toEqual([
-        'tabular-nums',
-      ])
+      expect(flatStyle(rendered.getByTestId('reveal-payoff')).fontVariant).toEqual(['tabular-nums'])
+      expect(flatStyle(rendered.getByTestId('reveal-payoff')).color).toBe(theme.marker.hex)
 
       // Primary neutral CTA uses theme.button (never marker).
       const saveBtn = rendered.getByTestId('reveal-save-plan')
@@ -265,7 +273,7 @@ describe('SignInScreen', () => {
     expect(rendered.getByText('Check your email')).toBeTruthy()
 
     // Code input enforces tabular figures and validates 6 digits.
-    const codeInput = rendered.getByTestId('sign-in-code-input')
+    const codeInput = rendered.getByTestId('sign-in-code-input-digit-0')
     expect(flatStyle(codeInput).fontVariant).toEqual(['tabular-nums'])
 
     fireEvent.changeText(codeInput, '123')

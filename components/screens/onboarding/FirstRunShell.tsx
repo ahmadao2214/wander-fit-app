@@ -22,6 +22,10 @@ export interface FirstRunShellProps {
   step: 1 | 2 | 3 | 4 | 5
   totalSteps?: number
   boardVariant: BoardVariant
+  /** Weekday indexes drawn as marker crosses on the route. */
+  dayMarks?: readonly number[]
+  /** Extra rings around the athlete. */
+  rings?: number
   title: string
   supporting?: string
   primaryLabel: string
@@ -41,6 +45,8 @@ function FirstRunShellInner({
   step,
   totalSteps = 5,
   boardVariant,
+  dayMarks,
+  rings,
   title,
   supporting,
   primaryLabel,
@@ -77,6 +83,18 @@ function FirstRunShellInner({
             {`${step} of ${totalSteps}`}
           </Caption>
         </XStack>
+        <XStack testID="first-run-progress" gap="$1" mt="$2" accessibilityLabel={`Step ${step} of ${totalSteps}`}>
+          {Array.from({ length: totalSteps }, (_, index) => (
+            <YStack
+              key={index}
+              flex={1}
+              height={3}
+              rounded={2}
+              bg={roles.words}
+              opacity={index < step ? 1 : 0.28}
+            />
+          ))}
+        </XStack>
       </YStack>
 
       <YStack px="$4" pb="$2" items="center">
@@ -84,7 +102,9 @@ function FirstRunShellInner({
           sport={sport}
           scheme={scheme}
           variant={boardVariant}
-          style={{ width: '100%', maxHeight: 172 }}
+          dayMarks={dayMarks}
+          rings={rings}
+          style={{ width: '100%', maxHeight: 248 }}
           testID="first-run-board"
         />
       </YStack>

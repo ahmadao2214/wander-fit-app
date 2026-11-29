@@ -74,6 +74,14 @@ Every play asserts the visible sample copy, `assertNoForbiddenCopy`, the screen 
 - Plus Jakarta Sans 500/600/700 render at regular weight on web: `bodyFont` in `tamagui.config.ts` has no `face` map, and `stories/workbench/frame/fonts.ts` registers each weight as its own family at 400. It affects every screen, Page 01 included.
 - Keyboard focus on web shows the browser's default blue ring on system controls (no focus style in `components/system`).
 
+## Profile, Training Science, and Settings follow the shipped app
+
+These three stories were redrawn to the arrangement already on `origin/main`, in the system paint. Profile is the athlete’s name, skill and sport, phase and week in words, then the max tiles, Training info, Learn, Feedback & support, App settings, and Sign out. Training Science opens on the three phases with load, reps, and tempo, and the other sections (numbers, intensity, category, profile factors, rest) open in place. App settings is Privacy, Use with Claude, Support & legal, and Delete account. Phase names stay Build, Train, and Sharpen. The stored phase codes stay off the screen.
+
+Rows that open something carry the bare 18pt icon the app already ships (lightbulb, star, bug, sparkles, settings, life buoy, shield, file, heart, trash). Fact rows and Privacy have none. Help, Privacy Policy, and Terms use an external-link mark. Delete stays the words colour. Sign out stays text.
+
+The Training Science play opens Understanding your numbers, checks the prescription, collapses it, then returns the scroll to the top so the shot is the resting page. Rechecked after the redraw: `bunx tsc --noEmit -p .storybook` passes, `bun run test -- components/screens/record` is 2 suites and 29 tests, and `bun run proto:check -- --filter page-03` is 20/20. The phone shots show the top of each screen. Profile’s feedback rows and Sign out, and Settings’ account group, sit below that.
+
 ## Astra review, round 1
 
 Review of `b36fb1ac` requested four behavior fixes. Rechecked after the fix: `bunx tsc --noEmit -p .storybook` passes, `bun run test -- components/screens/record` is 2 suites and 30 tests, and `bun run proto:check -- --filter page-03` is 20/20.

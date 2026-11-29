@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { Input, YStack } from 'tamagui'
+import { Input, Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import {
   ActionButton,
-  Body,
   Divider,
   MUTED_OPACITY,
   Supporting,
@@ -19,6 +18,40 @@ import {
 import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const GOOGLE_LETTERS = [
+  ['G', '#4285F4'],
+  ['o', '#EA4335'],
+  ['o', '#FBBC05'],
+  ['g', '#4285F4'],
+  ['l', '#34A853'],
+  ['e', '#EA4335'],
+] as const
+
+function BrandLabel({ brand, words }: { brand: 'google' | 'apple'; words: ColorTokens }) {
+  return (
+    <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={words}>
+      Continue with{' '}
+      {brand === 'apple' ? (
+        <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="700" color={words}>
+          Apple
+        </Text>
+      ) : (
+        GOOGLE_LETTERS.map(([letter, color], index) => (
+          <Text
+            key={`${letter}-${index}`}
+            fontFamily="$body"
+            fontSize={TYPE_SCALE.body.size}
+            fontWeight="700"
+            color={color}
+          >
+            {letter}
+          </Text>
+        ))
+      )}
+    </Text>
+  )
+}
 
 function validateEmail(raw: string): string | null {
   const trimmed = raw.trim()
@@ -42,18 +75,19 @@ export interface SavePlanSheetProps {
 }
 
 function HairlineAuthButton({
-  label,
+  brand,
   onPress,
   disabled,
   testID,
 }: {
-  label: string
+  brand: 'google' | 'apple'
   onPress?: () => void
   disabled?: boolean
   testID: string
 }) {
   const roles = useSystemRoles()
   const borderColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const label = brand === 'google' ? 'Continue with Google' : 'Continue with Apple'
 
   return (
     <Pressable
@@ -78,9 +112,7 @@ function HairlineAuthButton({
         cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
       })}
     >
-      <Body fontWeight="600" color="words" selectable={false}>
-        {label}
-      </Body>
+      <BrandLabel brand={brand} words={roles.words} />
     </Pressable>
   )
 }
@@ -150,13 +182,13 @@ function SavePlanSheetInner({
         <YStack gap="$3">
           <HairlineAuthButton
             testID={`${testID}-google`}
-            label="Continue with Google"
+            brand="google"
             onPress={onContinueWithGoogle}
             disabled={isSubmitting}
           />
           <HairlineAuthButton
             testID={`${testID}-apple`}
-            label="Continue with Apple"
+            brand="apple"
             onPress={onContinueWithApple}
             disabled={isSubmitting}
           />

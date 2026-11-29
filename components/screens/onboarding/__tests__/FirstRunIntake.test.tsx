@@ -1,6 +1,7 @@
 import React from 'react'
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import {
@@ -10,6 +11,7 @@ import {
   formatSeasonDate,
 } from '../../../../lib/firstRun'
 import { ALL_SPORTS, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { hexWithAlpha } from '../../../system'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
@@ -25,6 +27,15 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../../../hooks/useReducedMotion', () => ({
   useReducedMotion: () => false,
 }))
+
+jest.mock('lottie-react-native', () => {
+  const ReactActual = require('react')
+  const { View } = require('react-native')
+  return {
+    __esModule: true,
+    default: () => ReactActual.createElement(View, { testID: 'lottie-mark' }),
+  }
+})
 
 jest.mock('../../../sport-icon/SportIcon', () => {
   const ReactActual = require('react')
@@ -179,6 +190,23 @@ describe('First Run Intake (Steps 1–4)', () => {
   )
 
   describe('Step 1: FirstRunSportScreen', () => {
+    it('draws the picked sport solid in the marker and every other sport as a line in the words colour', () => {
+      const theme = sportTheme('soccer', 'chalkboard')
+      render(
+        <FirstRunSportScreen sport="soccer" scheme="chalkboard" onSelectSport={jest.fn()} onContinue={jest.fn()} />,
+        { wrapper: AllTheProviders },
+      )
+      const bodyOf = (slug: string) => {
+        const icon = screen.getByTestId(`sport-icon-${slug}`, { includeHiddenElements: true })
+        return within(icon).UNSAFE_getAllByType(Path).find((node) => node.props.d === SPORT_MARKS[slug as 'soccer'][0].d)?.props
+      }
+      expect(bodyOf('soccer')).toMatchObject({ fill: theme.marker.hex, stroke: theme.marker.hex, fillOpacity: 1 })
+      expect(ALL_SPORTS.filter((slug) => slug !== 'soccer').filter((slug) => {
+        const body = bodyOf(slug)
+        return body?.fill !== 'none' || body?.stroke !== theme.chalk.hex
+      })).toEqual([])
+    })
+
     it('renders all 27 sports inside a radiogroup, styles selected row with marker border/label (never filled), and fires onSelectSport', () => {
       const onSelectSport = jest.fn()
       const onContinue = jest.fn()
@@ -201,6 +229,8 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(searchStyle.borderColor).toBe(hexWithAlpha(wordsHex, MUTED_ALPHA))
 
       expect(getByTestId('sport-radio-group').props.role).toBe('radiogroup')
+      expect(getByTestId('sport-popular-label').props.children).toBe('Popular')
+      expect(getByTestId('sport-all-label').props.children).toBe('All sports')
       for (const slug of ALL_SPORTS) {
         expect(getByTestId(`sport-row-${slug}`)).toBeTruthy()
         expect(getByTestId(`sport-row-${slug}-label`).props.children).toBe(
@@ -241,10 +271,12 @@ describe('First Run Intake (Steps 1–4)', () => {
       const searchInput = getByTestId('sport-search-input')
       fireEvent.changeText(searchInput, 'swim')
       expect(getByTestId('sport-row-swimming')).toBeTruthy()
-      expect(queryByTestId('sport-row-basketball')).toBeNull()
+      expect(getByTestId('sport-row-basketball')).toBeTruthy()
+      expect(queryByTestId('sport-row-tennis')).toBeNull()
 
       fireEvent.changeText(searchInput, 'no-such-sport-xyz')
-      expect(queryByTestId('sport-radio-group')).toBeNull()
+      expect(getByTestId('sport-row-basketball')).toBeTruthy()
+      expect(queryByTestId('sport-row-tennis')).toBeNull()
       expect(getByText('No sports match that search.')).toBeTruthy()
 
       fireEvent.changeText(searchInput, '')
@@ -253,7 +285,7 @@ describe('First Run Intake (Steps 1–4)', () => {
   })
 
   describe('Step 2: FirstRunSeasonScreen', () => {
-    it('adapts question to firstEvent (game vs meet), steps date without week-count chips, and toggles No set season', () => {
+    it('adapts question to firstEvent (game vs meet), picks a calendar day, and toggles No set season', () => {
       const onChangeSeasonStart = jest.fn()
       const onBack = jest.fn()
 
@@ -272,21 +304,21 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(getByTestId('first-run-title').props.children).toBe('When is your first game?')
       expect(getByTestId('season-date-display').props.children).toBe(formatSeasonDate('2027-05-15'))
       expect(flatStyle(getByTestId('season-date-display')).fontVariant).toEqual(['tabular-nums'])
+      expect(getByTestId('season-month').props.children).toBe('May 2027')
+      expect(queryByTestId('season-choice-date')).toBeNull()
 
-      // Verify zero week-count chips appear anywhere on Step 2.
       expect(collectText(toJSON())).not.toMatch(/\b\d+\s*weeks\b/i)
       expectNoForbiddenCopy(toJSON())
 
-      // Step buttons meet 44pt minimum and update month/day.
-      expect(flatStyle(getByTestId('season-month-next')).minHeight).toBeGreaterThanOrEqual(44)
-      expect(flatStyle(getByTestId('season-month-next')).minWidth).toBeGreaterThanOrEqual(44)
-      expect(flatStyle(getByTestId('season-day-next')).minHeight).toBeGreaterThanOrEqual(44)
+      expect(flatStyle(getByTestId('season-next-month')).minHeight).toBeGreaterThanOrEqual(44)
+      expect(flatStyle(getByTestId('season-next-month')).minWidth).toBeGreaterThanOrEqual(44)
+      expect(flatStyle(getByTestId('season-day-2027-05-16')).height).toBeGreaterThanOrEqual(44)
 
-      fireEvent.press(getByTestId('season-month-next'))
-      expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-06-15')
-
-      fireEvent.press(getByTestId('season-day-next'))
+      fireEvent.press(getByTestId('season-day-2027-05-16'))
       expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
+
+      fireEvent.press(getByTestId('season-next-month'))
+      expect(getByTestId('season-month').props.children).toBe('June 2027')
 
       fireEvent.press(getByTestId('season-choice-none'))
       expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
@@ -308,11 +340,11 @@ describe('First Run Intake (Steps 1–4)', () => {
       )
 
       expect(getByText('When is your first meet?')).toBeTruthy()
-      expect(queryByTestId('season-date-card')).toBeNull()
+      expect(queryByTestId('season-date-display')).toBeNull()
       expect(isChecked(getByTestId('season-choice-none'))).toBe(true)
-      expect(isChecked(getByTestId('season-choice-date'))).toBe(false)
 
-      fireEvent.press(getByTestId('season-choice-date'))
+      fireEvent.press(getByTestId('season-prev-month'))
+      fireEvent.press(getByTestId('season-day-2027-05-15'))
       expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-15')
     })
   })
@@ -351,7 +383,8 @@ describe('First Run Intake (Steps 1–4)', () => {
 
       const tuesday = getByTestId('day-toggle-2')
       expect(tuesday.props['aria-pressed']).toBe(false)
-      expect(getByTestId('training-days-summary').props.children).toBe('3 days a week')
+      expect(getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
+      expect(getByTestId('training-days-list').props.children).toBe('Mon / Wed / Fri')
       expect(flatStyle(getByTestId('training-days-summary')).fontVariant).toEqual(['tabular-nums'])
 
       fireEvent.press(tuesday)
@@ -373,9 +406,8 @@ describe('First Run Intake (Steps 1–4)', () => {
           onContinue={onContinue}
         />,
       )
-      expect(getByTestId('training-days-summary').props.children).toBe(
-        'Select at least 1 day to continue',
-      )
+      expect(getByTestId('training-days-summary').props.children).toBe('0 sessions a week')
+      expect(getByTestId('training-days-list').props.children).toBe('Pick at least one day')
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(onContinue).toHaveBeenCalledTimes(1)

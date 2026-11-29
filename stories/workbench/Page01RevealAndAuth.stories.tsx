@@ -34,9 +34,9 @@ function assertNoForbiddenCopy(root: HTMLElement) {
   expect(text).not.toMatch(/\bSS[P]\b/)
 }
 
-function SplashStoryView() {
+function SplashStoryView({ direction = 'mark' as const }: { direction?: 'mark' | 'word' | 'play' }) {
   const { sport, scheme } = useFrame()
-  return <SplashScreen sport={sport} scheme={scheme} testID="splash-story" />
+  return <SplashScreen sport={sport} scheme={scheme} direction={direction} testID="splash-story" />
 }
 
 function Step5RevealStoryView() {
@@ -51,6 +51,8 @@ function Step5RevealStoryView() {
         scheme={scheme}
         trainingDays={[1, 3, 5]}
         seasonStart="2027-05-15"
+        ageGroup="18-35"
+        years="1-2"
         firstSessionLabel="Tomorrow"
         onSavePlan={() => setSheetOpen(true)}
         testID="reveal-story"
@@ -163,7 +165,7 @@ export const Splash: StoryObj<typeof meta> = {
 
     const root = canvas.getByTestId('splash-story')
     await expect(root).toBeVisible()
-    await expect(canvas.getByText('WanderFit')).toBeVisible()
+    await expect(canvas.getByText('AsraFit')).toBeVisible()
     await expect(canvas.getByText('Training built around your season')).toBeVisible()
 
     // Instrument screen: instrumentBackground ground and zero SVG court.
@@ -171,6 +173,27 @@ export const Splash: StoryObj<typeof meta> = {
       hexToRgbString(theme.instrumentBackground.hex),
     )
     expect(canvasElement.querySelectorAll('svg').length).toBe(0)
+  },
+}
+
+export const SplashWord: StoryObj<typeof meta> = {
+  render: () => <SplashStoryView direction="word" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByText('AsraFit')).toBeVisible()
+    await expect(canvas.getByText('Training built around your season')).toBeVisible()
+    expect(canvasElement.querySelectorAll('svg').length).toBe(0)
+  },
+}
+
+export const SplashPlay: StoryObj<typeof meta> = {
+  render: () => <SplashStoryView direction="play" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByText('AsraFit')).toBeVisible()
+    await expect(canvas.getByTestId('splash-story-play')).toBeVisible()
   },
 }
 

@@ -1,57 +1,25 @@
-import React, { useEffect, useRef } from 'react'
-import { Platform, Pressable } from 'react-native'
-import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
-import { formatSeasonDate, toIsoDate } from '../../../lib/firstRun'
-import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import React, { useMemo, useState } from 'react'
+import { Platform, Pressable, View } from 'react-native'
+import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
+import { Text, XStack, YStack } from 'tamagui'
+import { formatSeasonDate, MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
+import { monthGrid } from '../../../lib/firstRunStory'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import {
-  Body,
-  ChoiceRow,
-  Divider,
-  MUTED_OPACITY,
-  SurfaceCard,
-  Supporting,
-  Title,
-  hexWithAlpha,
-  systemRoles,
-} from '../../system'
+import { Body, ChoiceRow, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
 
-const FALLBACK_SEASON_DATE = '2027-05-15'
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
+const DAY_ROW = 44
 
-function parseIsoDateParts(iso: string): { year: number; month: number; day: number } {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
-    return { year: 2027, month: 5, day: 15 }
-  }
-  return { year: y, month: m, day: d }
+function monthOf(iso: string): { y: number; m: number } {
+  const [y, m] = iso.split('-').map(Number)
+  return { y, m: m - 1 }
 }
 
-function shiftMonth(iso: string, deltaMonths: number): string {
-  const { year, month, day } = parseIsoDateParts(iso)
-  const targetFirst = new Date(year, month - 1 + deltaMonths, 1)
-  const daysInTargetMonth = new Date(
-    targetFirst.getFullYear(),
-    targetFirst.getMonth() + 1,
-    0,
-  ).getDate()
-  const clampedDay = Math.min(day, daysInTargetMonth)
-  return toIsoDate(new Date(targetFirst.getFullYear(), targetFirst.getMonth(), clampedDay))
-}
-
-function shiftDay(iso: string, deltaDays: number): string {
-  const { year, month, day } = parseIsoDateParts(iso)
-  return toIsoDate(new Date(year, month - 1, day + deltaDays))
-}
-
-function monthYearLabel(iso: string): string {
-  const { year, month, day } = parseIsoDateParts(iso)
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  })
+function monthIndex(month: { y: number; m: number }): number {
+  return month.y * 12 + month.m
 }
 
 export interface FirstRunSeasonScreenProps {
@@ -60,87 +28,23 @@ export interface FirstRunSeasonScreenProps {
   /** Local ISO date `YYYY-MM-DD`, or `null` when "No set season" is chosen. */
   seasonStart: string | null
   onChangeSeasonStart: (next: string | null) => void
-  /** ISO date restored when switching from "No set season" back to "Pick a date". */
+  /** Month shown, and the date a tap restores, when no season is set. */
   defaultDate?: string
   onContinue: () => void
   onBack?: () => void
   testID?: string
 }
 
-interface StepperButtonProps {
-  symbol: string
-  accessibilityLabel: string
-  borderColor: ColorTokens
-  wordsColor: ColorTokens
-  onPress: () => void
-  testID: string
-}
-
-function StepperButton({
-  symbol,
-  accessibilityLabel,
-  borderColor,
-  wordsColor,
-  onPress,
-  testID,
-}: StepperButtonProps) {
-  const webProps =
-    Platform.OS === 'web'
-      ? ({
-          onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-            if (event.key === ' ') {
-              event.preventDefault()
-              onPress()
-            }
-          },
-        } as Record<string, unknown>)
-      : null
-
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      {...webProps}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minWidth: 44,
-        minHeight: 44,
-        borderRadius: RADIUS_ROLES.control,
-        borderWidth: 1,
-        borderColor: String(borderColor),
-        backgroundColor: 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: pressed ? 0.72 : 1,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-      })}
-    >
-      <YStack items="center" justify="center" pointerEvents="none">
-        <Text
-          fontFamily="$body"
-          fontSize={TYPE_SCALE.section.size}
-          lineHeight={TYPE_SCALE.section.lineHeight}
-          fontWeight="600"
-          color={wordsColor}
-          selectable={false}
-        >
-          {symbol}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
-}
-
 /**
- * First Run Step 2 of 5: first-game / first-meet date picker (DESIGN.md: "A date. No week-count chips.").
+ * First Run Step 2 of 5: a month calendar for the first game.
+ * A date. No week-count chips.
  */
 export function FirstRunSeasonScreen({
   sport,
   scheme,
   seasonStart,
   onChangeSeasonStart,
-  defaultDate = FALLBACK_SEASON_DATE,
+  defaultDate = '2027-05-15',
   onContinue,
   onBack,
   testID = 'first-run-season-screen',
@@ -150,24 +54,37 @@ export function FirstRunSeasonScreen({
   const firstEventLabel = spec.firstEvent.toLowerCase()
   const roles = systemRoles(slug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-
-  const lastDateRef = useRef<string>(seasonStart ?? defaultDate)
-  useEffect(() => {
-    if (seasonStart !== null) {
-      lastDateRef.current = seasonStart
-    }
-  }, [seasonStart])
-
   const hasDate = seasonStart !== null
-  const activeDate = seasonStart ?? lastDateRef.current
-  const { day } = parseIsoDateParts(activeDate)
+  const anchor = seasonStart ?? defaultDate
+
+  const now = useMemo(() => new Date(), [])
+  const [month, setMonth] = useState(() => monthOf(anchor))
+  const bounds = useMemo(() => {
+    return {
+      first: { y: now.getFullYear(), m: now.getMonth() },
+      last: monthOf(seasonStartForWeeks(MAX_SEASON_WEEKS, now)),
+    }
+  }, [now])
+  const latest = seasonStartForWeeks(MAX_SEASON_WEEKS, now)
+  const canPrev = monthIndex(month) > monthIndex(bounds.first)
+  const canNext = monthIndex(month) < monthIndex(bounds.last)
+  const cells = monthGrid(month.y, month.m, now)
+  const title = new Date(month.y, month.m, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  })
+
+  const shift = (by: number) => {
+    const next = new Date(month.y, month.m + by, 1)
+    setMonth({ y: next.getFullYear(), m: next.getMonth() })
+  }
 
   return (
     <FirstRunShell
       sport={slug}
       scheme={scheme}
       step={2}
-      boardVariant="stage2"
+      boardVariant={hasDate ? 'stage2' : 'stage1'}
       title={`When is your ${firstEventLabel}?`}
       supporting="We pace Build, Train, and Sharpen around that date."
       primaryLabel="Continue"
@@ -175,121 +92,134 @@ export function FirstRunSeasonScreen({
       onBack={onBack}
       testID={testID}
     >
-      <YStack gap="$2.5">
-        <YStack
-          gap="$2.5"
-          role="radiogroup"
-          accessibilityLabel="Season timing"
-          testID="season-radio-group"
-        >
-          <ChoiceRow
-            sport={slug}
-            scheme={scheme}
-            label="Pick a date"
-            selected={hasDate}
-            onPress={() => {
-              if (!hasDate) {
-                onChangeSeasonStart(lastDateRef.current)
-              }
+      <YStack gap="$3" opacity={hasDate ? 1 : 0.72} testID="season-calendar">
+        <XStack items="center" justify="space-between">
+          <Pressable
+            testID="season-prev-month"
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+            disabled={!canPrev}
+            onPress={() => canPrev && shift(-1)}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: canPrev ? 1 : 0.3,
             }}
-            testID="season-choice-date"
-          />
+          >
+            <ChevronLeft size={22} color={roles.words} />
+          </Pressable>
+          <Body numeric fontWeight="600" testID="season-month">
+            {title}
+          </Body>
+          <Pressable
+            testID="season-next-month"
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+            disabled={!canNext}
+            onPress={() => canNext && shift(1)}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: canNext ? 1 : 0.3,
+            }}
+          >
+            <ChevronRight size={22} color={roles.words} />
+          </Pressable>
+        </XStack>
 
-          <ChoiceRow
-            sport={slug}
-            scheme={scheme}
-            label="No set season"
-            supporting="Train year-round on a steady rhythm."
-            selected={!hasDate}
-            onPress={() => onChangeSeasonStart(null)}
-            testID="season-choice-none"
-          />
-        </YStack>
+        <XStack>
+          {WEEKDAYS.map((day, index) => (
+            <Text
+              key={`${day}-${index}`}
+              flex={1}
+              text="center"
+              fontFamily="$body"
+              fontSize={TYPE_SCALE.caption.size}
+              lineHeight={TYPE_SCALE.caption.lineHeight}
+              fontWeight="700"
+              color={mutedColor}
+            >
+              {day}
+            </Text>
+          ))}
+        </XStack>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {cells.map((cell, index) => {
+            if (!cell) {
+              return <View key={`empty-${index}`} style={{ width: `${100 / 7}%`, height: DAY_ROW }} />
+            }
+            const disabled = cell.disabled || cell.iso > latest
+            const selected = hasDate && cell.iso === seasonStart
+            const label = new Date(month.y, month.m, cell.day).toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+            })
+            return (
+              <Pressable
+                key={cell.iso}
+                testID={`season-day-${cell.iso}`}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ selected, disabled }}
+                disabled={disabled}
+                onPress={() => onChangeSeasonStart(cell.iso)}
+                style={{
+                  width: `${100 / 7}%`,
+                  height: DAY_ROW,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
+                }}
+              >
+                <YStack
+                  width={DAY_ROW - 4}
+                  height={DAY_ROW - 4}
+                  rounded={999}
+                  items="center"
+                  justify="center"
+                  borderWidth={selected ? 2 : 0}
+                  borderColor={roles.marker}
+                  bg="transparent"
+                  pointerEvents="none"
+                >
+                  <Text
+                    fontFamily="$body"
+                    fontSize={TYPE_SCALE.body.size}
+                    lineHeight={TYPE_SCALE.body.lineHeight}
+                    fontWeight={selected ? '700' : '500'}
+                    color={disabled ? mutedColor : selected ? roles.marker : roles.words}
+                    fontVariant="tabular-nums"
+                  >
+                    {cell.day}
+                  </Text>
+                </YStack>
+              </Pressable>
+            )
+          })}
+        </View>
 
         {hasDate ? (
-          <SurfaceCard
-            sport={slug}
-            scheme={scheme}
-            surface="board"
-            testID="season-date-card"
-          >
-            <YStack gap="$2.5">
-              <YStack gap="$0.5">
-                <Supporting>Target date</Supporting>
-                <Title numeric testID="season-date-display">
-                  {formatSeasonDate(activeDate)}
-                </Title>
-              </YStack>
-
-              <Divider sport={slug} scheme={scheme} />
-
-              <XStack items="center" justify="space-between" gap="$3">
-                <Supporting>Month</Supporting>
-                <XStack items="center" gap="$2.5">
-                  <StepperButton
-                    symbol="−"
-                    accessibilityLabel="Previous month"
-                    borderColor={mutedColor}
-                    wordsColor={roles.words}
-                    onPress={() => onChangeSeasonStart(shiftMonth(activeDate, -1))}
-                    testID="season-month-prev"
-                  />
-                  <YStack minW={132} items="center">
-                    <Body
-                      numeric
-                      fontWeight="600"
-                      text="center"
-                      testID="season-month-value"
-                    >
-                      {monthYearLabel(activeDate)}
-                    </Body>
-                  </YStack>
-                  <StepperButton
-                    symbol="+"
-                    accessibilityLabel="Next month"
-                    borderColor={mutedColor}
-                    wordsColor={roles.words}
-                    onPress={() => onChangeSeasonStart(shiftMonth(activeDate, 1))}
-                    testID="season-month-next"
-                  />
-                </XStack>
-              </XStack>
-
-              <XStack items="center" justify="space-between" gap="$3">
-                <Supporting>Day</Supporting>
-                <XStack items="center" gap="$2.5">
-                  <StepperButton
-                    symbol="−"
-                    accessibilityLabel="Previous day"
-                    borderColor={mutedColor}
-                    wordsColor={roles.words}
-                    onPress={() => onChangeSeasonStart(shiftDay(activeDate, -1))}
-                    testID="season-day-prev"
-                  />
-                  <YStack minW={132} items="center">
-                    <Body
-                      numeric
-                      fontWeight="600"
-                      text="center"
-                      testID="season-day-value"
-                    >
-                      {String(day)}
-                    </Body>
-                  </YStack>
-                  <StepperButton
-                    symbol="+"
-                    accessibilityLabel="Next day"
-                    borderColor={mutedColor}
-                    wordsColor={roles.words}
-                    onPress={() => onChangeSeasonStart(shiftDay(activeDate, 1))}
-                    testID="season-day-next"
-                  />
-                </XStack>
-              </XStack>
-            </YStack>
-          </SurfaceCard>
+          <Supporting numeric testID="season-date-display">
+            {formatSeasonDate(seasonStart)}
+          </Supporting>
         ) : null}
       </YStack>
+
+      <ChoiceRow
+        sport={slug}
+        scheme={scheme}
+        label="No set season"
+        supporting="Train year-round on a steady rhythm."
+        selected={!hasDate}
+        onPress={() => onChangeSeasonStart(hasDate ? null : anchor)}
+        testID="season-choice-none"
+      />
     </FirstRunShell>
   )
 }

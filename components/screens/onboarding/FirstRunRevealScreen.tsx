@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { ScrollView } from 'react-native'
+import { ScrollView, View } from 'react-native'
+import LottieView from 'lottie-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
@@ -8,9 +9,15 @@ import {
   dayLabel,
   firstTrainingDate,
   formatSeasonDate,
+  intakeRings,
   normalizeTrainingDays,
+  type YearsChoice,
 } from '../../../lib/firstRun'
+import { DAY_SHORT, WEEK_ORDER } from '../../../lib/firstRunStory'
+import { getSportAnimation } from '../../../lib/sportAnimations'
+import { boardSpecFor } from '../../../lib/sportBoards'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { AgeGroup } from '../../../types'
 import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
@@ -18,16 +25,42 @@ import {
   Caption,
   Display,
   Divider,
+  Title,
   FactRow,
   Overline,
   Supporting,
-  SurfaceCard,
   SystemThemeProvider,
   TextAction,
   useSystemRoles,
 } from '../../system'
 
 const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
+const PLAN_ICON = 96
+
+/** The sport picture plays once beside the plan name, then holds. No disc behind it. */
+function PlanMark({ name, size }: { name: string; size: number }) {
+  const source = getSportAnimation(name)
+  const reduced = useReducedMotion()
+  const play = reduced === false && source !== undefined
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size }}
+    >
+      {source ? (
+        <LottieView
+          key={play ? 'once' : 'still'}
+          source={source}
+          autoPlay={Boolean(play)}
+          loop={false}
+          style={{ width: size, height: size }}
+          webStyle={{ width: size, height: size }}
+        />
+      ) : null}
+    </View>
+  )
+}
 
 export interface FirstRunRevealScreenProps {
   sport?: Sport | string
@@ -42,6 +75,8 @@ export interface FirstRunRevealScreenProps {
   firstSessionLabel?: string
   /** Explicit override for the target readout (defaults to formatted `seasonStart` or `"Open season"`). */
   targetLabel?: string
+  ageGroup?: AgeGroup | null
+  years?: YearsChoice | null
   onBack?: () => void
   onSavePlan?: () => void
   onAdjustAnswers?: () => void
@@ -56,6 +91,8 @@ function FirstRunRevealInner({
   now,
   firstSessionLabel,
   targetLabel,
+  ageGroup,
+  years,
   onBack,
   onSavePlan,
   onAdjustAnswers,
@@ -88,6 +125,10 @@ function FirstRunRevealInner({
     if (seasonStart) return formatSeasonDate(seasonStart)
     return 'Open season'
   }, [targetLabel, seasonStart])
+
+  const sportName = boardSpecFor(sport).name
+  const rings = intakeRings(ageGroup, years)
+  const hasDate = Boolean(seasonStart)
 
   const handleReplay = () => {
     if (reducedMotion === false) {
@@ -127,17 +168,33 @@ function FirstRunRevealInner({
               </Caption>
             </XStack>
 
-            <Display testID={`${testID}-title`}>Your play is ready</Display>
+            <XStack testID={`${testID}-progress`} gap="$1" accessibilityLabel="Step 5 of 5">
+              <YStack flex={1} height={3} bg={roles.words} rounded={2} />
+              <YStack flex={1} height={3} bg={roles.words} rounded={2} />
+            </XStack>
 
-            {/* Full SportBoard reveal framed cleanly on boardSurface */}
+            <XStack items="center" gap="$3">
+              <YStack flex={1} gap="$1">
+                <Overline testID={`${testID}-sport`}>{sportName}</Overline>
+                <Title testID={`${testID}-title`}>{`${sportName} plan`}</Title>
+                <Display testID={`${testID}-payoff`} color="marker" numeric>
+                  {resolvedTarget}
+                </Display>
+              </YStack>
+              <PlanMark name={sportName} size={PLAN_ICON} />
+            </XStack>
+
             <YStack gap="$1" items="center" width="100%">
               <SportBoard
-                key={replayKey}
+                key={`${replayKey}-${rings}-${hasDate ? 1 : 0}`}
                 sport={sport}
                 scheme={scheme}
                 variant="reveal"
+                dayMarks={normalizedDays}
+                rings={rings}
+                shot={hasDate}
                 testID={`${testID}-board`}
-                style={{ width: '100%', maxHeight: 300 }}
+                style={{ width: '100%', maxHeight: 280 }}
               />
               <XStack width="100%" justify="flex-start">
                 <TextAction
@@ -149,68 +206,54 @@ function FirstRunRevealInner({
               </XStack>
             </YStack>
 
-            {/* Plan summary on board surface: plain phase words + FactRows */}
-            <SurfaceCard
-              sport={sport}
-              scheme={scheme}
-              surface="board"
-              testID={`${testID}-summary`}
-            >
-              <YStack gap="$2">
-                <YStack gap="$1">
-                  <Overline>Phases</Overline>
-                  <XStack
-                    testID={`${testID}-phases`}
-                    items="center"
-                    gap="$2"
-                    flexWrap="wrap"
-                  >
-                    {PHASE_WORDS.map((phase, index) => (
-                      <React.Fragment key={phase}>
-                        {index > 0 ? (
-                          <Supporting accessible={false} importantForAccessibility="no" aria-hidden>
-                            ·
-                          </Supporting>
-                        ) : null}
-                        <Body testID={`${testID}-phase-${phase.toLowerCase()}`} fontWeight="600">
-                          {phase}
-                        </Body>
-                      </React.Fragment>
-                    ))}
-                  </XStack>
-                </YStack>
+            <XStack testID={`${testID}-days`} gap="$2" flexWrap="wrap">
+              {WEEK_ORDER.map((dow) => {
+                const on = normalizedDays.includes(dow)
+                return (
+                  <Body key={dow} color={on ? 'marker' : 'words'} opacity={on ? 1 : 0.72}>
+                    {DAY_SHORT[dow]}
+                  </Body>
+                )
+              })}
+            </XStack>
 
+            <YStack gap="$2" testID={`${testID}-summary`}>
+              <XStack testID={`${testID}-phases`} items="center" gap="$2" flexWrap="wrap">
+                {PHASE_WORDS.map((phase, index) => (
+                  <React.Fragment key={phase}>
+                    {index > 0 ? (
+                      <Supporting accessible={false} importantForAccessibility="no" aria-hidden>
+                        ·
+                      </Supporting>
+                    ) : null}
+                    <Body testID={`${testID}-phase-${phase.toLowerCase()}`} fontWeight="600">
+                      {phase}
+                    </Body>
+                  </React.Fragment>
+                ))}
+              </XStack>
+
+              <Divider sport={sport} scheme={scheme} />
+
+              <YStack>
+                <FactRow
+                  sport={sport}
+                  scheme={scheme}
+                  label="First session"
+                  value={resolvedFirstSession}
+                  testID={`${testID}-first-session`}
+                />
                 <Divider sport={sport} scheme={scheme} />
-
-                <YStack>
-                  <FactRow
-                    sport={sport}
-                    scheme={scheme}
-                    label="First session"
-                    value={resolvedFirstSession}
-                    testID={`${testID}-first-session`}
-                  />
-                  <Divider sport={sport} scheme={scheme} />
-                  <FactRow
-                    sport={sport}
-                    scheme={scheme}
-                    label="Training rhythm"
-                    value={resolvedRhythm}
-                    numericValue
-                    testID={`${testID}-rhythm`}
-                  />
-                  <Divider sport={sport} scheme={scheme} />
-                  <FactRow
-                    sport={sport}
-                    scheme={scheme}
-                    label="Target"
-                    value={resolvedTarget}
-                    numericValue={Boolean(seasonStart)}
-                    testID={`${testID}-target`}
-                  />
-                </YStack>
+                <FactRow
+                  sport={sport}
+                  scheme={scheme}
+                  label="Training rhythm"
+                  value={resolvedRhythm}
+                  numericValue
+                  testID={`${testID}-rhythm`}
+                />
               </YStack>
-            </SurfaceCard>
+            </YStack>
           </YStack>
 
           {/* Primary neutral CTA + flush-left secondary text action */}

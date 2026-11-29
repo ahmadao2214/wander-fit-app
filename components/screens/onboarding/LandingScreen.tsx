@@ -112,7 +112,7 @@ function LandingScreenInner({
           gap="$4"
         >
           <XStack items="center" justify="space-between" gap="$3">
-            <SectionTitle testID="landing-wordmark">WanderFit</SectionTitle>
+            <SectionTitle testID="landing-wordmark">AsraFit</SectionTitle>
             <TextAction
               testID="landing-sign-in-action"
               label="Sign in"

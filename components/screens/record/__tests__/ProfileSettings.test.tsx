@@ -6,7 +6,7 @@ import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { SAMPLE_MAXES } from '../maxes'
 import { MaxSheet } from '../MaxSheet'
-import { ProfileScreen, initialsOf } from '../ProfileScreen'
+import { ProfileScreen } from '../ProfileScreen'
 import { SettingsScreen } from '../SettingsScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen, workingLoad } from '../UnderstandingNumbersScreen'
@@ -47,15 +47,11 @@ function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
 }
 
 describe('ProfileScreen', () => {
-  it('derives initials from the name', () => {
-    expect(initialsOf('Jordan Lee')).toBe('JL')
-    expect(initialsOf('  Sam  ')).toBe('S')
-  })
-
-  it.each(SCHEMES)('shows the athlete, maxes, learn and settings rows, and Sign out as text on %s', (scheme) => {
+  it.each(SCHEMES)('shows the name, max tiles, training info, learn, feedback, and Sign out as text on %s', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const onEditMax = jest.fn()
     const onOpenTrainingScience = jest.fn()
+    const onOpenFeedback = jest.fn()
     const onOpenSettings = jest.fn()
     const onSignOut = jest.fn()
     const rendered = render(
@@ -64,6 +60,7 @@ describe('ProfileScreen', () => {
         scheme={scheme}
         onEditMax={onEditMax}
         onOpenTrainingScience={onOpenTrainingScience}
+        onOpenFeedback={onOpenFeedback}
         onOpenSettings={onOpenSettings}
         onSignOut={onSignOut}
       />,
@@ -73,22 +70,37 @@ describe('ProfileScreen', () => {
     expect(flatStyle(rendered.getByTestId('profile')).backgroundColor).toBe(theme.instrumentBackground.hex)
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('Jordan Lee')).toBeTruthy()
-    expect(rendered.getByTestId('profile-sport-value').props.children).toBe('Basketball')
-    expect(rendered.getByTestId('profile-phase-value').props.children).toBe('Build')
-    expect(rendered.getByTestId('profile-week-value').props.children).toBe('4')
-    expect(rendered.getByTestId('profile-training-value').props.children).toBe('3 a week')
+    expect(rendered.getByTestId('profile-supporting').props.children).toBe('Novice · Basketball')
+    expect(rendered.getByTestId('profile-phase').props.children).toBe('Build')
+    expect(rendered.getByTestId('profile-week').props.children).toBe('Week 4')
+    expect(rendered.getByTestId('profile-category-value').props.children).toBe('Power')
+    expect(rendered.getByTestId('profile-training-days-value').props.children).toBe('3 a week')
     expect(rendered.getByTestId('profile-experience-value').props.children).toBe('1–2 years')
+    expect(rendered.getByTestId('profile-email-supporting').props.children).toBe('jordan.lee@example.com')
 
     expect(rendered.getByText('Back squat')).toBeTruthy()
     const squatValue = rendered.getByTestId('profile-max-back_squat-value')
-    expect(squatValue.props.children).toBe('135 lb')
+    expect(squatValue.props.children).toBe('135')
     expect(flatStyle(squatValue).fontVariant).toEqual(['tabular-nums'])
     fireEvent.press(rendered.getByTestId('profile-max-back_squat'))
     expect(onEditMax).toHaveBeenCalledWith('back_squat')
 
     expect(rendered.getByText('Understand your program')).toBeTruthy()
+    for (const id of [
+      'profile-training-science',
+      'profile-feedback-rate',
+      'profile-feedback-bug',
+      'profile-feedback-feature',
+      'profile-app-settings',
+    ]) {
+      expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
+    }
+    expect(rendered.queryByTestId('profile-category-icon')).toBeNull()
+    expect(rendered.queryByTestId('profile-email-icon')).toBeNull()
     fireEvent.press(rendered.getByTestId('profile-training-science'))
     expect(onOpenTrainingScience).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('profile-feedback-bug'))
+    expect(onOpenFeedback).toHaveBeenCalledWith('bug')
     fireEvent.press(rendered.getByTestId('profile-app-settings'))
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
 
@@ -208,9 +220,10 @@ describe('TrainingScienceScreen', () => {
       theme.instrumentBackground.hex,
     )
     expect(boardsOf(rendered)).toHaveLength(0)
-    expect(rendered.getByText('1 · Build')).toBeTruthy()
-    expect(rendered.getByText('2 · Train')).toBeTruthy()
-    expect(rendered.getByText('3 · Sharpen')).toBeTruthy()
+    expect(rendered.getByText('Build')).toBeTruthy()
+    expect(rendered.getByText('Train')).toBeTruthy()
+    expect(rendered.getByText('Sharpen')).toBeTruthy()
+    expect(rendered.getByText('60–75%')).toBeTruthy()
     for (const phase of ['build', 'train', 'sharpen']) {
       expect(flatStyle(rendered.getByTestId(`training-science-phase-${phase}`)).backgroundColor).toBe(
         theme.instrumentBackground.hex,
@@ -221,12 +234,12 @@ describe('TrainingScienceScreen', () => {
     expect(flatStyle(current).color).toBe(theme.marker.hex)
     expect(flatStyle(current).backgroundColor).toBeUndefined()
 
-    expect(rendered.queryByText('The most weight you can lift once, with good form.')).toBeNull()
+    expect(rendered.queryByText('What is 1RM?')).toBeNull()
     fireEvent.press(rendered.getByTestId('training-science-numbers-row'))
     expect(onOpenNumbers).toHaveBeenCalledTimes(1)
-    expect(rendered.getByText('The most weight you can lift once, with good form.')).toBeTruthy()
+    expect(rendered.getByText('What is 1RM?')).toBeTruthy()
     expect(rendered.getByTestId('training-science-numbers-body-prescription').props.children).toBe(
-      '4 × 8 @ 100 lb',
+      '4 × 8 @ 135 lb',
     )
     expectNoForbiddenCopy(rendered)
   })
@@ -273,20 +286,27 @@ describe('SettingsScreen', () => {
 
     expect(flatStyle(rendered.getByTestId('settings')).backgroundColor).toBe(theme.instrumentBackground.hex)
     expect(boardsOf(rendered)).toHaveLength(0)
-    expect(rendered.getByText('Appearance')).toBeTruthy()
-    expect(rendered.getByText('Training')).toBeTruthy()
+    expect(rendered.getByText('Privacy')).toBeTruthy()
+    expect(rendered.getByText('Use with Claude')).toBeTruthy()
+    expect(rendered.getByText('Support & legal')).toBeTruthy()
     expect(rendered.getByText('Account')).toBeTruthy()
-    expect(rendered.getByTestId('settings-theme-value').props.children).toBe(
-      scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard',
-    )
-    expect(rendered.getByTestId('settings-sport-value').props.children).toBe('Soccer')
-    expect(rendered.getByTestId('settings-training-days-value').props.children).toBe('3 a week')
+    expect(rendered.getByTestId('settings-analytics-value').props.children).toBe('On')
+    expect(rendered.getByTestId('settings-address').props.children).toBe('https://example.convex.site/mcp')
 
-    fireEvent.press(rendered.getByTestId('settings-units'))
-    expect(onOpenRow).toHaveBeenCalledWith('units')
+    fireEvent.press(rendered.getByTestId('settings-privacy'))
+    expect(onOpenRow).toHaveBeenCalledWith('privacy')
+    expect(rendered.getByTestId('settings-privacy').props.accessibilityLabel).toBe(
+      'Privacy Policy, opens in browser',
+    )
+    for (const id of ['support', 'privacy', 'terms', 'disclaimer', 'delete-account']) {
+      expect(rendered.getByTestId(`settings-${id}-icon`, { hidden: true })).toBeTruthy()
+    }
+    expect(rendered.queryByTestId('settings-analytics-icon')).toBeNull()
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    expect(flatStyle(rendered.getByTestId('settings-delete-account-label')).color).toBe(words)
 
     const del = rendered.getByTestId('settings-delete-account')
-    expect(flatStyle(del).backgroundColor).toBe('transparent')
+    expect(flatStyle(del).backgroundColor).not.toBe(theme.button.hex)
     fireEvent.press(del)
     expect(onDeleteAccount).toHaveBeenCalledTimes(1)
 

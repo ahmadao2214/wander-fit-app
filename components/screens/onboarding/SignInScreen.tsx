@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, type TextStyle } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Input, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
@@ -18,13 +18,84 @@ import {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const CODE_PATTERN = /^\d{6}$/
-const TABULAR_NUMS_STYLE: TextStyle = { fontVariant: ['tabular-nums'] }
+const CODE_LENGTH = 6
 
 function validateEmail(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return 'Enter your email address to continue.'
   if (!EMAIL_PATTERN.test(trimmed)) return 'Enter a valid email address.'
   return null
+}
+
+function CodeCells({
+  value,
+  onChange,
+  testID,
+  borderColor,
+  color,
+  background,
+}: {
+  value: string
+  onChange: (next: string) => void
+  testID: string
+  borderColor: string
+  color: string
+  background: string
+}) {
+  const inputs = useRef<Array<React.ElementRef<typeof TextInput> | null>>([])
+
+  const write = (index: number, text: string) => {
+    const digits = text.replace(/\D/g, '')
+    if (!digits) return
+    const next = (value.slice(0, index) + digits).slice(0, CODE_LENGTH)
+    onChange(next)
+    const focusAt = Math.min(next.length, CODE_LENGTH - 1)
+    inputs.current[focusAt]?.focus()
+  }
+
+  const erase = (index: number) => {
+    if (value[index]) {
+      onChange(value.slice(0, index) + value.slice(index + 1))
+      return
+    }
+    if (index === 0) return
+    onChange(value.slice(0, index - 1) + value.slice(index))
+    inputs.current[index - 1]?.focus()
+  }
+
+  return (
+    <View testID={testID} accessibilityLabel="Verification code" style={{ flexDirection: 'row', gap: 8 }}>
+      {Array.from({ length: CODE_LENGTH }, (_, index) => (
+        <TextInput
+          key={index}
+          ref={(node) => {
+            inputs.current[index] = node
+          }}
+          testID={`${testID}-digit-${index}`}
+          value={value[index] ?? ''}
+          onChangeText={(text) => write(index, text)}
+          onKeyPress={({ nativeEvent }) => {
+            if (nativeEvent.key === 'Backspace') erase(index)
+          }}
+          keyboardType="number-pad"
+          maxLength={index === 0 ? CODE_LENGTH : 1}
+          textAlign="center"
+          accessibilityLabel={`Digit ${index + 1} of ${CODE_LENGTH}`}
+          style={{
+            width: 44,
+            height: 52,
+            borderWidth: 1,
+            borderColor,
+            borderRadius: 12,
+            backgroundColor: background,
+            color,
+            fontSize: 22,
+            fontVariant: ['tabular-nums'],
+          }}
+        />
+      ))}
+    </View>
+  )
 }
 
 function validateCode(raw: string): string | null {
@@ -196,7 +267,7 @@ function SignInScreenInner({
 
                   <TextAction
                     testID={`${testID}-build-plan`}
-                    label="Build a plan instead"
+                    label="Build your play"
                     onPress={onBuildPlanInstead}
                   />
                 </YStack>
@@ -215,31 +286,16 @@ function SignInScreenInner({
                 <YStack gap="$3">
                   <YStack gap="$2">
                     <Supporting fontWeight="500">Verification code</Supporting>
-                    <Input
+                    <CodeCells
                       testID={`${testID}-code-input`}
-                      minH={48}
-                      px="$3"
-                      rounded={RADIUS_ROLES.control}
-                      borderWidth={1}
-                      borderColor={hairlineColor}
-                      bg={roles.instrumentBackground}
-                      color={roles.words}
-                      placeholderTextColor={hairlineColor}
-                      placeholder="000000"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      returnKeyType="done"
-                      accessibilityLabel="Verification code"
-                      fontFamily="$body"
-                      fontSize={TYPE_SCALE.body.size}
-                      style={TABULAR_NUMS_STYLE}
                       value={code}
-                      onChangeText={(next) => {
-                        setCode(next.replace(/\D/g, '').slice(0, 6))
+                      onChange={(next) => {
+                        setCode(next)
                         if (error) setError('')
                       }}
-                      onSubmitEditing={handleVerifyCode}
-                      focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
+                      borderColor={String(hairlineColor)}
+                      color={String(roles.words)}
+                      background={String(roles.instrumentBackground)}
                     />
                     {error ? (
                       <Supporting

@@ -156,7 +156,8 @@ export const Step1Sport: StoryObj<typeof meta> = {
     const searchInput = canvas.getByTestId('sport-search-input')
     await userEvent.type(searchInput, 'swim')
     await expect(canvas.getByTestId('sport-row-swimming')).toBeVisible()
-    await expect(canvas.queryByTestId('sport-row-basketball')).toBeNull()
+    await expect(canvas.getByTestId('sport-row-basketball')).toBeVisible()
+    await expect(canvas.queryByTestId('sport-row-tennis')).toBeNull()
 
     await userEvent.clear(searchInput)
     await userEvent.type(searchInput, 'zzzz-none')
@@ -183,8 +184,17 @@ export const Step1All27Sports: StoryObj<typeof meta> = {
 
     assertNeutralPrimaryCta(canvas.getByTestId('first-run-primary-cta'), sport, scheme)
 
+    await expect(canvas.getByText('Popular')).toBeVisible()
     const radios = canvas.getAllByRole('radio')
     expect(radios).toHaveLength(ALL_SPORTS.length)
+    expect(radios.slice(0, 6).map((row) => row.getAttribute('data-testid'))).toEqual([
+      'sport-row-basketball',
+      'sport-row-soccer',
+      'sport-row-football',
+      'sport-row-baseball',
+      'sport-row-volleyball',
+      'sport-row-track-sprints-jumps',
+    ])
     await expect(canvas.getByTestId(`sport-row-${sport}`)).toHaveAttribute('aria-checked', 'true')
   },
 }
@@ -204,28 +214,25 @@ export const Step2FirstGame: StoryObj<typeof meta> = {
       `When is your ${expectedEvent}?`,
     )
 
-    const pickDateChoice = canvas.getByTestId('season-choice-date')
     const noSeasonChoice = canvas.getByTestId('season-choice-none')
-    await expect(pickDateChoice).toHaveAttribute('aria-checked', 'true')
+    await expect(canvas.queryByTestId('season-choice-date')).toBeNull()
     await expect(noSeasonChoice).toHaveAttribute('aria-checked', 'false')
+    await expect(canvas.getByTestId('season-calendar')).toBeVisible()
     await expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sat, May 15')
 
-    await userEvent.click(canvas.getByTestId('season-day-next'))
+    await userEvent.click(canvas.getByTestId('season-day-2027-05-16'))
     await waitFor(() =>
       expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sun, May 16'),
-    )
-    await userEvent.click(canvas.getByTestId('season-day-prev'))
-    await waitFor(() =>
-      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sat, May 15'),
     )
 
     await userEvent.click(noSeasonChoice)
     await waitFor(() => expect(noSeasonChoice).toHaveAttribute('aria-checked', 'true'))
-    await expect(canvas.queryByTestId('season-date-card')).toBeNull()
+    await expect(canvas.queryByTestId('season-date-display')).toBeNull()
 
-    await userEvent.click(pickDateChoice)
-    await waitFor(() => expect(pickDateChoice).toHaveAttribute('aria-checked', 'true'))
-    await expect(canvas.getByTestId('season-date-card')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('season-day-2027-05-15'))
+    await waitFor(() =>
+      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sat, May 15'),
+    )
     assertNoForbiddenCopy(canvasElement)
   },
 }
@@ -247,31 +254,32 @@ export const Step3TrainingDays: StoryObj<typeof meta> = {
 
     await expect(monday).toHaveAttribute('aria-pressed', 'true')
     await expect(tuesday).toHaveAttribute('aria-pressed', 'false')
-    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 days a week')
+    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 sessions a week')
+    await expect(canvas.getByTestId('training-days-list')).toHaveTextContent('Mon / Wed / Fri')
 
-    // Click toggles Tuesday on (transparent face, marker border/label only).
     await userEvent.click(tuesday)
     await waitFor(() => expect(tuesday).toHaveAttribute('aria-pressed', 'true'))
-    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('4 days a week')
+    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('4 sessions a week')
     expect(window.getComputedStyle(tuesday).backgroundColor).toBe('rgba(0, 0, 0, 0)')
 
-    // Single-fire Space toggles Tuesday back off.
     tuesday.focus()
     await userEvent.keyboard(' ')
     await waitFor(() => expect(tuesday).toHaveAttribute('aria-pressed', 'false'))
-    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 days a week')
-
-    // Unselecting all days disables the primary CTA; re-select M/W/F for clean screenshot.
-    await userEvent.click(monday)
-    await userEvent.click(wednesday)
-    await userEvent.click(friday)
-    await waitFor(() => expect(cta).toHaveAttribute('aria-disabled', 'true'))
+    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 sessions a week')
 
     await userEvent.click(monday)
     await userEvent.click(wednesday)
+    await waitFor(() => expect(friday).toHaveAttribute('aria-pressed', 'true'))
+    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('1 session a week')
     await userEvent.click(friday)
-    await waitFor(() => expect(cta).not.toHaveAttribute('aria-disabled', 'true'))
-    await expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 days a week')
+    await expect(friday).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(monday)
+    await userEvent.click(wednesday)
+    await waitFor(() =>
+      expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 sessions a week'),
+    )
+    await expect(cta).not.toHaveAttribute('aria-disabled', 'true')
     assertNoForbiddenCopy(canvasElement)
   },
 }

@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { ChevronRight } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { ChevronRight, ExternalLink } from '@tamagui/lucide-icons'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { SPACE } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -16,6 +16,9 @@ import {
 
 export const RECORD_ROW_MIN_HEIGHT = 52
 
+/** A lucide icon. Bare, 18pt, words at the muted opacity. No tile. */
+type RowIcon = React.ComponentType<{ size?: number; color?: ColorTokens }>
+
 export interface RecordRowProps {
   label: string
   supporting?: string
@@ -24,6 +27,10 @@ export interface RecordRowProps {
   numericValue?: boolean
   /** Value at full opacity (a number the athlete lifts) rather than muted. */
   strongValue?: boolean
+  /** Leading icon for a row that opens something. Fact rows leave this off. */
+  icon?: RowIcon
+  /** A web page: the trailing mark is an external link, and VoiceOver says so. */
+  external?: boolean
   onPress?: () => void
   /** Set when the row opens a section in place. */
   expanded?: boolean
@@ -32,9 +39,9 @@ export interface RecordRowProps {
 }
 
 /**
- * One grouped-list row: label (and optional supporting line) on the left,
- * an optional value and a chevron on the right. Pressable rows are buttons
- * with a 52pt target. Paint is the words colour only.
+ * One grouped-list row: an optional bare icon, the label (and optional
+ * supporting line) on the left, an optional value and a chevron on the right.
+ * Pressable rows are buttons with a 52pt target. Paint is the words colour only.
  */
 export function RecordRow({
   label,
@@ -42,12 +49,18 @@ export function RecordRow({
   value,
   numericValue = false,
   strongValue = false,
+  icon: Icon,
+  external = false,
   onPress,
   expanded,
   accessibilityLabel,
   testID,
 }: RecordRowProps) {
   const roles = useSystemRoles()
+  const Trail = external ? ExternalLink : ChevronRight
+  const spoken =
+    accessibilityLabel ??
+    (external ? `${label}, opens in browser` : value ? `${label}, ${value}` : label)
 
   const content = (
     <XStack
@@ -58,6 +71,17 @@ export function RecordRow({
       py="$2.5"
       pointerEvents={onPress ? 'none' : 'auto'}
     >
+      {Icon ? (
+        <YStack
+          testID={`${testID}-icon`}
+          opacity={MUTED_OPACITY}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <Icon size={18} color={roles.words} />
+        </YStack>
+      ) : null}
       <YStack flex={1} shrink={1} gap="$0.5">
         {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
         <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
@@ -83,12 +107,13 @@ export function RecordRow({
       ) : null}
       {onPress ? (
         <YStack
+          testID={`${testID}-trail`}
           opacity={MUTED_OPACITY}
           accessible={false}
           importantForAccessibility="no-hide-descendants"
           aria-hidden
         >
-          <ChevronRight size={16} color={roles.words} />
+          <Trail size={16} color={roles.words} />
         </YStack>
       ) : null}
     </XStack>
@@ -105,7 +130,7 @@ export function RecordRow({
       accessibilityRole="button"
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       aria-expanded={expanded}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
+      accessibilityLabel={spoken}
       style={({ pressed }) => ({
         minHeight: RECORD_ROW_MIN_HEIGHT,
         opacity: pressed ? MUTED_OPACITY : 1,

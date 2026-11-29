@@ -418,15 +418,25 @@ export const Profile: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('profile'), theme.instrumentBackground.hex)
 
-    await expect(canvas.getByTestId('profile-name')).toHaveTextContent('Jordan Lee')
-    await expect(canvas.getByTestId('profile-sport-value')).toHaveTextContent(SPORT_DISPLAY_NAMES[sport])
-    await expect(canvas.getByTestId('profile-phase-value')).toHaveTextContent('Build')
-    await expect(canvas.getByTestId('profile-week-value')).toHaveTextContent('4')
-    await expect(canvas.getByTestId('profile-training-value')).toHaveTextContent('3 a week')
+    await expect(canvas.getByTestId('profile-title')).toHaveTextContent('Jordan Lee')
+    await expect(canvas.getByTestId('profile-supporting')).toHaveTextContent(
+      `Novice · ${SPORT_DISPLAY_NAMES[sport]}`,
+    )
+    await expect(canvas.getByTestId('profile-phase')).toHaveTextContent('Build')
+    await expect(canvas.getByTestId('profile-week')).toHaveTextContent('Week 4')
+    await expect(canvas.getByTestId('profile-category-value')).toHaveTextContent('Power')
+    await expect(canvas.getByTestId('profile-training-days-value')).toHaveTextContent('3 a week')
     await expect(canvas.getByTestId('profile-experience-value')).toHaveTextContent('1–2 years')
     await expect(canvas.getByTestId('profile-max-back_squat-label')).toHaveTextContent('Back squat')
-    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('135 lb')
-    for (const label of ['Training Science', 'Understand your program', 'App settings']) {
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('135')
+    for (const label of [
+      'Training Science',
+      'Understand your program',
+      'Rate AsraFit',
+      'Report a bug',
+      'Request a feature',
+      'App settings',
+    ]) {
       await expect(canvas.getByText(label)).toBeVisible()
     }
 
@@ -498,21 +508,22 @@ export const TrainingScience: Story = {
         hexToRgbString(theme.instrumentBackground.hex),
       )
     }
-    await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent('1 · Build')
-    await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent('2 · Train')
-    await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent('3 · Sharpen')
+    await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent('Build')
+    await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent('Train')
+    await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent('Sharpen')
+    await expect(canvas.getByText('60–75%')).toBeVisible()
     const row = canvas.getByTestId('training-science-numbers-row')
     await expect(row).toHaveTextContent('Understanding your numbers')
-    expect(canvas.queryByText('The most weight you can lift once, with good form.')).toBeNull()
+    expect(canvas.queryByText('What is 1RM?')).toBeNull()
     await userEvent.click(row)
-    await expect(canvas.getByText('The most weight you can lift once, with good form.')).toBeVisible()
+    await expect(canvas.getByText('What is 1RM?')).toBeVisible()
     await expect(canvas.getByTestId('training-science-numbers-body-prescription')).toHaveTextContent(
-      '4 × 8 @ 100 lb',
+      '4 × 8 @ 135 lb',
     )
     await userEvent.click(row)
-    await waitFor(() =>
-      expect(canvas.queryByText('The most weight you can lift once, with good form.')).toBeNull(),
-    )
+    await waitFor(() => expect(canvas.queryByText('What is 1RM?')).toBeNull())
+    // Opening the section scrolls it into view. The shot is the resting page.
+    canvas.getByTestId('training-science-scroll').scrollTop = 0
     blurActive(canvasElement.ownerDocument)
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
   },
@@ -554,20 +565,18 @@ export const Settings: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('settings'), theme.instrumentBackground.hex)
 
-    for (const label of ['Appearance', 'Training', 'Account']) {
+    for (const label of ['Privacy', 'Use with Claude', 'Support & legal', 'Account']) {
       await expect(canvas.getByText(label)).toBeVisible()
     }
-    await expect(canvas.getByTestId('settings-theme-value')).toHaveTextContent(
-      scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard',
-    )
-    await expect(canvas.getByTestId('settings-sport-value')).toHaveTextContent(SPORT_DISPLAY_NAMES[sport])
-    await expect(canvas.getByTestId('settings-training-days-value')).toHaveTextContent('3 a week')
+    await expect(canvas.getByTestId('settings-address')).toHaveTextContent('https://example.convex.site/mcp')
+    await expect(canvas.getByTestId('settings-analytics-value')).toHaveTextContent('On')
     // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
-    expect(window.getComputedStyle(canvas.getByTestId('settings-sport-label')).textAlign).toBe('left')
+    expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe('left')
     expect(canvasElement.textContent ?? '').not.toMatch(/upgrade|% off|free trial/i)
 
     const del = canvas.getByTestId('settings-delete-account')
-    expect(window.getComputedStyle(del).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    await expect(del).toHaveTextContent('Delete account')
+    expect(window.getComputedStyle(del).backgroundColor).not.toBe(hexToRgbString(theme.button.hex))
     // Settings carries no filled button at all.
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     expect(

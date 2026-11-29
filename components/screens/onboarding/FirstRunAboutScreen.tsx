@@ -2,7 +2,9 @@ import React from 'react'
 import { YStack } from 'tamagui'
 import {
   AGE_GROUP_CHOICES,
+  DEFAULT_TRAINING_DAYS,
   YEARS_CHOICES,
+  intakeRings,
   type YearsChoice,
 } from '../../../lib/firstRun'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -15,6 +17,8 @@ export interface FirstRunAboutScreenProps {
   scheme: Scheme
   ageGroup?: AgeGroup
   years?: YearsChoice
+  /** Days already chosen, so their marks stay on the play. */
+  trainingDays?: readonly number[]
   onSelectAgeGroup: (ageGroup: AgeGroup) => void
   onSelectYears: (years: YearsChoice) => void
   onContinue: () => void
@@ -32,6 +36,7 @@ export function FirstRunAboutScreen({
   scheme,
   ageGroup,
   years,
+  trainingDays = DEFAULT_TRAINING_DAYS,
   onSelectAgeGroup,
   onSelectYears,
   onContinue,
@@ -46,6 +51,8 @@ export function FirstRunAboutScreen({
       scheme={scheme}
       step={4}
       boardVariant="stage4"
+      dayMarks={trainingDays}
+      rings={intakeRings(ageGroup, years)}
       title="Tell us about your training"
       supporting="Sets your starting intensity and volume."
       primaryLabel="See your play"

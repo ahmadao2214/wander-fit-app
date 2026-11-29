@@ -2,21 +2,18 @@ import React from 'react'
 import { Platform, Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import { DAY_FULL, DAY_SHORT, WEEK_ORDER, daysSummary } from '../../../lib/firstRunStory'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import { MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
 
 /** Weekdays in Monday-first order mapped to `0 = Sunday … 6 = Saturday` (`completeIntake`). */
-export const TRAINING_WEEKDAYS = [
-  { day: 1, short: 'M', full: 'Monday' },
-  { day: 2, short: 'T', full: 'Tuesday' },
-  { day: 3, short: 'W', full: 'Wednesday' },
-  { day: 4, short: 'T', full: 'Thursday' },
-  { day: 5, short: 'F', full: 'Friday' },
-  { day: 6, short: 'S', full: 'Saturday' },
-  { day: 0, short: 'S', full: 'Sunday' },
-] as const
+export const TRAINING_WEEKDAYS = WEEK_ORDER.map((day) => ({
+  day,
+  short: DAY_SHORT[day].slice(0, 1),
+  full: DAY_FULL[day],
+}))
 
 export interface FirstRunDaysScreenProps {
   sport: Sport | string
@@ -29,15 +26,10 @@ export interface FirstRunDaysScreenProps {
   testID?: string
 }
 
-function formatDayCount(count: number): string {
-  if (count === 0) return 'Select at least 1 day to continue'
-  if (count === 1) return '1 day a week'
-  return `${count} days a week`
-}
-
 /**
- * First Run Step 3 of 5: interactive 7-day weekly training selector.
- * Selected days use a 2px `marker` border and bold `marker` label (never a filled `marker` button).
+ * First Run Step 3 of 5. Monday, Wednesday, and Friday start on.
+ * A selected day is a marker outline, never a filled marker.
+ * The last selected day stays on.
  */
 export function FirstRunDaysScreen({
   sport,
@@ -52,13 +44,15 @@ export function FirstRunDaysScreen({
   const roles = systemRoles(slug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const selectedSet = new Set(trainingDays)
+  const summary = daysSummary(trainingDays)
 
   const toggleDay = (day: number) => {
     if (selectedSet.has(day)) {
+      if (trainingDays.length === 1) return
       onChangeTrainingDays(trainingDays.filter((d) => d !== day))
-    } else {
-      onChangeTrainingDays([...trainingDays, day].sort((a, b) => a - b))
+      return
     }
+    onChangeTrainingDays([...trainingDays, day].sort((a, b) => a - b))
   }
 
   return (
@@ -67,6 +61,7 @@ export function FirstRunDaysScreen({
       scheme={scheme}
       step={3}
       boardVariant="stage3"
+      dayMarks={trainingDays}
       title="Which days can you train?"
       supporting="Pick the days that fit your week."
       primaryLabel="Continue"
@@ -75,12 +70,13 @@ export function FirstRunDaysScreen({
       onBack={onBack}
       testID={testID}
     >
-      <YStack gap="$3">
-        <XStack gap="$2" testID="training-days-grid">
+      <YStack gap="$4" items="center">
+        <XStack gap="$1.5" width="100%" testID="training-days-grid">
           {TRAINING_WEEKDAYS.map((item) => {
             const selected = selectedSet.has(item.day)
             const borderColor = selected ? roles.marker : mutedColor
             const labelColor = selected ? roles.marker : roles.words
+            const lastDay = selected && trainingDays.length === 1
 
             const webProps =
               Platform.OS === 'web'
@@ -101,13 +97,15 @@ export function FirstRunDaysScreen({
                 accessibilityRole="button"
                 accessibilityLabel={item.full}
                 accessibilityState={{ selected }}
+                accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
                 aria-pressed={selected}
                 {...webProps}
                 onPress={() => toggleDay(item.day)}
                 style={({ pressed }) => ({
                   flex: 1,
                   minWidth: 44,
-                  minHeight: 48,
+                  minHeight: 112,
+                  height: 112,
                   borderRadius: RADIUS_ROLES.container,
                   borderWidth: selected ? 2 : 1,
                   borderColor: String(borderColor),
@@ -122,8 +120,8 @@ export function FirstRunDaysScreen({
                   <Text
                     testID={`day-toggle-${item.day}-label`}
                     fontFamily="$body"
-                    fontSize={TYPE_SCALE.body.size}
-                    lineHeight={TYPE_SCALE.body.lineHeight}
+                    fontSize={TYPE_SCALE.section.size}
+                    lineHeight={TYPE_SCALE.section.lineHeight}
                     fontWeight={selected ? '700' : '500'}
                     color={labelColor}
                     selectable={false}
@@ -136,9 +134,12 @@ export function FirstRunDaysScreen({
           })}
         </XStack>
 
-        <Supporting numeric testID="training-days-summary">
-          {formatDayCount(trainingDays.length)}
-        </Supporting>
+        <YStack items="center" gap="$1">
+          <Body numeric fontWeight="600" testID="training-days-summary">
+            {summary.count}
+          </Body>
+          <Supporting testID="training-days-list">{summary.list}</Supporting>
+        </YStack>
       </YStack>
     </FirstRunShell>
   )

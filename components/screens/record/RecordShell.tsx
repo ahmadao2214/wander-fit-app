@@ -18,7 +18,7 @@ export interface RecordShellProps {
   scheme: Scheme
   /** `instrument` (default) paints `instrumentBackground`; `board` paints `boardSurface`. */
   ground?: 'instrument' | 'board'
-  /** The one Display title on the screen (rendered uppercase, as in Figma). */
+  /** The one Display title on the screen, in sentence case. */
   title: string
   /** One muted line under the title. */
   supporting?: string
@@ -94,7 +94,7 @@ function RecordShellInner({
             ) : null}
 
             <YStack gap="$1">
-              <Display testID={`${testID}-title`} textTransform="uppercase">
+              <Display testID={`${testID}-title`}>
                 {title}
               </Display>
               {supporting ? (

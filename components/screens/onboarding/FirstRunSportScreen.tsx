@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, TextInput, View as RNView } from 'react-native'
-import { Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
+import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
   ALL_SPORTS,
@@ -10,14 +10,30 @@ import {
   type SportSlug,
 } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import { SportIcon } from '../../sport-icon/SportIcon'
+import { SportMark } from '../../sport-icon/SportMark'
 import {
   MUTED_OPACITY,
+  Overline,
   Supporting,
   hexWithAlpha,
   systemRoles,
 } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
+
+/**
+ * The six sports the shipped first-run pins above the rest, in that order.
+ * Same set as `POPULAR_SPORTS` in `lib/firstRunStory.ts`.
+ */
+export const PINNED_SPORTS = [
+  'basketball',
+  'soccer',
+  'football',
+  'baseball',
+  'volleyball',
+  'track-sprints-jumps',
+] as const satisfies readonly SportSlug[]
+
+const PINNED = new Set<string>(PINNED_SPORTS)
 
 /** Clean display names for all 27 seeded sports in `ALL_SPORTS`. */
 export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
@@ -60,29 +76,32 @@ export interface FirstRunSportScreenProps {
   testID?: string
 }
 
-interface SportOptionRowProps {
+interface SportTileProps {
   slug: SportSlug
   displayName: string
   selected: boolean
   isTabStop: boolean
+  size: 'large' | 'small'
   markerColor: ColorTokens
   wordsColor: ColorTokens
   mutedColor: ColorTokens
-  boardSurfaceColor: ColorTokens
+  /** The surface behind the tile. The picked mark cuts its seams out in it. */
+  groundColor: ColorTokens
   onSelect: () => void
 }
 
-function SportOptionRow({
+function SportTile({
   slug,
   displayName,
   selected,
   isTabStop,
+  size,
   markerColor,
   wordsColor,
   mutedColor,
-  boardSurfaceColor,
+  groundColor,
   onSelect,
-}: SportOptionRowProps) {
+}: SportTileProps) {
   const rowRef = useRef<unknown>(null)
   const borderColor: ColorTokens = selected ? markerColor : mutedColor
   const labelColor: ColorTokens = selected ? markerColor : wordsColor
@@ -147,67 +166,53 @@ function SportOptionRow({
       {...webProps}
       onPress={onSelect}
       style={({ pressed }) => ({
-        minHeight: 48,
-        paddingHorizontal: SPACE[3],
-        paddingVertical: SPACE[2.5],
-        borderRadius: RADIUS_ROLES.container,
+        width: '31.5%',
+        minHeight: size === 'large' ? 128 : 96,
+        paddingHorizontal: SPACE[1],
+        paddingVertical: SPACE[2],
+        borderRadius: size === 'large' ? 16 : 12,
         borderWidth: selected ? 2 : 1,
         borderColor: String(borderColor),
         backgroundColor: 'transparent',
-        opacity: pressed ? 0.82 : 1,
+        alignItems: 'center',
         justifyContent: 'center',
+        gap: 4,
+        opacity: pressed ? 0.82 : 1,
         cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
       })}
     >
-      <XStack gap="$3" items="center" pointerEvents="none">
-        <RNView
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-          style={{ flexShrink: 0 }}
-        >
-          <SportIcon
-            name={displayName}
-            size={28}
-            mode="still"
-            bg={boardSurfaceColor}
-            testID={`sport-icon-${slug}`}
-          />
-        </RNView>
-
+      <YStack items="center" gap="$1" pointerEvents="none">
+        {/* Line in the words colour; the picked sport is solid in the marker. */}
+        <SportMark
+          sport={slug}
+          size={size === 'large' ? 72 : 48}
+          finish={selected ? 'solid' : 'line'}
+          color={String(selected ? markerColor : wordsColor)}
+          ground={String(groundColor)}
+          testID={`sport-icon-${slug}`}
+        />
         <Text
           testID={`sport-row-${slug}-label`}
-          flex={1}
-          shrink={1}
           fontFamily="$body"
-          fontSize={TYPE_SCALE.body.size}
-          lineHeight={TYPE_SCALE.body.lineHeight}
+          fontSize={12}
+          lineHeight={15}
           fontWeight={selected ? '700' : '500'}
           color={labelColor}
+          text="center"
+          numberOfLines={2}
         >
           {displayName}
         </Text>
-
-        <YStack
-          width={20}
-          height={20}
-          rounded={10}
-          borderWidth={2}
-          borderColor={borderColor}
-          bg="transparent"
-          items="center"
-          justify="center"
-          shrink={0}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-        >
-          {selected ? (
-            <View width={10} height={10} rounded={5} bg={markerColor} />
-          ) : null}
-        </YStack>
-      </XStack>
+      </YStack>
     </Pressable>
+  )
+}
+
+function SportGrid({ children }: { children: React.ReactNode }) {
+  return (
+    <RNView style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
+      {children}
+    </RNView>
   )
 }
 
@@ -228,18 +233,28 @@ export function FirstRunSportScreen({
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [query, setQuery] = useState(initialQuery)
 
-  const filteredSports = useMemo(() => {
+  const matches = (slug: SportSlug, trimmed: string) => {
+    const name = SPORT_DISPLAY_NAMES[slug].toLowerCase()
+    return name.includes(trimmed) || slug.includes(trimmed)
+  }
+
+  const restSports = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    if (!trimmed) return [...ALL_SPORTS]
-    return ALL_SPORTS.filter((slug) => {
-      const name = SPORT_DISPLAY_NAMES[slug].toLowerCase()
-      return name.includes(trimmed) || slug.includes(trimmed)
-    })
+    const rest = ALL_SPORTS.filter((slug) => !PINNED.has(slug)).sort((a, b) =>
+      SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]),
+    )
+    if (!trimmed) return rest
+    return rest.filter((slug) => matches(slug, trimmed))
   }, [query])
 
+  const visibleSports = useMemo(
+    () => [...PINNED_SPORTS, ...restSports],
+    [restSports],
+  )
+
   const tabStopSlug = useMemo(() => {
-    return filteredSports.find((s) => s === selectedSlug) ?? filteredSports[0]
-  }, [filteredSports, selectedSlug])
+    return visibleSports.find((s) => s === selectedSlug) ?? visibleSports[0]
+  }, [visibleSports, selectedSlug])
 
   return (
     <FirstRunShell
@@ -254,7 +269,32 @@ export function FirstRunSportScreen({
       onBack={onBack}
       testID={testID}
     >
-      <YStack gap="$3">
+      <YStack
+        gap="$3"
+        role="radiogroup"
+        accessibilityLabel="Sports"
+        testID="sport-radio-group"
+      >
+        <Overline testID="sport-popular-label">Popular</Overline>
+        <SportGrid>
+          {PINNED_SPORTS.map((slug) => (
+            <SportTile
+              key={slug}
+              slug={slug}
+              displayName={SPORT_DISPLAY_NAMES[slug]}
+              selected={slug === selectedSlug}
+              isTabStop={slug === tabStopSlug}
+              size="large"
+              markerColor={roles.marker}
+              wordsColor={roles.words}
+              mutedColor={mutedColor}
+              groundColor={roles.boardSurface}
+              onSelect={() => onSelectSport(slug)}
+            />
+          ))}
+        </SportGrid>
+
+        <Overline testID="sport-all-label">All sports</Overline>
         <TextInput
           testID="sport-search-input"
           value={query}
@@ -280,33 +320,31 @@ export function FirstRunSportScreen({
             lineHeight: TYPE_SCALE.body.lineHeight,
           }}
         />
-
-        {filteredSports.length === 0 ? (
+        {restSports.length === 0 ? (
           <Supporting testID="sport-search-empty">
             No sports match that search.
           </Supporting>
         ) : (
-          <YStack
-            gap="$2"
-            role="radiogroup"
-            accessibilityLabel="Sports"
-            testID="sport-radio-group"
-          >
-            {filteredSports.map((slug) => (
-              <SportOptionRow
+          <SportGrid>
+            {restSports.map((slug) => (
+              <SportTile
                 key={slug}
                 slug={slug}
                 displayName={SPORT_DISPLAY_NAMES[slug]}
                 selected={slug === selectedSlug}
                 isTabStop={slug === tabStopSlug}
+                size="small"
                 markerColor={roles.marker}
                 wordsColor={roles.words}
                 mutedColor={mutedColor}
-                boardSurfaceColor={roles.boardSurface}
+                groundColor={roles.boardSurface}
                 onSelect={() => onSelectSport(slug)}
               />
             ))}
-          </YStack>
+            {Array.from({ length: (3 - (restSports.length % 3)) % 3 }, (_, i) => (
+              <RNView key={`pad-${i}`} style={{ width: '31.5%' }} />
+            ))}
+          </SportGrid>
         )}
       </YStack>
     </FirstRunShell>
