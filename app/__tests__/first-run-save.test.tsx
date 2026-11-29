@@ -1,7 +1,8 @@
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
-import { seasonStartForWeeks } from '../../lib/firstRun'
+import { resetRouter, router } from '../../jest/firstRunRouteMocks'
+import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -17,16 +18,22 @@ const mockClerk: {
 // The signed-in user the sheet sees through useUser
 let mockSignedIn: null | { primaryEmailAddress: { emailAddress: string } } = null
 const mockSignUp = {
-  create: jest.fn(async () => ({})),
-  prepareEmailAddressVerification: jest.fn(async () => ({})),
-  attemptEmailAddressVerification: jest.fn(async () => ({ status: 'complete', createdSessionId: 'sess_1', createdUserId: 'user_1' })),
+  create: jest.fn(async (_args: unknown) => ({})),
+  prepareEmailAddressVerification: jest.fn(async (_args: unknown) => ({})),
+  attemptEmailAddressVerification: jest.fn(async (_args: unknown) => ({
+    status: 'complete',
+    createdSessionId: 'sess_1',
+    createdUserId: 'user_1',
+  })),
 }
-const mockSetActive = jest.fn(async () => {
+const signIn = () => {
   mockClerk.user = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' }, fullName: 'Sam', firstName: 'Sam' }
-})
+}
+const mockSetActive = jest.fn(async (_args: unknown) => signIn())
+const mockStartSSOFlow = jest.fn()
 jest.mock('@clerk/clerk-expo', () => ({
   useSignUp: () => ({ isLoaded: true, signUp: mockSignUp, setActive: mockSetActive }),
-  useSSO: () => ({ startSSOFlow: jest.fn() }),
+  useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
   useUser: () => ({ user: mockSignedIn }),
   useClerk: () => mockClerk,
 }))
@@ -36,19 +43,29 @@ const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
 jest.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
+  useQuery: (fn: unknown) => {
+    const name = jest.requireActual('convex/server').getFunctionName(fn)
+    return name === 'sports:list' ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS : undefined
+  },
   useMutation: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
     return name === 'users:createUser' ? mockCreateUser : mockCompleteIntake
   },
 }))
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }))
-
-const mockReplace = jest.fn()
-const mockPush = jest.fn()
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }))
+jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}))
+jest.mock('lottie-react-native', () => {
+  const { View } = jest.requireActual('react-native')
+  return { __esModule: true, default: () => <View testID="lottie" /> }
+})
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 // eslint-disable-next-line import/first
-import { SavePlanSheet, programWelcomeParams } from '../../components/first-run/SavePlanSheet'
+import FirstRunReveal from '../(first-run)/reveal'
 
 const answers = {
   sportId: 'basketball',
@@ -57,31 +74,42 @@ const answers = {
   ageGroup: '14-17' as const,
   years: 'new' as const,
 }
-
-async function show() {
-  render(<SavePlanSheet open onOpenChange={jest.fn()} nextLabel="Tomorrow" />, { wrapper })
-  await act(async () => {})
-}
+const now = new Date()
+const NEXT = dayLabel(firstTrainingDate([1, 3, 5], now), now)
 
 const press = (id: string) =>
   act(async () => {
     fireEvent.press(screen.getByTestId(id))
   })
+const type = (id: string, text: string) =>
+  act(async () => {
+    fireEvent.changeText(screen.getByTestId(id), text)
+  })
+
+/** The reveal, with Save my plan pressed. */
+async function show() {
+  render(<FirstRunReveal />, { wrapper })
+  await act(async () => {})
+  await press('first-run-reveal-save-plan')
+}
+
+async function toAccountStep(email = 'a@b.co') {
+  await type('save-plan-email-input', email)
+  await press('save-plan-submit')
+}
 
 async function signUpWithEmail() {
-  await press('save-plan-email')
-  fireEvent.changeText(screen.getByTestId('save-plan-name'), 'Sam')
-  fireEvent.changeText(screen.getByTestId('save-plan-email-input'), 'a@b.co')
-  fireEvent.changeText(screen.getByTestId('save-plan-password'), 'long-enough-1')
+  await toAccountStep()
+  await type('save-plan-name', 'Sam')
+  await type('save-plan-password', 'long-enough-1')
   await press('save-plan-create')
-  await act(async () => {
-    fireEvent.changeText(screen.getByTestId('save-plan-code'), '424242')
-  })
+  await type('save-plan-code', '424242')
   await act(async () => {})
 }
 
 beforeEach(async () => {
   jest.clearAllMocks()
+  resetRouter()
   mockClerk.user = null
   mockSignedIn = null
   testDraft.reset()
@@ -90,9 +118,12 @@ beforeEach(async () => {
 })
 
 describe('Save your plan', () => {
-  it('offers email, with no skip and no role question', async () => {
+  it('opens on the designed choices, with no skip and no role question', async () => {
     await show()
-    expect(screen.getByTestId('save-plan-email')).toBeTruthy()
+    expect(screen.getByText('Save your plan')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-google')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-email-input')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-submit')).toBeTruthy()
     expect(screen.queryByText(/skip/i)).toBeNull()
     expect(screen.queryByText(/not now/i)).toBeNull()
     expect(screen.queryByText(/coach|trainer|role/i)).toBeNull()
@@ -100,11 +131,19 @@ describe('Save your plan', () => {
     expect(screen.queryByTestId('save-plan-apple')).toBeNull()
   })
 
+  it('checks the email before asking for anything else', async () => {
+    await show()
+    await toAccountStep('not-an-email')
+    expect(screen.getByTestId('save-plan-email-error').props.children).toBe('Enter a valid email address.')
+    expect(screen.queryByTestId('save-plan-name')).toBeNull()
+  })
+
   it('email sign-up creates the athlete, saves the program with firstLaunchAt, then clears the draft', async () => {
     await show()
     await signUpWithEmail()
 
     expect(mockSignUp.create).toHaveBeenCalledWith({ emailAddress: 'a@b.co', password: 'long-enough-1' })
+    expect(mockSignUp.attemptEmailAddressVerification).toHaveBeenCalledWith({ code: '424242' })
     expect(mockCreateUser).toHaveBeenCalledWith({ clerkId: 'user_1', email: 'a@b.co', name: 'Sam', role: 'client' })
     expect(mockCompleteIntake).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -117,7 +156,7 @@ describe('Save your plan', () => {
         firstLaunchAt: 1000,
       })
     )
-    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: 'Tomorrow' } })
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: NEXT } })
     expect(testDraft.current.current()).toBeNull()
     expect((await testDraft.reopen()).answers).toEqual({})
   })
@@ -126,7 +165,7 @@ describe('Save your plan', () => {
     mockCompleteIntake.mockResolvedValueOnce({ keptExistingProgram: true })
     await show()
     await signUpWithEmail()
-    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', kept: '1' } })
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', kept: '1' } })
   })
 
   it('keeps the draft and says so when saving fails', async () => {
@@ -134,52 +173,53 @@ describe('Save your plan', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     await show()
     await signUpWithEmail()
-    expect(screen.getByTestId('save-plan-error').props.children).toMatch(/couldn't save your plan/)
-    expect(mockReplace).not.toHaveBeenCalled()
+    expect(screen.getByTestId('save-plan-email-error').props.children).toMatch(/couldn't save your plan/)
+    expect(router.replace).not.toHaveBeenCalled()
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
 
-  it('labels name, email and password, with a show-password control', async () => {
+  it('labels the name and password, with a show-password control', async () => {
     await show()
-    await press('save-plan-email')
+    await toAccountStep()
+    expect(screen.getByText('Create your account for a@b.co.')).toBeTruthy()
     expect(screen.getByTestId('save-plan-name').props.accessibilityLabel).toBe('First name')
-    expect(screen.getByTestId('save-plan-email-input').props.accessibilityLabel).toBe('Email')
     expect(screen.getByTestId('save-plan-password').props.accessibilityLabel).toBe('Password')
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(true)
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Show password'))
-    })
+    await press('save-plan-show-password')
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(false)
   })
 
   it('shows field errors next to the fields', async () => {
     await show()
-    await press('save-plan-email')
+    await toAccountStep()
     await press('save-plan-create')
     expect(screen.getByText('Enter your first name.')).toBeTruthy()
-    expect(screen.getByText('Enter your email.')).toBeTruthy()
+    expect(screen.getByText('Choose a password of at least 8 characters.')).toBeTruthy()
     expect(mockSignUp.create).not.toHaveBeenCalled()
   })
 
-  it('lets a signed-in athlete switch to a different account', async () => {
+  it('saves to the signed-in account, or lets the athlete switch', async () => {
     mockSignedIn = { primaryEmailAddress: { emailAddress: 'wrong@b.co' } }
+    signIn()
     await show()
     expect(screen.getByText('Signed in as wrong@b.co')).toBeTruthy()
+    expect(screen.queryByTestId('save-plan-google')).toBeNull()
     await press('save-plan-switch-account')
     expect(mockClerk.signOut).toHaveBeenCalled()
     expect(mockCompleteIntake).not.toHaveBeenCalled()
+    await press('save-plan-signed-in')
+    expect(mockCompleteIntake).toHaveBeenCalled()
   })
 
   it('goes back to fix a mistyped email after the code is sent', async () => {
-    await testDraft.seed({ answers, lastStep: 'reveal' })
     await show()
-    await press('save-plan-email')
-    fireEvent.changeText(screen.getByTestId('save-plan-name'), 'Sam')
-    fireEvent.changeText(screen.getByTestId('save-plan-email-input'), 'a@b.cm')
-    fireEvent.changeText(screen.getByTestId('save-plan-password'), 'long-enough-1')
+    await toAccountStep('a@b.cm')
+    await type('save-plan-name', 'Sam')
+    await type('save-plan-password', 'long-enough-1')
     await press('save-plan-create')
+    expect(screen.getByText('Check your email')).toBeTruthy()
     await press('save-plan-change-email')
-    fireEvent.changeText(screen.getByTestId('save-plan-email-input'), 'a@b.co')
+    await toAccountStep('a@b.co')
     await press('save-plan-create')
     expect(mockSignUp.create).toHaveBeenLastCalledWith(expect.objectContaining({ emailAddress: 'a@b.co' }))
   })
@@ -193,14 +233,11 @@ describe('Save your plan', () => {
         })
     )
     await show()
-    await press('save-plan-email')
-    fireEvent.changeText(screen.getByTestId('save-plan-name'), 'Sam')
-    fireEvent.changeText(screen.getByTestId('save-plan-email-input'), 'a@b.co')
-    fireEvent.changeText(screen.getByTestId('save-plan-password'), 'long-enough-1')
+    await toAccountStep()
+    await type('save-plan-name', 'Sam')
+    await type('save-plan-password', 'long-enough-1')
     await press('save-plan-create')
-    await act(async () => {
-      fireEvent.changeText(screen.getByTestId('save-plan-code'), '424242')
-    })
+    await type('save-plan-code', '424242')
     expect(screen.queryByTestId('save-plan-change-email')).toBeNull()
     await act(async () => finishVerify())
   })
@@ -208,20 +245,24 @@ describe('Save your plan', () => {
   it('offers sign-in when the email already has an account', async () => {
     mockSignUp.create.mockRejectedValueOnce({ errors: [{ code: 'form_identifier_exists' }] })
     await show()
-    await press('save-plan-email')
-    fireEvent.changeText(screen.getByTestId('save-plan-name'), 'Sam')
-    fireEvent.changeText(screen.getByTestId('save-plan-email-input'), 'a@b.co')
-    fireEvent.changeText(screen.getByTestId('save-plan-password'), 'long-enough-1')
+    await toAccountStep()
+    await type('save-plan-name', 'Sam')
+    await type('save-plan-password', 'long-enough-1')
     await press('save-plan-create')
     await press('save-plan-sign-in')
-    expect(mockPush).toHaveBeenCalledWith('/(auth)/sign-in')
+    expect(router.push).toHaveBeenCalledWith('/(auth)/sign-in')
   })
-})
 
-describe('programWelcomeParams', () => {
-  it('marks the first visit, with Day 1’s day or the kept-program note', () => {
-    expect(programWelcomeParams(false, 'Tomorrow')).toEqual({ welcome: '1', next: 'Tomorrow' })
-    expect(programWelcomeParams(false)).toEqual({ welcome: '1' })
-    expect(programWelcomeParams(true, 'Tomorrow')).toEqual({ welcome: '1', kept: '1' })
+  it('saves straight after Google sign-in', async () => {
+    mockStartSSOFlow.mockImplementationOnce(async () => ({
+      createdSessionId: 'sess_g',
+      setActive: async () => signIn(),
+      signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
+    }))
+    await show()
+    await press('save-plan-google')
+    expect(mockStartSSOFlow).toHaveBeenCalledWith(expect.objectContaining({ strategy: 'oauth_google' }))
+    expect(mockCompleteIntake).toHaveBeenCalled()
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: NEXT } })
   })
 })

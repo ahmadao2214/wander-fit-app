@@ -1,24 +1,31 @@
+import { Platform } from 'react-native'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Theme } from 'tamagui'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
-import { useIntakeMotion } from '../../components/first-run/useIntakeMotion'
-import { PAGE_TURN_MS } from '../../components/first-run/intakeMotion'
-import { NIGHT } from '../../lib/firstRunStory'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { FIRST_RUN_SCHEME } from '../../lib/firstRunScreens'
+import { DEFAULT_SPORT, sportTheme } from '../../lib/sportTokens'
+
+/** Between questions: a slide on iOS, a crossfade on web, nothing with Reduce Motion. */
+export function pageTurn(platform: string, reduced: boolean | null): 'slide_from_right' | 'fade' | 'none' {
+  if (reduced !== false) return 'none'
+  return platform === 'web' ? 'fade' : 'slide_from_right'
+}
 
 /**
- * The First Run: four question screens with no account, the reveal, then
- * "Save your plan". Public. The root index keeps signed-in athletes with a
- * program out; the layout itself doesn't redirect, because the program is
- * saved from inside the reveal and the athlete then lands on the Program tab.
+ * The First Run: the opening screen, four questions with no account, the
+ * reveal, then "Save your plan". Public. The root index keeps signed-in
+ * athletes with a program out; the layout itself doesn't redirect, because the
+ * program is saved from inside the reveal and the athlete then lands on the
+ * Program tab.
  *
- * Always game night (dark), whatever the phone's theme. Questions turn like
- * pages on iOS (the old page slides left and darkens), crossfade on web, and
- * swap instantly with Reduce Motion.
+ * Always the chalkboard scheme, whatever the phone's theme. Each screen paints
+ * its own ground; the stack's ground only shows between pages.
  */
 export default function FirstRunLayout() {
-  const motion = useIntakeMotion()
-  const animation = motion.pageTurn === 'slide' ? 'slide_from_right' : motion.pageTurn === 'fade' ? 'fade' : 'none'
+  const reduced = useReducedMotion()
+  const ground = sportTheme(DEFAULT_SPORT, FIRST_RUN_SCHEME).instrumentBackground.hex
 
   return (
     <Theme name="dark">
@@ -30,9 +37,8 @@ export default function FirstRunLayout() {
         <Stack
           screenOptions={{
             headerShown: false,
-            animation,
-            animationDuration: PAGE_TURN_MS,
-            contentStyle: { backgroundColor: NIGHT.ink },
+            animation: pageTurn(Platform.OS, reduced),
+            contentStyle: { backgroundColor: ground },
           }}
         >
           <Stack.Screen name="index" />
