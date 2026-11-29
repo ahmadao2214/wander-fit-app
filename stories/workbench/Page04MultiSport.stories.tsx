@@ -7,6 +7,7 @@ import { boardAccessibilityLabel } from '../../lib/sportBoards'
 import { sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
+import { PROGRAM } from './fixtures/todayProgram'
 
 /**
  * Page 04 · Multi-Sport Boards. The sport is fixed per story (soccer, track);
@@ -61,7 +62,7 @@ function RevealStory({ sport }: { sport: SportSlug }) {
 
 function ProgramStory({ sport }: { sport: SportSlug }) {
   const { scheme } = useFrame()
-  return <ProgramScreen sport={sport} scheme={scheme} testID={`program-${sport}`} />
+  return <ProgramScreen sport={sport} scheme={scheme} testID={`program-${sport}`} {...PROGRAM} />
 }
 
 async function playReveal(canvasElement: HTMLElement, sport: SportSlug, scheme: Scheme) {

@@ -18,8 +18,12 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import { DoneWord, IconControl, ListCard, MIN_TOUCH, Segmented, TrainingScreen } from './TrainingParts'
-import { SAMPLE_WEEK, type ScheduleDay } from './trainingSample'
+import type { ScheduleDay, WeekScheduleData } from '../../../lib/trainingScreens'
+import { DoneWord, IconControl, ListCard, MIN_TOUCH, ROW_PRESS, Segmented, TrainingScreen } from './TrainingParts'
+
+/** The helper line, and the one shown while a workout is picked up. */
+export const WEEK_HELPER = 'Tap Move, then tap the day you want.'
+export const WEEK_MOVING_HELPER = 'Tap a free day to move this workout there.'
 
 export type ScheduleView = 'week' | 'month'
 
@@ -116,11 +120,13 @@ function DayRow({
   entry,
   onMove,
   onOpen,
+  onDrop,
   testID,
 }: {
   entry: ScheduleDay
   onMove?: () => void
   onOpen?: () => void
+  onDrop?: () => void
   testID: string
 }) {
   const roles = useSystemRoles()
@@ -143,21 +149,31 @@ function DayRow({
     return (
       <XStack gap="$2" testID={rowID}>
         <DayLabel day={entry.day} date={entry.date} isToday={false} />
-        <YStack
-          flex={1}
-          minH={64}
-          px="$3"
-          rounded={RADIUS_ROLES.container}
-          borderWidth={1}
-          borderStyle="dashed"
-          borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
-          items="center"
-          justify="center"
+        <Pressable
+          onPress={onDrop}
+          disabled={!onDrop}
+          accessibilityRole="button"
+          accessibilityLabel={entry.hint}
+          testID={`${rowID}-drop`}
+          style={{ ...ROW_PRESS, flex: 1 }}
         >
-          <Supporting text="center" testID={`${rowID}-hint`}>
-            {entry.hint}
-          </Supporting>
-        </YStack>
+          <YStack
+            flex={1}
+            minH={64}
+            px="$3"
+            rounded={RADIUS_ROLES.container}
+            borderWidth={1}
+            borderStyle="dashed"
+            borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+            items="center"
+            justify="center"
+            pointerEvents="none"
+          >
+            <Supporting text="center" testID={`${rowID}-hint`}>
+              {entry.hint}
+            </Supporting>
+          </YStack>
+        </Pressable>
       </XStack>
     )
   }
@@ -213,12 +229,19 @@ function DayRow({
   )
 }
 
-export interface ProgramWeekScheduleScreenProps {
+export interface ProgramWeekScheduleScreenProps extends WeekScheduleData {
   sport?: Sport | string
   scheme?: Scheme
   onBack?: () => void
   onChangeView?: (view: ScheduleView) => void
-  onMoveWorkout?: () => void
+  onPreviousWeek?: () => void
+  onNextWeek?: () => void
+  /** Pick up a session to move it. */
+  onMoveWorkout?: (day: ScheduleDay) => void
+  /** Put the picked-up session on this free day. */
+  onDropOnDay?: (day: ScheduleDay) => void
+  onCancelMove?: () => void
+  onOpenWorkout?: (day: ScheduleDay) => void
   onSelectTab?: (tab: SystemTabId) => void
   testID?: string
 }
@@ -226,9 +249,18 @@ export interface ProgramWeekScheduleScreenProps {
 function ProgramWeekScheduleInner({
   sport,
   scheme,
+  title,
+  supporting,
+  days,
+  moving = false,
   onBack,
   onChangeView,
+  onPreviousWeek,
+  onNextWeek,
   onMoveWorkout,
+  onDropOnDay,
+  onCancelMove,
+  onOpenWorkout,
   onSelectTab,
   testID,
 }: Required<Pick<ProgramWeekScheduleScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -245,17 +277,31 @@ function ProgramWeekScheduleInner({
       <YStack gap="$3">
         <ScheduleTopBar view="week" onChangeView={onChangeView} onBack={onBack} testID={testID} />
         <PeriodNavigator
-          title="Nov 22 – 28, 2026"
-          supporting="Week 4 of 4"
+          title={title}
+          supporting={supporting}
           unit="week"
+          onPrevious={onPreviousWeek}
+          onNext={onNextWeek}
           testID={testID}
         />
-        <Caption testID={`${testID}-helper`}>Hold and drag a workout to move it, or tap Move.</Caption>
+        <XStack items="center" justify="space-between" gap="$3">
+          <Caption flex={1} testID={`${testID}-helper`}>
+            {moving ? WEEK_MOVING_HELPER : WEEK_HELPER}
+          </Caption>
+          {moving ? <TextAction label="Cancel" onPress={onCancelMove} testID={`${testID}-cancel-move`} /> : null}
+        </XStack>
       </YStack>
 
       <YStack gap="$2" testID={`${testID}-days`}>
-        {SAMPLE_WEEK.map((entry) => (
-          <DayRow key={entry.date} entry={entry} onMove={onMoveWorkout} testID={testID} />
+        {days.map((entry) => (
+          <DayRow
+            key={entry.key}
+            entry={entry}
+            onMove={onMoveWorkout ? () => onMoveWorkout(entry) : undefined}
+            onOpen={onOpenWorkout ? () => onOpenWorkout(entry) : undefined}
+            onDrop={onDropOnDay ? () => onDropOnDay(entry) : undefined}
+            testID={testID}
+          />
         ))}
       </YStack>
     </TrainingScreen>
@@ -263,8 +309,8 @@ function ProgramWeekScheduleInner({
 }
 
 /**
- * Program week schedule (Instrument). No play. A static view of the week with
- * today's workout lifted to move; it is not a working drag system.
+ * Program week schedule (Instrument). No play. The calendar week, Sunday to
+ * Saturday. Today's session can be picked up with Move and put on a free day.
  */
 export function ProgramWeekScheduleScreen({
   sport = DEFAULT_SPORT,

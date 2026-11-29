@@ -15,8 +15,11 @@ import {
   type SystemTabId,
 } from '../../system'
 import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import type { MonthScheduleData } from '../../../lib/trainingScreens'
 import { PeriodNavigator, ScheduleTopBar, type ScheduleView } from './ProgramWeekScheduleScreen'
-import { SAMPLE_MONTH, SAMPLE_WORKOUT, WEEKDAY_LETTERS, WEEKDAY_NAMES } from './trainingSample'
+
+const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 const CELL_HEIGHT = 60
 const CELL_WIDTH = `${100 / 7}%` as const
@@ -24,11 +27,11 @@ const TODAY_RING = 36
 
 type Cell = { date: number; weekday: number } | null
 
-function monthWeeks(): Cell[][] {
+function monthWeeks(month: Pick<MonthScheduleData, 'firstWeekday' | 'days'>): Cell[][] {
   const cells: Cell[] = []
-  for (let i = 0; i < SAMPLE_MONTH.firstWeekday; i++) cells.push(null)
-  for (let date = 1; date <= SAMPLE_MONTH.days; date++) {
-    cells.push({ date, weekday: (SAMPLE_MONTH.firstWeekday + date - 1) % 7 })
+  for (let i = 0; i < month.firstWeekday; i++) cells.push(null)
+  for (let date = 1; date <= month.days; date++) {
+    cells.push({ date, weekday: (month.firstWeekday + date - 1) % 7 })
   }
   while (cells.length % 7 !== 0) cells.push(null)
   const weeks: Cell[][] = []
@@ -36,17 +39,16 @@ function monthWeeks(): Cell[][] {
   return weeks
 }
 
-function DayCell({ cell, testID }: { cell: Cell; testID: string }) {
+function DayCell({ cell, month, testID }: { cell: Cell; month: MonthScheduleData; testID: string }) {
   const roles = useSystemRoles()
   if (!cell) return <YStack width={CELL_WIDTH} minH={CELL_HEIGHT} />
 
   const { date, weekday } = cell
-  const isToday = date === SAMPLE_MONTH.today
-  const isDone = SAMPLE_MONTH.done.includes(date)
-  const upcoming = SAMPLE_MONTH.upcoming[date]
+  const isToday = date === month.today
+  const isDone = month.done.includes(date)
+  const upcoming = month.upcoming[date]
   const status = isToday ? 'Today' : isDone ? 'Done' : upcoming ? upcoming : null
-  const label = `${WEEKDAY_NAMES[weekday]}, Nov ${date}${status ? `, ${status}` : ''}`
-
+  const label = `${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}${status ? `, ${status}` : ''}`
   return (
     <YStack
       width={CELL_WIDTH}
@@ -86,11 +88,13 @@ function DayCell({ cell, testID }: { cell: Cell; testID: string }) {
   )
 }
 
-export interface ProgramMonthScreenProps {
+export interface ProgramMonthScreenProps extends MonthScheduleData {
   sport?: Sport | string
   scheme?: Scheme
   onBack?: () => void
   onChangeView?: (view: ScheduleView) => void
+  onPreviousMonth?: () => void
+  onNextMonth?: () => void
   onOpenWorkout?: () => void
   onReschedule?: () => void
   onSelectTab?: (tab: SystemTabId) => void
@@ -102,14 +106,18 @@ function ProgramMonthInner({
   scheme,
   onBack,
   onChangeView,
+  onPreviousMonth,
+  onNextMonth,
   onOpenWorkout,
   onReschedule,
   onSelectTab,
   testID,
+  ...month
 }: Required<Pick<ProgramMonthScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramMonthScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
-  const weeks = monthWeeks()
+  const weeks = monthWeeks(month)
+  const selected = month.selected
 
   return (
     <TrainingScreen
@@ -123,9 +131,11 @@ function ProgramMonthInner({
       <YStack gap="$3">
         <ScheduleTopBar view="month" onChangeView={onChangeView} onBack={onBack} testID={testID} />
         <PeriodNavigator
-          title={SAMPLE_MONTH.label}
-          supporting={SAMPLE_MONTH.phaseLabel}
+          title={month.label}
+          supporting={month.phaseLabel}
           unit="month"
+          onPrevious={onPreviousMonth}
+          onNext={onNextMonth}
           testID={testID}
         />
       </YStack>
@@ -143,43 +153,50 @@ function ProgramMonthInner({
             {row > 0 ? <Divider sport={sport} scheme={scheme} /> : null}
             <XStack pt="$1.5">
               {week.map((cell, column) => (
-                <DayCell key={cell ? cell.date : `empty-${row}-${column}`} cell={cell} testID={testID} />
+                <DayCell
+                  key={cell ? cell.date : `empty-${row}-${column}`}
+                  cell={cell}
+                  month={month}
+                  testID={testID}
+                />
               ))}
             </XStack>
           </YStack>
         ))}
       </YStack>
 
-      <ListCard testID={`${testID}-selected-day`}>
-        <YStack px="$4" pt="$3" pb="$1" gap="$1">
-          <Caption numeric>{`${SAMPLE_WORKOUT.shortDateLabel} · Today`}</Caption>
-          <Pressable
-            onPress={onOpenWorkout}
-            accessibilityRole="button"
-            accessibilityLabel={`${SAMPLE_WORKOUT.name}, 45 min, 5 exercises. Open workout.`}
-            style={{ ...ROW_PRESS, minHeight: MIN_TOUCH }}
-          >
-            <XStack items="center" gap="$3" pointerEvents="none">
-              <YStack flex={1} gap="$0.5">
-                <SectionTitle accessibilityRole="text">{SAMPLE_WORKOUT.name}</SectionTitle>
-                <Supporting numeric>45 min · 5 exercises</Supporting>
-              </YStack>
-              <YStack aria-hidden>
-                <ChevronRight size={18} color={roles.words} />
-              </YStack>
-            </XStack>
-          </Pressable>
-          <Divider sport={sport} scheme={scheme} />
-          <TextAction label="Reschedule" onPress={onReschedule} testID={`${testID}-reschedule`} />
-        </YStack>
-      </ListCard>
+      {selected ? (
+        <ListCard testID={`${testID}-selected-day`}>
+          <YStack px="$4" pt="$3" pb="$1" gap="$1">
+            <Caption numeric>{selected.label}</Caption>
+            <Pressable
+              onPress={onOpenWorkout}
+              accessibilityRole="button"
+              accessibilityLabel={`${selected.name}${selected.meta ? `, ${selected.meta.replace(' · ', ', ')}` : ''}. Open workout.`}
+              style={{ ...ROW_PRESS, minHeight: MIN_TOUCH }}
+            >
+              <XStack items="center" gap="$3" pointerEvents="none">
+                <YStack flex={1} gap="$0.5">
+                  <SectionTitle accessibilityRole="text">{selected.name}</SectionTitle>
+                  {selected.meta ? <Supporting numeric>{selected.meta}</Supporting> : null}
+                </YStack>
+                <YStack aria-hidden>
+                  <ChevronRight size={18} color={roles.words} />
+                </YStack>
+              </XStack>
+            </Pressable>
+            <Divider sport={sport} scheme={scheme} />
+            <TextAction label="Reschedule" onPress={onReschedule} testID={`${testID}-reschedule`} />
+          </YStack>
+        </ListCard>
+      ) : null}
     </TrainingScreen>
   )
 }
 
 /**
- * Program month view (Instrument). No play. November 2026 with done days in
- * the words, today ringed in `marker`, and the selected day's workout.
+ * Program month view (Instrument). No play. The month with done days in the
+ * words, today ringed in `marker`, and the selected day's workout.
  */
 export function ProgramMonthScreen({
   sport = DEFAULT_SPORT,

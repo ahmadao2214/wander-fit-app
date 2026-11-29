@@ -19,6 +19,28 @@ import {
 import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
+import {
+  MONTH,
+  PROGRAM,
+  PROGRAM_FIRST_WEEK,
+  TODAY,
+  TODAY_CHECK_IN,
+  TODAY_DONE,
+  TODAY_LONGEST_NAME,
+  TODAY_NO_PROGRAM,
+  TODAY_PAUSED,
+  TODAY_PAUSED_AT_START,
+  TODAY_REST_DAY,
+  WEEK_SCHEDULE,
+  WEEK_SCHEDULE_EMPTY,
+  WEEK_SCHEDULE_MOVING,
+} from './fixtures/todayProgram'
+import type {
+  ProgramData,
+  TodayData,
+  TodayPausedData,
+  WeekScheduleData,
+} from '../../lib/trainingScreens'
 
 function hexToRgbString(hex: string): string {
   const raw = hex.startsWith('#') ? hex.slice(1) : hex
@@ -70,25 +92,25 @@ function assertGround(el: HTMLElement, hex: string) {
 
 const FIVE_LIFTS = ['Back Squat', 'Trap Bar Deadlift', 'Walking Lunge', 'Plank'] as const
 
-function TodayStory() {
+function TodayStory({ data = TODAY }: { data?: TodayData }) {
   const { sport, scheme } = useFrame()
-  return <TodayScreen sport={sport} scheme={scheme} />
+  return <TodayScreen sport={sport} scheme={scheme} {...data} />
 }
-function TodayPausedStory() {
+function TodayPausedStory({ data = TODAY_PAUSED }: { data?: TodayPausedData }) {
   const { sport, scheme } = useFrame()
-  return <TodayPausedScreen sport={sport} scheme={scheme} />
+  return <TodayPausedScreen sport={sport} scheme={scheme} {...data} />
 }
-function ProgramStory() {
+function ProgramStory({ data = PROGRAM }: { data?: ProgramData }) {
   const { sport, scheme } = useFrame()
-  return <ProgramScreen sport={sport} scheme={scheme} />
+  return <ProgramScreen sport={sport} scheme={scheme} {...data} />
 }
-function WeekScheduleStory() {
+function WeekScheduleStory({ data = WEEK_SCHEDULE }: { data?: WeekScheduleData }) {
   const { sport, scheme } = useFrame()
-  return <ProgramWeekScheduleScreen sport={sport} scheme={scheme} />
+  return <ProgramWeekScheduleScreen sport={sport} scheme={scheme} {...data} />
 }
 function MonthStory() {
   const { sport, scheme } = useFrame()
-  return <ProgramMonthScreen sport={sport} scheme={scheme} />
+  return <ProgramMonthScreen sport={sport} scheme={scheme} {...MONTH} />
 }
 function WorkoutDetailStory() {
   const { sport, scheme } = useFrame()
@@ -225,7 +247,7 @@ export const ProgramWeekSchedule: Story = {
       'Month',
       'Nov 22 – 28, 2026',
       'Week 4 of 4',
-      'Hold and drag a workout to move it, or tap Move.',
+      'Tap Move, then tap the day you want.',
       'SUN',
       'Rest',
       'Power & Conditioning',
@@ -235,7 +257,6 @@ export const ProgramWeekSchedule: Story = {
       'Lower Body Foundation',
       '45 min · 5 exercises',
       'Today',
-      'Drop here to reschedule to Thu, Nov 26',
       'Move',
     ])
     for (const date of [22, 23, 24, 25, 26, 27, 28]) {
@@ -266,6 +287,104 @@ export const ProgramMonthView: Story = {
     await expect(canvas.getByTestId('program-month-view-month')).toHaveAttribute('aria-checked', 'true')
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
+  },
+}
+
+export const TodayLongestName: Story = {
+  render: () => <TodayStory data={TODAY_LONGEST_NAME} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [
+      'Total Body Power, Conditioning & Single-Leg Stability',
+      'Rear-Foot-Elevated Split Squat with Contralateral Dumbbell',
+      'Plan',
+      '1 of 9',
+      'Start Workout',
+    ])
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+export const TodayRestDay: Story = {
+  render: () => <TodayStory data={TODAY_REST_DAY} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Today', 'Thursday, Nov 26', 'Rest day', 'Up next', 'Upper Push/Pull'])
+    expect(canvas.queryByTestId('today-primary')).toBeNull()
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+export const TodayDone: Story = {
+  render: () => <TodayStory data={TODAY_DONE} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Lower Body Foundation', 'Done', 'View Workout'])
+    expect(canvasElement.textContent).not.toContain('Start Workout')
+  },
+}
+
+export const TodayCheckIn: Story = {
+  render: () => <TodayStory data={TODAY_CHECK_IN} />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertCopy(canvasElement, ['Your Build block is over', 'Check in', 'Start Workout'])
+    // Check in is text; Start Workout stays the one filled button.
+    assertNeutralPrimaryCta(canvas.getByTestId('today-primary'), sport, scheme)
+  },
+}
+
+export const TodayNoProgram: Story = {
+  render: () => <TodayStory data={TODAY_NO_PROGRAM} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Today', 'Complete your setup', 'Get Started'])
+    expect(canvas.queryByTestId('today-scorebug')).toBeNull()
+    expect(canvas.queryByTestId('today-scorebug-surface')).toBeNull()
+  },
+}
+
+export const TodayPausedAtStart: Story = {
+  render: () => <TodayPausedStory data={TODAY_PAUSED_AT_START} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [
+      'Total Body Power, Conditioning & Single-Leg Stability',
+      '0 of 5 exercises · 0 min elapsed',
+      'Back Squat',
+      'Resume Workout',
+    ])
+  },
+}
+
+export const ProgramFirstWeek: Story = {
+  render: () => <ProgramStory data={PROGRAM_FIRST_WEEK} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [
+      'Up next · Tomorrow · Lower Body Foundation',
+      'Build phase · Weeks 1–3',
+      'Current · 3 sessions',
+      'Week 2',
+      'Week 3',
+    ])
+    expect(canvasElement.textContent).not.toContain('Done')
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+export const ProgramWeekScheduleMoving: Story = {
+  render: () => <WeekScheduleStory data={WEEK_SCHEDULE_MOVING} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [
+      'Tap a free day to move this workout there.',
+      'Drop here to reschedule to Thu, Nov 26',
+      'Cancel',
+    ])
+  },
+}
+
+export const ProgramWeekScheduleEmpty: Story = {
+  render: () => <WeekScheduleStory data={WEEK_SCHEDULE_EMPTY} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Nov 8 – 14, 2026', 'No sessions this week', 'Rest'])
   },
 }
 
