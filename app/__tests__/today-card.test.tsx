@@ -54,6 +54,7 @@ jest.mock('convex/react', () => ({
     ({
       getCurrentProgramState: programState,
       getTodayWorkout: todayWorkout,
+      getWorkoutWithScaling: todayWorkout,
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendar,
       getCurrentSession: mockCurrentSession,
@@ -68,6 +69,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentProgramState: 'getCurrentProgramState',
       getReassessmentStatus: 'getReassessmentStatus',
     },
+    programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
     workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     scheduleOverrides: { getTodayWorkout: 'getTodayWorkout' },
     gppWorkoutSessions: {
@@ -189,7 +191,7 @@ describe('Today route', () => {
       // Phase week 2 of GPP, two weeks a phase: plan week 2 of 6
       expect(bug.getByTestId('today-scorebug-week-value')).toHaveTextContent('2')
       expect(bug.getByText('Build 1/3')).toBeTruthy()
-      expect(bug.getByText('2 of 6')).toBeTruthy()
+      expect(bug.getByText('Open')).toBeTruthy()
       expect(queryByText(/GPP|SPP|SSP|SCORE/)).toBeNull()
     })
 

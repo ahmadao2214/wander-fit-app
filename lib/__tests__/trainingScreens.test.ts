@@ -325,4 +325,88 @@ describe('monthScheduleFrom', () => {
     expect(month.phaseLabel).toBe('Train phase')
     expect(month.selected?.label).toBe('Wed, Dec 2')
   })
+
+  it('selects an explicitly tapped past or future date in the month', () => {
+    const past = monthScheduleFrom({ calendar: WEEK, anchor: NOW, today: NOW, phase: 'GPP', selectedDate: 23 })
+    expect(past.selectedDate).toBe(23)
+    expect(past.selected).toMatchObject({ label: 'Mon, Nov 23 · Done', name: 'Power & Conditioning' })
+
+    const future = monthScheduleFrom({ calendar: WEEK, anchor: NOW, today: NOW, phase: 'GPP', selectedDate: 27 })
+    expect(future.selectedDate).toBe(27)
+    expect(future.selected).toMatchObject({ label: 'Fri, Nov 27', name: 'Upper Push/Pull' })
+  })
+})
+
+describe('redesign regression fixes (Workstream 2)', () => {
+  it('prefers scaledSets and scaledReps on Today lifts', () => {
+    const lifts = liftLines([
+      {
+        exerciseId: 'squat',
+        sets: 2,
+        reps: '12-14',
+        scaledSets: 6,
+        scaledReps: '12',
+        section: 'main',
+        exercise: { name: 'Jump Squat' },
+      },
+    ])
+    expect(lifts[0].prescription).toBe('6 × 12')
+  })
+
+  it('keeps saved exerciseOrder in todayPausedFrom even when the template includes warmups', () => {
+    const paused = todayPausedFrom({
+      now: NOW,
+      state: STATE,
+      session: {
+        _id: 's1',
+        templateId: 't1',
+        status: 'in_progress',
+        startedAt: NOW.getTime() - 600_000,
+        exerciseOrder: [2, 1],
+        exercises: [
+          { completed: true, skipped: true },
+          { completed: false },
+          { completed: false },
+        ],
+      },
+      workout: {
+        _id: 't1',
+        name: 'Lower Body',
+        exercises: [
+          { exerciseId: 'w1', sets: 1, reps: '30s', section: 'warmup', exercise: { name: 'Foam Roll' } },
+          { exerciseId: 'e1', sets: 3, reps: '8', scaledSets: 4, scaledReps: '6', section: 'main', exercise: { name: 'Squat' } },
+          { exerciseId: 'e2', sets: 3, reps: '10', scaledSets: 3, scaledReps: '12', section: 'main', exercise: { name: 'Lunge' } },
+        ],
+      },
+    })
+    expect(paused.lifts.map((l) => [l.name, l.prescription, l.status])).toEqual([
+      ['Lunge', '3 × 12', 'next'],
+      ['Squat', '4 × 6', 'later'],
+    ])
+  })
+
+  it('keeps extra workouts on the same day and allows Move on all unlocked upcoming days', () => {
+    const calendar: CalendarDataInput = {
+      '2026-11-25': {
+        workouts: [
+          workout({ templateId: 'done-extra', name: 'Bonus Core', isCompleted: true }),
+          workout({ templateId: 'today-main', name: 'Lower Body', isCompleted: false }),
+        ],
+      },
+      '2026-11-27': {
+        workouts: [workout({ templateId: 'fri', name: 'Upper Body', isCompleted: false, isLocked: false })],
+      },
+      '2026-11-28': {
+        workouts: [workout({ templateId: 'sat', name: 'Locked Next Phase', isCompleted: false, isLocked: true })],
+      },
+    }
+    const week = weekScheduleFrom({ calendar, anchor: NOW, today: NOW, weeksPerPhase: 4 })
+    const sessions = week.days.filter((d) => d.kind === 'session')
+    expect(sessions.map((s) => [s.name, s.status, s.canMove])).toEqual([
+      ['Bonus Core', 'done', false],
+      ['Lower Body', 'today', true],
+      ['Upper Body', 'scheduled', true],
+      ['Locked Next Phase', 'scheduled', false],
+    ])
+  })
 })

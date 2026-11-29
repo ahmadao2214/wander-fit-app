@@ -28,6 +28,7 @@ export interface ProgramActions {
   onNextWeek: () => void
   onPreviousMonth: () => void
   onNextMonth: () => void
+  onSelectMonthDate: (date: number) => void
   onMoveWorkout: (day: ScheduleDay) => void
   onDropOnDay: (day: ScheduleDay) => void
   onCancelMove: () => void
@@ -70,6 +71,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   const [view, setView] = useState<ProgramView>('board')
   const [weekOffset, setWeekOffset] = useState(0)
   const [monthOffset, setMonthOffset] = useState(0)
+  const [selectedMonthDate, setSelectedMonthDate] = useState<number | null>(null)
   const [moving, setMoving] = useState<Extract<ScheduleDay, { kind: 'session' }> | null>(null)
   const [isMoving, setIsMoving] = useState(false)
 
@@ -103,7 +105,13 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     notice: programNotice({ welcome, kept, next, upNextName }),
   })
   const week = weekScheduleFrom({ calendar: calendarData, anchor: weekAnchor, today: now, weeksPerPhase, moving: !!moving })
-  const month = monthScheduleFrom({ calendar: calendarData, anchor: monthAnchor, today: now, phase: programState.phase })
+  const month = monthScheduleFrom({
+    calendar: calendarData,
+    anchor: monthAnchor,
+    today: now,
+    phase: programState.phase,
+    selectedDate: selectedMonthDate,
+  })
 
   const openWeek = () => {
     setWeekOffset(0)
@@ -131,10 +139,23 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
         setMoving(null)
         setView(to)
       },
-      onPreviousWeek: () => setWeekOffset((w) => w - 1),
-      onNextWeek: () => setWeekOffset((w) => w + 1),
-      onPreviousMonth: () => setMonthOffset((m) => m - 1),
-      onNextMonth: () => setMonthOffset((m) => m + 1),
+      onPreviousWeek: () => {
+        setMoving(null)
+        setWeekOffset((w) => w - 1)
+      },
+      onNextWeek: () => {
+        setMoving(null)
+        setWeekOffset((w) => w + 1)
+      },
+      onPreviousMonth: () => {
+        setSelectedMonthDate(null)
+        setMonthOffset((m) => m - 1)
+      },
+      onNextMonth: () => {
+        setSelectedMonthDate(null)
+        setMonthOffset((m) => m + 1)
+      },
+      onSelectMonthDate: (date) => setSelectedMonthDate(date),
       onMoveWorkout: (day) => {
         if (day.kind === 'session' && day.slot) setMoving(day)
       },

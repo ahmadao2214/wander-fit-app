@@ -32,7 +32,7 @@ export function gameReadout(daysToGame: number): string {
 
 export function thirdCell(season: TodaySeason): { label: string; value: string } {
   if (season.kind === 'in-season') return { label: 'Season', value: 'In season, week 1' }
-  if (season.kind === 'open') return { label: 'Plan', value: `${season.done} of ${season.total}` }
+  if (season.kind === 'open') return { label: 'Season', value: 'Open' }
   return { label: '1st game', value: gameReadout(season.daysToGame) }
 }
 

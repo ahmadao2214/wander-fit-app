@@ -39,7 +39,17 @@ function monthWeeks(month: Pick<MonthScheduleData, 'firstWeekday' | 'days'>): Ce
   return weeks
 }
 
-function DayCell({ cell, month, testID }: { cell: Cell; month: MonthScheduleData; testID: string }) {
+function DayCell({
+  cell,
+  month,
+  onSelectDate,
+  testID,
+}: {
+  cell: Cell
+  month: MonthScheduleData
+  onSelectDate?: (date: number) => void
+  testID: string
+}) {
   const roles = useSystemRoles()
   if (!cell) return <YStack width={CELL_WIDTH} minH={CELL_HEIGHT} />
 
@@ -47,29 +57,23 @@ function DayCell({ cell, month, testID }: { cell: Cell; month: MonthScheduleData
   const isToday = date === month.today
   const isDone = month.done.includes(date)
   const upcoming = month.upcoming[date]
+  const hasSession = isToday || isDone || Boolean(upcoming)
+  const isSelected = month.selectedDate === date
   const status = isToday ? 'Today' : isDone ? 'Done' : upcoming ? upcoming : null
   const label = `${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}${status ? `, ${status}` : ''}`
-  return (
-    <YStack
-      width={CELL_WIDTH}
-      minH={CELL_HEIGHT}
-      items="center"
-      pt="$1"
-      gap="$0.5"
-      testID={`${testID}-date-${date}`}
-      accessible
-      accessibilityLabel={label}
-    >
+
+  const inner = (
+    <YStack width="100%" minH={CELL_HEIGHT} items="center" pt="$1" gap="$0.5" pointerEvents={hasSession && onSelectDate ? 'none' : 'auto'}>
       <YStack
         width={TODAY_RING}
         height={TODAY_RING}
         rounded={TODAY_RING / 2}
-        borderWidth={isToday ? 2 : 0}
-        borderColor={roles.marker}
+        borderWidth={isToday || isSelected ? 2 : 0}
+        borderColor={isToday || isSelected ? roles.marker : 'transparent'}
         items="center"
         justify="center"
       >
-        <Body numeric fontWeight={isToday || upcoming ? '700' : '400'}>
+        <Body numeric fontWeight={isToday || isSelected || upcoming ? '700' : '400'}>
           {String(date)}
         </Body>
       </YStack>
@@ -86,6 +90,33 @@ function DayCell({ cell, month, testID }: { cell: Cell; month: MonthScheduleData
       ) : null}
     </YStack>
   )
+
+  if (hasSession && onSelectDate) {
+    return (
+      <Pressable
+        onPress={() => onSelectDate(date)}
+        testID={`${testID}-date-${date}`}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: isSelected }}
+        style={{ width: CELL_WIDTH, minHeight: CELL_HEIGHT }}
+      >
+        {inner}
+      </Pressable>
+    )
+  }
+
+  return (
+    <YStack
+      width={CELL_WIDTH}
+      minH={CELL_HEIGHT}
+      testID={`${testID}-date-${date}`}
+      accessible
+      accessibilityLabel={label}
+    >
+      {inner}
+    </YStack>
+  )
 }
 
 export interface ProgramMonthScreenProps extends MonthScheduleData {
@@ -95,6 +126,7 @@ export interface ProgramMonthScreenProps extends MonthScheduleData {
   onChangeView?: (view: ScheduleView) => void
   onPreviousMonth?: () => void
   onNextMonth?: () => void
+  onSelectDate?: (date: number) => void
   onOpenWorkout?: () => void
   onReschedule?: () => void
   onSelectTab?: (tab: SystemTabId) => void
@@ -108,6 +140,7 @@ function ProgramMonthInner({
   onChangeView,
   onPreviousMonth,
   onNextMonth,
+  onSelectDate,
   onOpenWorkout,
   onReschedule,
   onSelectTab,
@@ -157,6 +190,7 @@ function ProgramMonthInner({
                   key={cell ? cell.date : `empty-${row}-${column}`}
                   cell={cell}
                   month={month}
+                  onSelectDate={onSelectDate}
                   testID={testID}
                 />
               ))}

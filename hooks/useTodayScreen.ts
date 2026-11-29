@@ -59,6 +59,10 @@ export function useTodayScreen(): TodayScreenModel {
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, signedIn)
+  const scaledTodayWorkout = useQuery(
+    api.programTemplates.getWorkoutWithScaling,
+    todayWorkout ? { templateId: todayWorkout._id } : 'skip',
+  )
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
     todayWorkout ? { templateId: todayWorkout._id } : 'skip',
@@ -71,6 +75,7 @@ export function useTodayScreen(): TodayScreenModel {
     return { status: 'loading' }
   }
 
+  const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
   const sport = resolveSportSlug(programState?.sportName)
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
   const onOpenProgram = () => router.push('/(athlete)/program')
@@ -80,7 +85,7 @@ export function useTodayScreen(): TodayScreenModel {
     return {
       status: 'paused',
       sport,
-      data: todayPausedFrom({ now, state: programState, session, workout: todayWorkout }),
+      data: todayPausedFrom({ now, state: programState, session, workout: resolvedTodayWorkout }),
       busy: discarding,
       confirmingDiscard,
       actions: {
@@ -108,7 +113,7 @@ export function useTodayScreen(): TodayScreenModel {
   const data = todayFrom({
     now,
     state: programState,
-    workout: todayWorkout,
+    workout: resolvedTodayWorkout,
     todaySession,
     calendar: calendar?.calendarData,
     checkInPhase: reassessment?.reassessmentPending ? reassessment.pendingForPhase : null,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import type { CheckInScreenProps } from '../components/screens/record/CheckInScreen'
 import type { ReassessmentMaxesScreenProps } from '../components/screens/record/ReassessmentMaxesScreen'
@@ -59,6 +59,7 @@ export type StepState<P> =
  */
 function useCheckInContext(hold: () => boolean) {
   const router = useRouter()
+  const isFocused = useIsFocused()
   const { user } = useAuth()
   const scheme = useSportScheme()
   const status = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
@@ -71,8 +72,10 @@ function useCheckInContext(hold: () => boolean) {
 
   const notPending = status !== undefined && pending === null
   useEffect(() => {
-    if (notPending && !hold()) router.replace(TODAY_ROUTE)
-  }, [notPending, hold, router])
+    // Only the focused step may redirect; earlier steps stay mounted behind Step 3
+    // and must not hijack navigation when Step 3 finishes and draws the next leg.
+    if (isFocused && notPending && !hold()) router.replace(TODAY_ROUTE)
+  }, [isFocused, notPending, hold, router])
 
   return {
     router,

@@ -22,7 +22,7 @@ describe('Today scorebug', () => {
   it('fills the third cell from the season the caller passes', () => {
     expect(thirdCell(OPEN.season)).toEqual({ label: '1st game', value: '8 wks' })
     expect(thirdCell(DAYS.season)).toEqual({ label: '1st game', value: '10 days' })
-    expect(thirdCell(PLAN.season)).toEqual({ label: 'Plan', value: '4 of 12' })
+    expect(thirdCell(PLAN.season)).toEqual({ label: 'Season', value: 'Open' })
     expect(thirdCell(SEASON.season)).toEqual({ label: 'Season', value: 'In season, week 1' })
   })
 
@@ -84,7 +84,7 @@ describe('Today scorebug', () => {
     expect(readFileSync('design/today/sheet.html', 'utf8')).toBe(sheet)
     expect(sheet.match(/class="cell"/g)).toHaveLength(12)
     expect(sheet).toContain('In season, week 1')
-    expect(sheet).toContain('4 of 12')
+    expect(sheet).toContain('Open')
     expect(sheet).toContain('10 days')
   })
 })

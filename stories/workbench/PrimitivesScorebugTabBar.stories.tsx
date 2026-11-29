@@ -239,7 +239,7 @@ export const ScorebugVariants: StoryObj<typeof meta> = {
 
     await expect(canvas.getAllByText('8 wks').length).toBeGreaterThanOrEqual(1)
     await expect(canvas.getByText('10 days')).toBeVisible()
-    await expect(canvas.getByText('4 of 12')).toBeVisible()
+    await expect(canvas.getByText('Open')).toBeVisible()
     await expect(canvas.getByText('In season, week 1')).toBeVisible()
 
     const fullText = canvasElement.textContent ?? ''

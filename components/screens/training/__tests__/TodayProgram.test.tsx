@@ -265,7 +265,7 @@ describe('Today worst cases', () => {
       'Total Body Power, Conditioning & Single-Leg Stability',
     )
     expect(rendered.getByText('Rear-Foot-Elevated Split Squat with Contralateral Dumbbell')).toBeTruthy()
-    expect(rendered.getByText('1 of 9')).toBeTruthy()
+    expect(rendered.getByText('Open')).toBeTruthy()
     expect(rendered.getByText('+3 more · Single-Leg RDL, Walking Lunge, Plank')).toBeTruthy()
     expectNoForbiddenCopy(rendered)
   })

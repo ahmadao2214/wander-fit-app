@@ -178,37 +178,40 @@ function DayRow({
     )
   }
 
-  const canMove = entry.status !== 'done'
+  const canMove = entry.status !== 'done' && entry.canMove !== false
   return (
     <XStack gap="$2" testID={rowID}>
       <DayLabel day={entry.day} date={entry.date} isToday={isToday} />
       <YStack flex={1}>
         <ListCard selected={isToday}>
-          <XStack minH={64} pl="$3" pr={isToday ? '$2' : '$3'} py="$2" gap="$3" items="center">
+          <XStack minH={64} pl="$3" pr={canMove ? '$2' : '$3'} py="$2" gap="$2" items="center">
             {canMove ? (
               <YStack aria-hidden>
                 <GripVertical size={16} color={roles.words} />
               </YStack>
             ) : null}
-            <YStack
-              flex={1}
-              gap="$0.5"
-              accessible
+            <Pressable
+              onPress={onOpen}
+              disabled={!onOpen}
+              accessibilityRole="button"
               accessibilityLabel={`${entry.day} ${entry.date}, ${entry.name}, ${entry.meta}${
                 entry.status === 'done' ? ', Done' : isToday ? ', Today' : ''
               }`}
+              style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH, justifyContent: 'center' }}
             >
-              <Body fontWeight="600">{entry.name}</Body>
-              <Supporting numeric>{entry.meta}</Supporting>
-              {isToday ? (
-                <Caption color="marker" opacity={1} fontWeight="700" testID={`${rowID}-today`}>
-                  Today
-                </Caption>
-              ) : null}
-            </YStack>
+              <YStack gap="$0.5" pointerEvents="none">
+                <Body fontWeight="600">{entry.name}</Body>
+                <Supporting numeric>{entry.meta}</Supporting>
+                {isToday ? (
+                  <Caption color="marker" opacity={1} fontWeight="700" testID={`${rowID}-today`}>
+                    Today
+                  </Caption>
+                ) : null}
+              </YStack>
+            </Pressable>
             {entry.status === 'done' ? (
               <DoneWord testID={`${rowID}-done`} />
-            ) : isToday ? (
+            ) : canMove ? (
               <TextAction label="Move" onPress={onMove} testID={`${rowID}-move`} />
             ) : (
               <Pressable

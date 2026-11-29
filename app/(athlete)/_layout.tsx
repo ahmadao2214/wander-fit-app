@@ -6,7 +6,7 @@ import { TabBar, systemRoles } from '../../components/system'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import {
   ATHLETE_TAB_ROUTE_NAMES,
-  SCREENS_WITH_OWN_TAB_BAR,
+  ROUTES_WITH_LAYOUT_TAB_BAR,
   tabForRoute,
 } from '../../lib/athleteTabs'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
@@ -14,16 +14,15 @@ import { DEFAULT_SPORT } from '../../lib/sportTokens'
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
 
 /**
- * The system tab bar for routes that don't draw their own. Today and Program
- * draw it inside the screen, on their own ground (DESIGN.md: the tab bar has
- * no fill and sits on the screen's ground), so here it is nothing for them.
- * The rest have not moved to the new screens yet; their bar sits on the
- * instrument ground.
+ * The system tab bar for tab routes that don't draw their own (`history`,
+ * `profile`). Today and Program draw it inside the screen on their own ground
+ * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
+ * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
  */
 export function AthleteTabBar({ state, navigateToTab }: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
   const scheme = useSportScheme()
   const routeName = state.routes[state.index]?.name ?? 'index'
-  if (SCREENS_WITH_OWN_TAB_BAR.includes(routeName)) return null
+  if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName)) return null
   const roles = systemRoles(DEFAULT_SPORT, scheme)
   return (
     <YStack bg={roles.instrumentBackground} testID="athlete-tab-bar">

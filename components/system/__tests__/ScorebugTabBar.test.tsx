@@ -118,12 +118,12 @@ describe('Scorebug', () => {
     )
 
     const theme = sportTheme('soccer', 'chalkboard')
-    expect(getByText('PLAN')).toBeTruthy()
-    expect(getByText('4 of 12')).toBeTruthy()
+    expect(getByText('SEASON')).toBeTruthy()
+    expect(getByText('Open')).toBeTruthy()
     expect(getByText('Train 2/3')).toBeTruthy()
     expect(flatStyle(getByTestId('bug-open')).backgroundColor).toBe(theme.boardSurface.hex)
     expect(getByTestId('bug-open').props.accessibilityLabel).toBe(
-      'Week 4, Train 2 of 3, Plan 4 of 12.',
+      'Week 4, Train 2 of 3, Season Open.',
     )
   })
 

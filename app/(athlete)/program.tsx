@@ -86,6 +86,7 @@ export default function ProgramRoute() {
         onChangeView={actions.onChangeView}
         onPreviousMonth={actions.onPreviousMonth}
         onNextMonth={actions.onNextMonth}
+        onSelectDate={actions.onSelectMonthDate}
         onOpenWorkout={actions.onOpenMonthWorkout}
         onReschedule={actions.onReschedule}
         onSelectTab={actions.onSelectTab}

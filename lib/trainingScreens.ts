@@ -7,6 +7,7 @@
  * function writes a fixed number of weeks.
  */
 import type { Phase } from '../types'
+import { normalizeExerciseOrder } from './executionOrder'
 import { PHASES } from './phase'
 import { phaseStep, phaseWord, programWeek, todaySeason } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
@@ -135,6 +136,8 @@ export type ScheduleDay =
       name: string
       meta: string
       status: 'done' | 'today' | 'scheduled'
+      /** True when this workout can be moved onto another free day in the week. */
+      canMove?: boolean
       templateId?: string
       /** The plan slot, which the move mutation names. */
       slot?: { phase: Phase; week: number; day: number }
@@ -177,6 +180,8 @@ export interface MonthScheduleData {
   readonly done: readonly number[]
   /** Upcoming sessions after today, by date, as a short label. */
   readonly upcoming: Readonly<Record<number, string>>
+  /** Selected date of the month (1..31), if any. */
+  readonly selectedDate?: number | null
   readonly selected: MonthSelectedDay | null
 }
 
@@ -194,11 +199,14 @@ export interface ProgramStateInput {
   sportName?: string | null
 }
 
-/** A prescription row of a template, as `getTodayWorkout` returns it. */
+/** A prescription row of a template, as `getTodayWorkout` or `getWorkoutWithScaling` returns it. */
 export interface PrescriptionInput {
   exerciseId: string
   sets: number
   reps: string
+  scaledSets?: number
+  scaledReps?: string
+  targetWeight?: number
   orderIndex?: number
   section?: string
   notes?: string
@@ -378,7 +386,9 @@ export function liftLines(exercises: readonly PrescriptionInput[]): LiftLine[] {
     .sort((a, b) => (a.ex.orderIndex ?? a.index) - (b.ex.orderIndex ?? b.index))
     .map(({ ex, index }) => {
       const name = ex.exercise?.name ?? 'Exercise'
-      return { id: `${ex.exerciseId}-${index}`, name, shortName: name, prescription: prescriptionLine(ex.sets, ex.reps) }
+      const sets = ex.scaledSets ?? ex.sets
+      const reps = ex.scaledReps ?? ex.reps
+      return { id: `${ex.exerciseId}-${index}`, name, shortName: name, prescription: prescriptionLine(sets, reps) }
     })
 }
 
@@ -468,10 +478,7 @@ export function todayPausedFrom(input: {
   const { now, state, session } = input
   const template = input.workout && input.workout._id === session.templateId ? input.workout : null
   const prescriptions = template?.exercises ?? []
-  const order =
-    session.exerciseOrder && session.exerciseOrder.length === prescriptions.length
-      ? session.exerciseOrder
-      : prescriptions.map((_, i) => i)
+  const order = normalizeExerciseOrder(session.exerciseOrder, prescriptions)
 
   let nextSeen = false
   const lifts: PausedLift[] = []
@@ -489,7 +496,7 @@ export function todayPausedFrom(input: {
     lifts.push({
       id: `${ex.exerciseId}-${index}`,
       name: ex.exercise?.name ?? 'Exercise',
-      prescription: prescriptionLine(ex.sets, ex.reps),
+      prescription: prescriptionLine(ex.scaledSets ?? ex.sets, ex.scaledReps ?? ex.reps),
       status,
     })
   }
@@ -604,41 +611,48 @@ export function weekScheduleFrom(input: {
   const start = weekStart(input.anchor)
   const todayISO = isoDate(input.today)
   let planWeek: { phase: string; week: number } | null = null
-  const days: ScheduleDay[] = Array.from({ length: 7 }, (_, i) => {
+  const days: ScheduleDay[] = []
+  for (let i = 0; i < 7; i++) {
     const date = addDays(start, i)
     const iso = isoDate(date)
     const day = DAY_SHORT[date.getDay()].toUpperCase()
     const workouts = input.calendar[iso]?.workouts ?? []
-    const workout = workouts.find((w) => !w.isLocked) ?? workouts[0]
-    if (!workout) {
+    if (workouts.length === 0) {
       if (input.moving && iso >= todayISO) {
-        return {
+        days.push({
           kind: 'drop',
           key: iso,
           day,
           date: date.getDate(),
           hint: `Drop here to reschedule to ${shortDateLabel(date)}`,
           dateISO: iso,
-        }
+        })
+      } else {
+        days.push({ kind: 'rest', key: iso, day, date: date.getDate() })
       }
-      return { kind: 'rest', key: iso, day, date: date.getDate() }
+      continue
     }
-    if (!planWeek) planWeek = { phase: String(workout.phase), week: workout.week }
-    const isToday = iso === todayISO && !workout.isCompleted
-    return {
-      kind: 'session',
-      key: iso,
-      day,
-      date: date.getDate(),
-      name: workout.name,
-      meta: isToday
-        ? sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount })
-        : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
-      status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
-      templateId: workout.templateId,
-      slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
+    for (let idx = 0; idx < workouts.length; idx++) {
+      const workout = workouts[idx]
+      if (!planWeek) planWeek = { phase: String(workout.phase), week: workout.week }
+      const isToday = iso === todayISO && !workout.isCompleted
+      const canMove = !workout.isCompleted && !workout.isLocked && iso >= todayISO
+      days.push({
+        kind: 'session',
+        key: idx === 0 ? iso : `${iso}-${workout.templateId}-${idx}`,
+        day,
+        date: date.getDate(),
+        name: workout.name,
+        meta: isToday
+          ? sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount })
+          : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
+        status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
+        canMove,
+        templateId: workout.templateId,
+        slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
+      })
     }
-  })
+  }
   const found = planWeek as { phase: string; week: number } | null
   return {
     title: weekRangeLabel(start),
@@ -650,14 +664,15 @@ export function weekScheduleFrom(input: {
 
 /**
  * One calendar month. Done dates carry a check, today is ringed, later
- * sessions carry a short label, and the selected day is today's session, or
- * else the month's next one.
+ * sessions carry a short label, and the selected day is the tapped date (or
+ * today's session / the month's next session / the last completed session).
  */
 export function monthScheduleFrom(input: {
   calendar: CalendarDataInput
   anchor: Date
   today: Date
   phase: Phase | string
+  selectedDate?: number | null
 }): MonthScheduleData {
   const year = input.anchor.getFullYear()
   const month = input.anchor.getMonth()
@@ -667,7 +682,9 @@ export function monthScheduleFrom(input: {
   const inMonth = input.today.getFullYear() === year && input.today.getMonth() === month
   const done: number[] = []
   const upcoming: Record<number, string> = {}
-  let selected: MonthSelectedDay | null = null
+  let defaultSelected: { date: number; detail: MonthSelectedDay } | null = null
+  let explicitSelected: { date: number; detail: MonthSelectedDay } | null = null
+  let fallbackDone: { date: number; detail: MonthSelectedDay } | null = null
   let monthPhase: string | null = null
 
   for (let date = 1; date <= days; date++) {
@@ -679,18 +696,26 @@ export function monthScheduleFrom(input: {
     const workout = workouts.find((w) => !w.isCompleted) ?? workouts[0]
     if (workouts.every((w) => w.isCompleted)) done.push(date)
     else if (iso > todayISO) upcoming[date] = monthCellLabel(workout.name)
-    // Dates run in order, so today (when it has a session) is picked before any later day.
     const isTodayISO = iso === todayISO
-    if (!selected && !workout.isCompleted && iso >= todayISO) {
-      selected = {
-        label: `${shortDateLabel(d)}${isTodayISO ? ' · Today' : ''}`,
-        name: workout.name,
-        meta: sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount }),
-        templateId: workout.templateId,
-      }
+    const detail: MonthSelectedDay = {
+      label: `${shortDateLabel(d)}${isTodayISO ? ' · Today' : workout.isCompleted ? ' · Done' : ''}`,
+      name: workout.name,
+      meta: sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount }),
+      templateId: workout.templateId,
+    }
+    if (input.selectedDate === date) {
+      explicitSelected = { date, detail }
+    }
+    // Dates run in order, so today (when it has a session) is picked before any later day.
+    if (!defaultSelected && !workout.isCompleted && iso >= todayISO) {
+      defaultSelected = { date, detail }
+    }
+    if (workout.isCompleted) {
+      fallbackDone = { date, detail }
     }
   }
 
+  const chosen = explicitSelected ?? defaultSelected ?? fallbackDone
   const phase = inMonth || !monthPhase ? String(input.phase) : monthPhase
   return {
     label: `${MONTH_NAMES[month]} ${year}`,
@@ -701,6 +726,7 @@ export function monthScheduleFrom(input: {
     today: inMonth ? input.today.getDate() : null,
     done,
     upcoming,
-    selected,
+    selectedDate: chosen?.date ?? null,
+    selected: chosen?.detail ?? null,
   }
 }

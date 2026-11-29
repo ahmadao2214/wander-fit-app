@@ -108,7 +108,7 @@ describe('Program route', () => {
     expect(getByTestId('program-week-1')).toHaveTextContent(/Done/)
     expect(getByText('Current · 3 sessions')).toBeTruthy()
     expect(getByTestId('program-week-3')).toHaveTextContent(/1 session/)
-    expect(getByText('2 of 9')).toBeTruthy()
+    expect(getByText('Open')).toBeTruthy()
     // No fixed season length anywhere.
     expect(queryByText(/\b1[23]\s*weeks\b/i)).toBeNull()
   })

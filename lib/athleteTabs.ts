@@ -25,12 +25,18 @@ export const ATHLETE_TAB_ROUTE_NAMES: Record<AthleteTabId, string> = {
 export const SCREENS_WITH_OWN_TAB_BAR: readonly string[] = ['index', 'program']
 
 /**
+ * Top-level tab routes that rely on the layout's `AthleteTabBar`.
+ * Non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
+ */
+export const ROUTES_WITH_LAYOUT_TAB_BAR: readonly string[] = ['history', 'profile']
+
+/**
  * The tab a route belongs to. A workout opens from Today and Training Science
  * from Profile, so their bar keeps that tab lit.
  */
 export function tabForRoute(routeName: string): AthleteTabId {
   if (routeName === 'program') return 'program'
   if (routeName === 'history') return 'history'
-  if (routeName === 'profile' || routeName === 'training-science') return 'profile'
+  if (routeName === 'profile' || routeName === 'training-science' || routeName === 'settings') return 'profile'
   return 'today'
 }

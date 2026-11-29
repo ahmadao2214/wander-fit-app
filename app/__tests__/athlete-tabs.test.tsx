@@ -25,7 +25,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-const ROUTES = ['index', 'program', 'history', 'profile', 'workout', 'training-science'].map((name) => ({
+const ROUTES = ['index', 'program', 'history', 'profile', 'workout', 'training-science', 'settings'].map((name) => ({
   key: `${name}-key`,
   name,
 }))
@@ -41,22 +41,23 @@ describe('athlete tab layout', () => {
     render(<AthleteLayout />)
     const { Tabs } = jest.requireMock('expo-router')
     const names = Tabs.Screen.mock.calls.map(([props]: [{ name: string }]) => props.name)
-    expect(names).toEqual(['index', 'program', 'history', 'profile', 'workout', 'training-science'])
+    expect(names).toEqual(['index', 'program', 'history', 'profile', 'workout', 'training-science', 'settings'])
     const props = Tabs.mock.calls[0][0]
     expect(props.screenOptions.headerShown).toBe(false)
     expect(typeof props.tabBar).toBe('function')
   })
 
-  it.each(['index', 'program'])('draws no bar of its own on %s, which draws the bar on its ground', (name) => {
-    const { queryByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={jest.fn()} />, { wrapper })
-    expect(queryByTestId('athlete-tab-bar')).toBeNull()
-  })
+  it.each(['index', 'program', 'workout', 'training-science', 'settings'])(
+    'draws no layout tab bar on %s',
+    (name) => {
+      const { queryByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={jest.fn()} />, { wrapper })
+      expect(queryByTestId('athlete-tab-bar')).toBeNull()
+    },
+  )
 
   it.each([
     ['history', 'history'],
     ['profile', 'profile'],
-    ['training-science', 'profile'],
-    ['workout', 'today'],
   ])('lights the right tab on %s and navigates by route key', (name, tab) => {
     const navigateToTab = jest.fn()
     const { getByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={navigateToTab} />, { wrapper })

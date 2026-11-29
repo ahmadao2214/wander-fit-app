@@ -20,6 +20,7 @@ const mockPush = jest.fn()
 const mockReplace = jest.fn()
 const mockBack = jest.fn()
 let mockCanGoBack = true
+let mockFocused = true
 let mockParams: Record<string, string> = {}
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 
@@ -51,6 +52,7 @@ jest.mock('expo-router', () => ({
     canGoBack: () => mockCanGoBack,
   }),
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => mockFocused,
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -146,6 +148,17 @@ describe('celebration route → CheckInScreen', () => {
     const { getByText, getByTestId } = render(<CheckInRoute />, { wrapper: AllTheProviders })
     expect(getByTestId('reassessment-loading')).toBeTruthy()
     expect(getByText('Loading...')).toBeTruthy()
+  })
+
+  it('does not redirect to Today while unfocused in the stack behind Step 3', () => {
+    mockFocused = false
+    try {
+      setData({ status: NOT_PENDING })
+      render(<CheckInRoute />, { wrapper: AllTheProviders })
+      expect(mockReplace).not.toHaveBeenCalled()
+    } finally {
+      mockFocused = true
+    }
   })
 
   it('redirects to Today when no check-in is pending', () => {
@@ -300,6 +313,17 @@ describe('results route → ReassessmentScreen', () => {
     mockParams = { maxesUpdated: 'false' }
     render(<DecisionRoute />, { wrapper: AllTheProviders })
     expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')
+  })
+
+  it('does not redirect to Today while unfocused in the stack behind Step 3', () => {
+    mockFocused = false
+    try {
+      setData({ status: NOT_PENDING })
+      render(<CheckInRoute />, { wrapper: AllTheProviders })
+      expect(mockReplace).not.toHaveBeenCalled()
+    } finally {
+      mockFocused = true
+    }
   })
 
   it('redirects to Today when no check-in is pending', () => {
