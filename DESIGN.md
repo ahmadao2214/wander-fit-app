@@ -166,7 +166,7 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 ## Slots
 
-A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`. Shared slots are surface, marker, finish, and the athlete dot. The dot is filled with `marker` and has no number. Ball/scoring sports finish by scoring (hoop, goal, endzone, home plate, net) and may show a ball/puck. Non-scoring sports finish on a line (track, pool, mat/floor) or a flag (cross country, golf) and carry no ball (except golf). Track's picker icon (`Icon/Sport/Track` in Figma) uses the founder-approved full-color stadium track oval rather than a hurdle.
+A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`. Shared slots are surface, marker, finish, and the athlete dot. The dot is filled with `marker` and has no number. Ball/scoring sports finish by scoring (hoop, goal, endzone, home plate, net) and may show a ball/puck. The ball is the sport's own drawing from `SPORT_BALLS` in `lib/sportMarks.ts`, filled with `words`, with its seams cut out in `boardSurface`. It carries no colour of its own. Non-scoring sports finish on a line (track, pool, mat/floor) or a flag (cross country, golf) and carry no ball (except golf). Track's picker icon is the founder-approved stadium track oval (the shape of `Icon/Sport/Track` in Figma) rather than a hurdle. In the app it is drawn in one colour like every other sport mark (decided 2026-11-29).
 
 ## Read aloud
 
