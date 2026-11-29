@@ -293,3 +293,101 @@ describe('SignInScreen', () => {
     expect(rendered.getByText('Sign in')).toBeTruthy()
   })
 })
+
+describe('SplashScreen as the First Run opening', () => {
+  it('adds one neutral button and a text action, still with no SVG board', () => {
+    const theme = sportTheme('basketball', 'chalkboard')
+    const onStart = jest.fn()
+    const onSignIn = jest.fn()
+    const rendered = render(
+      <SplashScreen
+        scheme="chalkboard"
+        tagline="Let's build your plan for this season."
+        primaryAction={{ label: 'Choose your sport', onPress: onStart, testID: 'start' }}
+        secondaryAction={{ label: 'I have an account', onPress: onSignIn, testID: 'sign-in' }}
+        testID="splash"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByText("Let's build your plan for this season.")).toBeTruthy()
+    expect(rendered.queryByText('Training built around your season')).toBeNull()
+    expect(flatStyle(rendered.getByTestId('start')).backgroundColor).toBe(theme.button.hex)
+    expect(flatStyle(rendered.getByTestId('sign-in')).backgroundColor ?? 'transparent').toBe('transparent')
+    fireEvent.press(rendered.getByTestId('start'))
+    fireEvent.press(rendered.getByTestId('sign-in'))
+    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(onSignIn).toHaveBeenCalledTimes(1)
+    expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
+  })
+
+  it('shows no actions unless given', () => {
+    const rendered = render(<SplashScreen testID="splash" />, { wrapper: AllTheProviders })
+    expect(rendered.queryByTestId('splash-actions')).toBeNull()
+  })
+})
+
+describe('SavePlanSheet sign-up steps', () => {
+  const base = {
+    open: true,
+    onOpenChange: jest.fn(),
+    sport: 'basketball' as const,
+    scheme: 'chalkboard' as const,
+    codeSentTo: 'a@b.co',
+    testID: 'sheet',
+  }
+
+  it('hides Apple when it is not enabled', () => {
+    const { queryByTestId, getByTestId } = render(<SavePlanSheet {...base} showApple={false} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(getByTestId('sheet-google')).toBeTruthy()
+    expect(queryByTestId('sheet-apple')).toBeNull()
+  })
+
+  it('collects a first name and password on the account step', () => {
+    const onCreateAccount = jest.fn()
+    const { getByTestId, getByText, queryByTestId } = render(
+      <SavePlanSheet {...base} step="account" onCreateAccount={onCreateAccount} fieldErrors={{ name: 'Enter your first name.' }} />,
+      { wrapper: AllTheProviders },
+    )
+    expect(getByText('Create your account for a@b.co.')).toBeTruthy()
+    expect(getByText('Enter your first name.')).toBeTruthy()
+    expect(queryByTestId('sheet-google')).toBeNull()
+    fireEvent.changeText(getByTestId('sheet-name'), 'Sam')
+    fireEvent.changeText(getByTestId('sheet-password'), 'long-enough-1')
+    fireEvent.press(getByTestId('sheet-create'))
+    expect(onCreateAccount).toHaveBeenCalledWith({ name: 'Sam', password: 'long-enough-1' })
+  })
+
+  it('submits the code at six digits and keeps only digits', () => {
+    const onSubmitCode = jest.fn()
+    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="code" onSubmitCode={onSubmitCode} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(getByText('Check your email')).toBeTruthy()
+    expect(getByText('Enter the 6-digit code we sent to a@b.co.')).toBeTruthy()
+    fireEvent.changeText(getByTestId('sheet-code'), '42 4')
+    expect(onSubmitCode).not.toHaveBeenCalled()
+    fireEvent.changeText(getByTestId('sheet-code'), '424242')
+    expect(onSubmitCode).toHaveBeenCalledWith('424242')
+  })
+
+  it('offers the signed-in account instead of the auth choices', () => {
+    const onSaveSignedIn = jest.fn()
+    const { getByTestId, getByText, queryByTestId } = render(
+      <SavePlanSheet {...base} signedInAs="a@b.co" onSaveSignedIn={onSaveSignedIn} />,
+      { wrapper: AllTheProviders },
+    )
+    expect(getByText('Signed in as a@b.co')).toBeTruthy()
+    expect(queryByTestId('sheet-google')).toBeNull()
+    expect(queryByTestId('sheet-email-input')).toBeNull()
+    fireEvent.press(getByTestId('sheet-signed-in'))
+    expect(onSaveSignedIn).toHaveBeenCalled()
+  })
+
+  it('holds while the plan saves', () => {
+    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="saving" />, { wrapper: AllTheProviders })
+    expect(getByTestId('sheet-saving')).toBeTruthy()
+    expect(getByText('Saving your plan…')).toBeTruthy()
+  })
+})

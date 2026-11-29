@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { Input, Text, YStack, type ColorTokens } from 'tamagui'
+import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
@@ -60,18 +60,93 @@ function validateEmail(raw: string): string | null {
   return null
 }
 
+/**
+ * Where the sheet is. `choose` is the designed face (Google, Apple, email).
+ * An email sign-up then asks for a first name and a password (`account`),
+ * then Clerk's emailed code (`code`). `saving` holds while the program saves.
+ */
+export type SavePlanStep = 'choose' | 'account' | 'code' | 'saving'
+
+export interface SavePlanFieldErrors {
+  email?: string
+  name?: string
+  password?: string
+}
+
 export interface SavePlanSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   sport?: Sport | string
   scheme?: Scheme
   initialEmail?: string
+  /** A general error, shown on whichever step is open. */
   initialError?: string
   isSubmitting?: boolean
+  /** Default `choose`. */
+  step?: SavePlanStep
+  /** Shows Apple. Default true; off until Sign in with Apple is enabled. */
+  showApple?: boolean
+  /** Already signed in (a sign-up whose save failed): save to that account instead. */
+  signedInAs?: string | null
+  /** The address the code went to. */
+  codeSentTo?: string
+  fieldErrors?: SavePlanFieldErrors
+  /** The email already has an account: offer sign-in. */
+  accountExists?: boolean
   onContinueWithGoogle?: () => void
   onContinueWithApple?: () => void
   onSubmitEmail?: (email: string) => void
+  onCreateAccount?: (fields: { name: string; password: string }) => void
+  onSubmitCode?: (code: string) => void
+  onResendCode?: () => void
+  onChangeEmail?: () => void
+  onSaveSignedIn?: () => void
+  onSwitchAccount?: () => void
+  onSignInInstead?: () => void
   testID?: string
+}
+
+const CODE_LENGTH = 6
+
+/** A labelled sheet field in the instrument style; the label sits above it. */
+function SheetField({
+  label,
+  error,
+  testID,
+  ...input
+}: {
+  label: string
+  error?: string
+  testID: string
+} & React.ComponentProps<typeof Input>) {
+  const roles = useSystemRoles()
+  const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  return (
+    <YStack gap="$2">
+      <Supporting fontWeight="500">{label}</Supporting>
+      <Input
+        testID={testID}
+        minH={48}
+        px="$3"
+        rounded={RADIUS_ROLES.control}
+        borderWidth={1}
+        borderColor={hairlineColor}
+        bg={roles.instrumentBackground}
+        color={roles.words}
+        placeholderTextColor={hairlineColor}
+        accessibilityLabel={label}
+        fontFamily="$body"
+        fontSize={TYPE_SCALE.body.size}
+        focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
+        {...input}
+      />
+      {error ? (
+        <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
+          {error}
+        </Supporting>
+      ) : null}
+    </YStack>
+  )
 }
 
 function HairlineAuthButton({
@@ -125,9 +200,22 @@ function SavePlanSheetInner({
   initialEmail = '',
   initialError = '',
   isSubmitting = false,
+  step = 'choose',
+  showApple = true,
+  signedInAs = null,
+  codeSentTo,
+  fieldErrors = {},
+  accountExists = false,
   onContinueWithGoogle,
   onContinueWithApple,
   onSubmitEmail,
+  onCreateAccount,
+  onSubmitCode,
+  onResendCode,
+  onChangeEmail,
+  onSaveSignedIn,
+  onSwitchAccount,
+  onSignInInstead,
   testID,
 }: Required<Pick<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>> &
   Omit<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>) {
@@ -135,6 +223,11 @@ function SavePlanSheetInner({
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [email, setEmail] = useState(initialEmail)
   const [error, setError] = useState(initialError)
+  const [code, setCode] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  // Name and password stay uncontrolled: re-rendering the sheet on every
+  // keystroke dropped characters on iOS.
+  const account = useRef({ name: '', password: '' })
 
   useEffect(() => {
     setEmail(initialEmail)
@@ -143,6 +236,11 @@ function SavePlanSheetInner({
   useEffect(() => {
     setError(initialError)
   }, [initialError])
+
+  // A fresh code box each time the code step opens, or a code is rejected.
+  useEffect(() => {
+    if (step !== 'code' || initialError) setCode('')
+  }, [step, initialError])
 
   const handleSubmit = () => {
     const validationError = validateEmail(email)
@@ -160,92 +258,212 @@ function SavePlanSheetInner({
       onOpenChange={onOpenChange}
       sport={sport}
       scheme={scheme}
-      title="Save your plan"
-      snapPoints={[65]}
+      title={step === 'code' ? 'Check your email' : 'Save your plan'}
+      snapPoints={step === 'choose' ? [65] : [88]}
       keyboardSnapPoints={[88]}
+      dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
       headerAction={
         <TextAction
           testID={`${testID}-close`}
           label="Close"
           onPress={() => onOpenChange(false)}
+          disabled={step === 'saving'}
           accessibilityLabel="Close save plan sheet"
         />
       }
     >
       <YStack gap="$4">
         <Supporting testID={`${testID}-supporting`}>
-          Keep your training play synced across devices.
+          {step === 'code'
+            ? `Enter the 6-digit code we sent to ${codeSentTo ?? email}.`
+            : step === 'account'
+              ? `Create your account for ${codeSentTo ?? email}.`
+              : 'Keep your training play synced across devices.'}
         </Supporting>
 
-        {/* Hairline outline auth choices — never a second filled button */}
-        <YStack gap="$3">
-          <HairlineAuthButton
-            testID={`${testID}-google`}
-            brand="google"
-            onPress={onContinueWithGoogle}
-            disabled={isSubmitting}
-          />
-          <HairlineAuthButton
-            testID={`${testID}-apple`}
-            brand="apple"
-            onPress={onContinueWithApple}
-            disabled={isSubmitting}
-          />
-        </YStack>
+        {error && step !== 'choose' ? (
+          <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
+            {error}
+          </Supporting>
+        ) : null}
 
-        <Divider sport={sport} scheme={scheme} testID={`${testID}-divider`} />
+        {step === 'saving' ? (
+          <XStack gap="$3" items="center" py="$4" testID={`${testID}-saving`}>
+            <Spinner color={roles.words} />
+            <Supporting opacity={1}>Saving your plan…</Supporting>
+          </XStack>
+        ) : null}
 
-        <YStack gap="$3">
-          <YStack gap="$2">
-            <Supporting fontWeight="500">Email address</Supporting>
-            <Input
-              testID={`${testID}-email-input`}
-              minH={48}
-              px="$3"
-              rounded={RADIUS_ROLES.control}
-              borderWidth={1}
-              borderColor={hairlineColor}
-              bg={roles.instrumentBackground}
-              color={roles.words}
-              placeholderTextColor={hairlineColor}
-              placeholder="you@example.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              returnKeyType="done"
-              accessibilityLabel="Email address"
-              fontFamily="$body"
-              fontSize={TYPE_SCALE.body.size}
-              value={email}
-              onChangeText={(next) => {
-                setEmail(next)
-                if (error) setError('')
-              }}
-              onSubmitEditing={handleSubmit}
-              focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
-            />
+        {step === 'choose' && signedInAs ? (
+          <YStack gap="$3">
             {error ? (
-              <Supporting
-                testID={`${testID}-email-error`}
-                opacity={1}
-                color="words"
-                accessibilityLiveRegion="polite"
-                role="alert"
-              >
+              <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
                 {error}
               </Supporting>
             ) : null}
+            <Supporting numberOfLines={1} ellipsizeMode="middle" testID={`${testID}-signed-in-as`}>
+              {`Signed in as ${signedInAs}`}
+            </Supporting>
+            <ActionButton testID={`${testID}-signed-in`} label="Save to this account" onPress={onSaveSignedIn} loading={isSubmitting} />
+            <TextAction testID={`${testID}-switch-account`} label="Use a different account" onPress={onSwitchAccount} />
           </YStack>
+        ) : null}
 
-          <ActionButton
-            testID={`${testID}-submit`}
-            label="Continue with email"
-            onPress={handleSubmit}
-            loading={isSubmitting}
-          />
-        </YStack>
+        {step === 'choose' && !signedInAs ? (
+          <>
+            {/* Hairline outline auth choices — never a second filled button */}
+            <YStack gap="$3">
+              <HairlineAuthButton
+                testID={`${testID}-google`}
+                brand="google"
+                onPress={onContinueWithGoogle}
+                disabled={isSubmitting}
+              />
+              {showApple ? (
+                <HairlineAuthButton
+                  testID={`${testID}-apple`}
+                  brand="apple"
+                  onPress={onContinueWithApple}
+                  disabled={isSubmitting}
+                />
+              ) : null}
+            </YStack>
+
+            <Divider sport={sport} scheme={scheme} testID={`${testID}-divider`} />
+
+            <YStack gap="$3">
+              <YStack gap="$2">
+                <Supporting fontWeight="500">Email address</Supporting>
+                <Input
+                  testID={`${testID}-email-input`}
+                  minH={48}
+                  px="$3"
+                  rounded={RADIUS_ROLES.control}
+                  borderWidth={1}
+                  borderColor={hairlineColor}
+                  bg={roles.instrumentBackground}
+                  color={roles.words}
+                  placeholderTextColor={hairlineColor}
+                  placeholder="you@example.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  returnKeyType="done"
+                  accessibilityLabel="Email address"
+                  fontFamily="$body"
+                  fontSize={TYPE_SCALE.body.size}
+                  value={email}
+                  onChangeText={(next) => {
+                    setEmail(next)
+                    if (error) setError('')
+                  }}
+                  onSubmitEditing={handleSubmit}
+                  focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
+                />
+                {error || fieldErrors.email ? (
+                  <Supporting
+                    testID={`${testID}-email-error`}
+                    opacity={1}
+                    color="words"
+                    accessibilityLiveRegion="polite"
+                    role="alert"
+                  >
+                    {error || fieldErrors.email}
+                  </Supporting>
+                ) : null}
+              </YStack>
+
+              <ActionButton
+                testID={`${testID}-submit`}
+                label="Continue with email"
+                onPress={handleSubmit}
+                loading={isSubmitting}
+              />
+            </YStack>
+          </>
+        ) : null}
+
+        {step === 'account' ? (
+          <YStack gap="$3">
+            <SheetField
+              testID={`${testID}-name`}
+              label="First name"
+              error={fieldErrors.name}
+              defaultValue={account.current.name}
+              onChangeText={(next) => {
+                account.current.name = next
+              }}
+              autoComplete="given-name"
+              textContentType="givenName"
+              returnKeyType="next"
+            />
+            <SheetField
+              testID={`${testID}-password`}
+              label="Password"
+              error={fieldErrors.password ?? fieldErrors.email}
+              defaultValue={account.current.password}
+              onChangeText={(next) => {
+                account.current.password = next
+              }}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+            />
+            <TextAction
+              testID={`${testID}-show-password`}
+              label={showPassword ? 'Hide password' : 'Show password'}
+              onPress={() => setShowPassword((shown) => !shown)}
+            />
+            <ActionButton
+              testID={`${testID}-create`}
+              label="Create account"
+              loading={isSubmitting}
+              onPress={() => onCreateAccount?.({ ...account.current })}
+            />
+            {accountExists ? (
+              <TextAction testID={`${testID}-sign-in`} label="Sign in instead" onPress={onSignInInstead} />
+            ) : null}
+            <TextAction testID={`${testID}-change-email`} label="Change email" onPress={onChangeEmail} />
+          </YStack>
+        ) : null}
+
+        {step === 'code' ? (
+          <YStack gap="$3">
+            <SheetField
+              testID={`${testID}-code`}
+              label="Verification code"
+              value={code}
+              onChangeText={(next) => {
+                const digits = next.replace(/\D/g, '').slice(0, CODE_LENGTH)
+                setCode(digits)
+                if (error) setError('')
+                // The code submits itself at six digits.
+                if (digits.length === CODE_LENGTH) onSubmitCode?.(digits)
+              }}
+              keyboardType="number-pad"
+              maxLength={CODE_LENGTH}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+            />
+            <ActionButton
+              testID={`${testID}-verify`}
+              label="Verify and save"
+              loading={isSubmitting}
+              disabled={code.length < CODE_LENGTH}
+              onPress={() => onSubmitCode?.(code)}
+            />
+            <TextAction testID={`${testID}-resend`} label="Resend code" onPress={onResendCode} />
+            {/* Hidden while the code is checked, so a late success can't save to the old address. */}
+            {isSubmitting ? null : (
+              <TextAction testID={`${testID}-change-email`} label="Change email" onPress={onChangeEmail} />
+            )}
+          </YStack>
+        ) : null}
       </YStack>
     </SystemSheet>
   )

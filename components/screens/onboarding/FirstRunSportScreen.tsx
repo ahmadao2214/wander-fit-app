@@ -20,10 +20,7 @@ import {
 } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
 
-/**
- * The six sports the shipped first-run pins above the rest, in that order.
- * Same set as `POPULAR_SPORTS` in `lib/firstRunStory.ts`.
- */
+/** The six sports the First Run pins above the rest, in that order. */
 export const PINNED_SPORTS = [
   'basketball',
   'soccer',

@@ -12,7 +12,7 @@ import {
   useSystemRoles,
 } from '../../components/system'
 import { FirstRunRevealScreen } from '../../components/screens/onboarding/FirstRunRevealScreen'
-import { SavePlanSheet } from '../../components/screens/onboarding/SavePlanSheet'
+import { SavePlanSheet, type SavePlanStep } from '../../components/screens/onboarding/SavePlanSheet'
 import { SignInScreen } from '../../components/screens/onboarding/SignInScreen'
 import { SplashScreen } from '../../components/screens/onboarding/SplashScreen'
 import { figmaDesign } from './frame/design'
@@ -37,6 +37,62 @@ function assertNoForbiddenCopy(root: HTMLElement) {
 function SplashStoryView({ direction = 'mark' as const }: { direction?: 'mark' | 'word' | 'play' }) {
   const { sport, scheme } = useFrame()
   return <SplashScreen sport={sport} scheme={scheme} direction={direction} testID="splash-story" />
+}
+
+/** The splash as the First Run opens on it (`app/(first-run)/index.tsx`). */
+function SplashOpeningStoryView() {
+  const { sport, scheme } = useFrame()
+  return (
+    <SplashScreen
+      sport={sport}
+      scheme={scheme}
+      tagline="Let's build your plan for this season."
+      primaryAction={{ label: 'Choose your sport', onPress: () => {}, testID: 'splash-story-start' }}
+      secondaryAction={{ label: 'I have an account', onPress: () => {}, testID: 'splash-story-sign-in' }}
+      testID="splash-story"
+    />
+  )
+}
+
+/** One step of the real sign-up inside the Save plan sheet, held open. */
+function SavePlanStepStoryView({
+  step,
+  signedInAs = null,
+  error,
+}: {
+  step: SavePlanStep
+  signedInAs?: string | null
+  error?: string
+}) {
+  const { sport, scheme } = useFrame()
+  return (
+    <SystemThemeProvider sport={sport} scheme={scheme}>
+      <SavePlanStepInner step={step} signedInAs={signedInAs} error={error} />
+    </SystemThemeProvider>
+  )
+}
+
+function SavePlanStepInner({ step, signedInAs, error }: { step: SavePlanStep; signedInAs: string | null; error?: string }) {
+  const { sport, scheme } = useFrame()
+  const roles = useSystemRoles()
+  const [open, setOpen] = useState(true)
+  return (
+    <YStack flex={1} bg={roles.boardSurface}>
+      <SavePlanSheet
+        open={open}
+        onOpenChange={setOpen}
+        sport={sport}
+        scheme={scheme}
+        step={step}
+        signedInAs={signedInAs}
+        codeSentTo="athlete@wanderfit.test"
+        initialEmail="athlete@wanderfit.test"
+        initialError={error}
+        showApple={false}
+        testID="step-save-sheet"
+      />
+    </YStack>
+  )
 }
 
 function Step5RevealStoryView() {
@@ -172,6 +228,26 @@ export const Splash: StoryObj<typeof meta> = {
     expect(window.getComputedStyle(root).backgroundColor).toBe(
       hexToRgbString(theme.instrumentBackground.hex),
     )
+    expect(canvasElement.querySelectorAll('svg').length).toBe(0)
+  },
+}
+
+export const SplashFirstRunOpening: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1264'),
+  render: () => <SplashOpeningStoryView />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    const sport = typeof globals.sport === 'string' ? globals.sport : 'basketball'
+    const scheme: Scheme = globals.scheme === 'whiteboard' ? 'whiteboard' : 'chalkboard'
+    const theme = sportTheme(resolveSportSlug(sport), scheme)
+
+    await expect(canvas.getByText('AsraFit')).toBeVisible()
+    await expect(canvas.getByText("Let's build your plan for this season.")).toBeVisible()
+    // One neutral filled button; the account link is text only. Still no court.
+    const start = canvas.getByTestId('splash-story-start')
+    expect(window.getComputedStyle(start).backgroundColor).toBe(hexToRgbString(theme.button.hex))
+    expect(window.getComputedStyle(canvas.getByTestId('splash-story-sign-in')).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     expect(canvasElement.querySelectorAll('svg').length).toBe(0)
   },
 }
@@ -366,5 +442,52 @@ export const SignInValidation: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByTestId('sign-in-validation-send-code'))
     await expect(canvas.getByText('Sign in')).toBeVisible()
     await expect(errorEl).toBeVisible()
+  },
+}
+
+async function openStepDialog(canvasElement: HTMLElement) {
+  const page = within(canvasElement.ownerDocument.body)
+  await waitFor(() => expect(page.getByTestId('step-save-sheet-dialog')).toBeVisible(), { timeout: 3000 })
+  assertNoForbiddenCopy(page.getByTestId('step-save-sheet-dialog'))
+  return page
+}
+
+export const SavePlanSheetAccount: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1369'),
+  render: () => <SavePlanStepStoryView step="account" />,
+  play: async ({ canvasElement }) => {
+    const page = await openStepDialog(canvasElement)
+    await expect(page.getByText('Create your account for athlete@wanderfit.test.')).toBeVisible()
+    await expect(page.getByLabelText('First name')).toBeVisible()
+    await expect(page.getByLabelText('Password')).toBeVisible()
+    await expect(page.getByTestId('step-save-sheet-create')).toBeVisible()
+  },
+}
+
+export const SavePlanSheetCode: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1369'),
+  render: () => <SavePlanStepStoryView step="code" />,
+  play: async ({ canvasElement }) => {
+    const page = await openStepDialog(canvasElement)
+    await expect(page.getByText('Check your email')).toBeVisible()
+    await expect(page.getByLabelText('Verification code')).toBeVisible()
+    await expect(page.getByTestId('step-save-sheet-verify')).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+export const SavePlanSheetSignedIn: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1369'),
+  render: () => (
+    <SavePlanStepStoryView
+      step="choose"
+      signedInAs="athlete@wanderfit.test"
+      error="We couldn't save your plan. Check your connection and try again."
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = await openStepDialog(canvasElement)
+    await expect(page.getByText('Signed in as athlete@wanderfit.test')).toBeVisible()
+    await expect(page.getByTestId('step-save-sheet-signed-in')).toBeVisible()
+    await expect(page.queryByTestId('step-save-sheet-google')).toBeNull()
   },
 }
