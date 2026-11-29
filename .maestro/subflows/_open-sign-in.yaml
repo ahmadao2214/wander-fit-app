@@ -8,5 +8,6 @@ url: ${VERIFY_URL}
 - tapOn:
     id: first-run-sign-in
 - extendedWaitUntil:
-    visible: "WELCOME BACK"
+    visible:
+      id: sign-in-email-input
     timeout: 30000

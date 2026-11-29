@@ -14,7 +14,7 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 ## Driving conventions
 
 - A signed-out launch opens the First Run. Flows that sign in tap `I have an account` first (`.maestro/subflows/_open-sign-in.yaml`).
-- Prefer visible text (`WELCOME BACK`, `Sign In`) over coordinates.
+- Prefer visible text (`Sign in`, `Send code`) over coordinates.
 - Treat the commands in each feature file as literal.
 - Web entries are thin. The journey and the shared subflows are the steps. The findings on `id:` and subflow headers are in `.maestro/flow-layout.md`.
 - Leave proof files in `e2e-artifacts/`. Cleanup removes the server, not the proof.

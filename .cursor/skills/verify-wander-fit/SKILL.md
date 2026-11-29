@@ -33,7 +33,7 @@ The signed-out screen is a separate command. It does not create a persona or sub
 node scripts/verify/run.mjs screen
 ```
 
-With no e2e URL, `screen` bakes `https://wander-fit-e2e.invalid`. Ready on that path means Maestro sees the First Run, taps `I have an account`, and sees `WELCOME BACK`.
+With no e2e URL, `screen` bakes `https://wander-fit-e2e.invalid`. Ready on that path means Maestro sees the First Run, taps `I have an account`, and sees the `sign-in-email-input` field.
 
 The export sets `EXPO_NO_DOTENV=1`. It refuses to serve a bundle that contains `fleet-mallard-22.convex.cloud`, `accomplished-tapir-54.convex.cloud`, or a real Clerk secret (`sk_test_` or `sk_live_` followed by a token).
 
