@@ -128,38 +128,54 @@ describe("web flows", () => {
       read("app/(first-run)/days.tsx"),
       read("app/(first-run)/about.tsx"),
       read("app/(first-run)/reveal.tsx"),
-      read("components/first-run/IntakeFrame.tsx"),
-      read("components/first-run/PlanView.tsx"),
-      read("components/first-run/SavePlanSheet.tsx"),
+      read("components/screens/onboarding/SplashScreen.tsx"),
+      read("components/screens/onboarding/FirstRunShell.tsx"),
+      read("components/screens/onboarding/FirstRunSportScreen.tsx"),
+      read("components/screens/onboarding/FirstRunSeasonScreen.tsx"),
+      read("components/screens/onboarding/FirstRunDaysScreen.tsx"),
+      read("components/screens/onboarding/FirstRunAboutScreen.tsx"),
+      read("components/screens/onboarding/FirstRunRevealScreen.tsx"),
+      read("components/screens/onboarding/SavePlanSheet.tsx"),
       read("components/program/ProgramSeasonHeader.tsx"),
     ].join("\n")
     // Every testID the journey taps exists in the screens. (Quoted ids are
     // accessibility labels, which Maestro web reports as the id.)
     const ids = [...flow.matchAll(/id: ([a-z0-9-]+)$/gim)].map((m) => m[1])
-    const missing = [...new Set(ids)].filter((id) => !screens.includes(id))
+    // The save sheet builds its ids from the testID the reveal route passes it.
+    const sheetId = 'testID="save-plan"'
+    const known = (id) =>
+      screens.includes(id) ||
+      (id.startsWith("save-plan-") && screens.includes(sheetId) && screens.includes("${testID}-" + id.slice("save-plan-".length) + "`"))
+    const missing = [...new Set(ids)].filter((id) => !known(id))
     expect(missing).toEqual([])
     const order = [
       "startRecording: recording",
-      `visible: "LET'S BUILD YOUR PLAN FOR THIS SEASON."`,
+      `visible: "Let's build your plan for this season."`,
       'assertNotVisible: "WELCOME BACK"',
+      'tapOn: "Choose your sport"',
+      'visible: "What sport are you training for?"',
       'id: "Basketball"',
+      'visible: "When is your first game?"',
       'tapOn: "No set season"',
-      'visible: "3 SESSIONS A WEEK"',
+      'visible: "3 sessions a week"',
+      'visible: "Tell us about your training"',
       'tapOn: "Performance"',
       'tapOn: "New to training"',
-      'visible: "BASKETBALL PLAN"',
-      'id: "Power. See your category again"',
-      'visible: "BASKETBALL TRAINS FOR"',
-      'tapOn: "Tap to go back to your plan"',
-      "Lower Body A",
-      "id: first-run-save",
-      "id: save-plan-email",
+      'tapOn: "See your play"',
+      'visible: "Basketball plan"',
+      'assertVisible: "5 of 5"',
+      'tapOn: "Save my plan"',
+      "id: save-plan-email-input",
       'assertNotVisible: "Skip"',
-      'inputText: "Verify Athlete"',
       "inputText: ${PERSONA_EMAIL}",
+      'tapOn: "Continue with email"',
+      "id: save-plan-name",
+      'inputText: "Verify Athlete"',
+      "id: save-plan-password",
       "inputText: ${PERSONA_PASSWORD}",
-      "id: save-plan-create",
+      'tapOn: "Create account"',
       'visible: "Check your email"',
+      "id: save-plan-code",
       'inputText: "424242"',
       'visible: "Up next · .*"',
       'assertNotVisible: "WARMUP"',
