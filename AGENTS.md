@@ -52,7 +52,7 @@ const snapPoints = isKeyboardVisible ? [85] : [55]
 </Sheet>
 ```
 
-Reference implementation: `/components/workout/SetEditSheet.tsx`
+Reference implementation: `/components/system/SystemSheet.tsx`
 
 ## Safe Area Insets
 

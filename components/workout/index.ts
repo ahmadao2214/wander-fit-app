@@ -1,13 +1,9 @@
 /**
  * Workout Components
- * 
- * Components for the workout execution screen.
+ *
+ * What is left of the old workout UI. The workout screens themselves are in
+ * `components/screens/training/`.
  */
 
-export { ExerciseTypeIcon } from './ExerciseTypeIcon'
-export { SetTracker } from './SetTracker'
-export { SetEditSheet } from './SetEditSheet'
-export { InstructionsAccordion } from './InstructionsAccordion'
-export { ExerciseQueue } from './ExerciseQueue'
 export { ConfettiEffect } from './ConfettiEffect'
 export { WarmupSection } from './WarmupSection'
