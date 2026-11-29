@@ -4,6 +4,7 @@ import { Bug, Lightbulb, Settings, Sparkles, Star } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
+  Body,
   Caption,
   Divider,
   MUTED_OPACITY,
@@ -19,19 +20,29 @@ import { SAMPLE_MAXES, type CoreMax } from './maxes'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
+/**
+ * What Profile states about the athlete. Everything past the name is optional:
+ * before a program or an assessment exists, its rows are left off rather than
+ * shown empty.
+ */
 export interface ProfileFacts {
   name: string
-  sport: string
+  sport?: string | null
   /** Program skill, the line under the name. */
-  skillLevel: string
-  phase: 'Build' | 'Train' | 'Sharpen'
-  week: number
+  skillLevel?: string | null
+  phase?: 'Build' | 'Train' | 'Sharpen' | null
+  week?: number | null
   /** Sport category name. The stored code stays off the screen. */
-  category: string
-  daysPerWeek: number
-  experience: string
-  lastAssessment: string
-  email: string
+  category?: string | null
+  daysPerWeek?: number | null
+  experience?: string | null
+  lastAssessment?: string | null
+  email?: string | null
+}
+
+/** A core-lift max on Profile. `value` is null until the athlete sets it. */
+export interface ProfileMax extends Omit<CoreMax, 'value'> {
+  value: number | null
 }
 
 export const SAMPLE_PROFILE: ProfileFacts = {
@@ -47,19 +58,31 @@ export const SAMPLE_PROFILE: ProfileFacts = {
   email: 'jordan.lee@example.com',
 }
 
+/** Worst case for the stories: a long name, no program facts yet, no maxes set. */
+export const SAMPLE_PROFILE_NEW_ATHLETE: ProfileFacts = {
+  name: 'Alexandra Montgomery-Okonkwo',
+  email: 'alexandra.montgomery-okonkwo@example.com',
+}
+
+export const SAMPLE_UNSET_MAXES: readonly ProfileMax[] = SAMPLE_MAXES.map((max) => ({ ...max, value: null }))
+
 export type ProfileFeedback = 'rate' | 'bug' | 'feature'
 
 export interface ProfileScreenProps {
   sport: Sport | string
   scheme: Scheme
   profile?: ProfileFacts
-  maxes?: readonly CoreMax[]
+  maxes?: readonly ProfileMax[]
   onEditMax?: (slug: CoreMax['slug']) => void
   onOpenTrainingScience?: () => void
+  /** The Feedback & support group shows only when this is wired. */
   onOpenFeedback?: (which: ProfileFeedback) => void
+  /** The Settings group shows only when this is wired. */
   onOpenSettings?: () => void
   onSignOut?: () => void
   onSelectTab?: (tab: SystemTabId) => void
+  /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
+  hostTabBar?: boolean
   /** A sheet on Profile (the Max sheet). */
   overlay?: ReactNode
   testID?: string
@@ -82,27 +105,37 @@ export function ProfileScreen({
   onOpenSettings,
   onSignOut,
   onSelectTab,
+  hostTabBar = false,
   overlay,
   testID = 'profile',
 }: ProfileScreenProps) {
   const roles = systemRoles(sport, scheme)
   const hairline = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const supporting = [profile.skillLevel, profile.sport].filter(Boolean).join(' · ')
+  const hasTrainingInfo = Boolean(
+    profile.category || profile.daysPerWeek || profile.experience || profile.lastAssessment || profile.email,
+  )
 
   return (
     <RecordShell
       sport={sport}
       scheme={scheme}
       title={profile.name}
-      supporting={`${profile.skillLevel} · ${profile.sport}`}
+      supporting={supporting || undefined}
       activeTab="profile"
+      hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
       overlay={overlay}
       testID={testID}
     >
-      <XStack justify="space-between" gap="$3" testID={`${testID}-phase-line`}>
-        <Supporting testID={`${testID}-phase`}>{profile.phase}</Supporting>
-        <Supporting numeric testID={`${testID}-week`}>{`Week ${profile.week}`}</Supporting>
-      </XStack>
+      {profile.phase ? (
+        <XStack justify="space-between" gap="$3" testID={`${testID}-phase-line`}>
+          <Supporting testID={`${testID}-phase`}>{profile.phase}</Supporting>
+          {profile.week ? (
+            <Supporting numeric testID={`${testID}-week`}>{`Week ${profile.week}`}</Supporting>
+          ) : null}
+        </XStack>
+      ) : null}
 
       <SurfaceCard sport={sport} scheme={scheme} padded={false} testID={`${testID}-maxes`}>
         <XStack>
@@ -110,7 +143,11 @@ export function ProfileScreen({
             <Pressable
               key={max.slug}
               accessibilityRole="button"
-              accessibilityLabel={`Edit ${max.name} max, ${max.value} pounds`}
+              accessibilityLabel={
+                max.value === null
+                  ? `Set ${max.name} max, not set`
+                  : `Edit ${max.name} max, ${max.value} pounds`
+              }
               onPress={onEditMax ? () => onEditMax(max.slug) : undefined}
               testID={`${testID}-max-${max.slug}`}
               style={({ pressed }) => ({
@@ -131,12 +168,20 @@ export function ProfileScreen({
                 borderLeftWidth={index > 0 ? 1 : 0}
                 borderColor={hairline}
               >
-                <XStack items="baseline" gap="$1">
-                  <Title numeric testID={`${testID}-max-${max.slug}-value`}>
-                    {String(max.value)}
-                  </Title>
-                  <Caption>lb</Caption>
-                </XStack>
+                {max.value === null ? (
+                  <XStack minH={30} items="center">
+                    <Body fontWeight="600" testID={`${testID}-max-${max.slug}-value`}>
+                      Not set
+                    </Body>
+                  </XStack>
+                ) : (
+                  <XStack items="baseline" gap="$1">
+                    <Title numeric testID={`${testID}-max-${max.slug}-value`}>
+                      {String(max.value)}
+                    </Title>
+                    <Caption>lb</Caption>
+                  </XStack>
+                )}
                 <Caption numberOfLines={2} testID={`${testID}-max-${max.slug}-label`}>
                   {max.name}
                 </Caption>
@@ -146,23 +191,35 @@ export function ProfileScreen({
         </XStack>
       </SurfaceCard>
 
-      <RecordGroup sport={sport} scheme={scheme} label="Training info" testID={`${testID}-training-info`}>
-        <RecordRow label="Category" value={profile.category} testID={`${testID}-category`} />
-        <RecordRow
-          label="Training days"
-          value={`${profile.daysPerWeek} a week`}
-          numericValue
-          testID={`${testID}-training-days`}
-        />
-        <RecordRow label="Experience" value={profile.experience} numericValue testID={`${testID}-experience`} />
-        <RecordRow
-          label="Last assessment"
-          value={profile.lastAssessment}
-          numericValue
-          testID={`${testID}-assessment`}
-        />
-        <RecordRow label="Email" supporting={profile.email} testID={`${testID}-email`} />
-      </RecordGroup>
+      {hasTrainingInfo ? (
+        <RecordGroup sport={sport} scheme={scheme} label="Training info" testID={`${testID}-training-info`}>
+          {profile.category ? (
+            <RecordRow label="Category" value={profile.category} testID={`${testID}-category`} />
+          ) : null}
+          {profile.daysPerWeek ? (
+            <RecordRow
+              label="Training days"
+              value={`${profile.daysPerWeek} a week`}
+              numericValue
+              testID={`${testID}-training-days`}
+            />
+          ) : null}
+          {profile.experience ? (
+            <RecordRow label="Experience" value={profile.experience} numericValue testID={`${testID}-experience`} />
+          ) : null}
+          {profile.lastAssessment ? (
+            <RecordRow
+              label="Last assessment"
+              value={profile.lastAssessment}
+              numericValue
+              testID={`${testID}-assessment`}
+            />
+          ) : null}
+          {profile.email ? (
+            <RecordRow label="Email" supporting={profile.email} testID={`${testID}-email`} />
+          ) : null}
+        </RecordGroup>
+      ) : null}
 
       <RecordGroup sport={sport} scheme={scheme} label="Learn" testID={`${testID}-learn`}>
         <RecordRow
@@ -174,38 +231,42 @@ export function ProfileScreen({
         />
       </RecordGroup>
 
-      <RecordGroup sport={sport} scheme={scheme} label="Feedback & support" testID={`${testID}-feedback`}>
-        <RecordRow
-          icon={Star}
-          label="Rate AsraFit"
-          supporting="Share a quick private rating"
-          onPress={() => onOpenFeedback?.('rate')}
-          testID={`${testID}-feedback-rate`}
-        />
-        <RecordRow
-          icon={Bug}
-          label="Report a bug"
-          supporting="Flag something broken or off"
-          onPress={() => onOpenFeedback?.('bug')}
-          testID={`${testID}-feedback-bug`}
-        />
-        <RecordRow
-          icon={Sparkles}
-          label="Request a feature"
-          supporting="Suggest an improvement"
-          onPress={() => onOpenFeedback?.('feature')}
-          testID={`${testID}-feedback-feature`}
-        />
-      </RecordGroup>
+      {onOpenFeedback ? (
+        <RecordGroup sport={sport} scheme={scheme} label="Feedback & support" testID={`${testID}-feedback`}>
+          <RecordRow
+            icon={Star}
+            label="Rate AsraFit"
+            supporting="Share a quick private rating"
+            onPress={() => onOpenFeedback('rate')}
+            testID={`${testID}-feedback-rate`}
+          />
+          <RecordRow
+            icon={Bug}
+            label="Report a bug"
+            supporting="Flag something broken or off"
+            onPress={() => onOpenFeedback('bug')}
+            testID={`${testID}-feedback-bug`}
+          />
+          <RecordRow
+            icon={Sparkles}
+            label="Request a feature"
+            supporting="Suggest an improvement"
+            onPress={() => onOpenFeedback('feature')}
+            testID={`${testID}-feedback-feature`}
+          />
+        </RecordGroup>
+      ) : null}
 
-      <RecordGroup sport={sport} scheme={scheme} label="Settings" testID={`${testID}-settings`}>
-        <RecordRow
-          icon={Settings}
-          label="App settings"
-          onPress={onOpenSettings ?? (() => {})}
-          testID={`${testID}-app-settings`}
-        />
-      </RecordGroup>
+      {onOpenSettings ? (
+        <RecordGroup sport={sport} scheme={scheme} label="Settings" testID={`${testID}-settings`}>
+          <RecordRow
+            icon={Settings}
+            label="App settings"
+            onPress={onOpenSettings}
+            testID={`${testID}-app-settings`}
+          />
+        </RecordGroup>
+      ) : null}
 
       <Divider sport={sport} scheme={scheme} />
       <TextAction label="Sign out" onPress={onSignOut} testID={`${testID}-sign-out`} />

@@ -17,6 +17,9 @@ export function workingLoad(oneRepMax: number, percent: number): number {
   return Math.floor((oneRepMax * percent) / 100 / 5) * 5
 }
 
+/** The worked example's max when the athlete has not set one. */
+export const EXAMPLE_ONE_REP_MAX = 135
+
 export const RPE_ROWS = [
   { rpe: 7, reserve: '3 reps in reserve' },
   { rpe: 8, reserve: '2 reps in reserve' },
@@ -28,8 +31,11 @@ export interface UnderstandingNumbersScreenProps {
   scheme: Scheme
   /** Lift used for the worked example. */
   liftName?: string
-  /** That lift's one-rep max, in pounds. */
-  oneRepMax?: number
+  /**
+   * That lift's one-rep max, in pounds. Null before the athlete sets one:
+   * the worked example then uses an example max and says so.
+   */
+  oneRepMax?: number | null
   /** Build working percentage for the example. */
   percent?: number
   sets?: number
@@ -60,13 +66,15 @@ export function UnderstandingNumbersBody({
   sport,
   scheme,
   liftName = 'back squat',
-  oneRepMax = 135,
+  oneRepMax = EXAMPLE_ONE_REP_MAX,
   percent = 75,
   sets = 4,
   reps = 8,
   testID = 'understanding-numbers',
 }: Omit<UnderstandingNumbersScreenProps, 'onBack'>) {
-  const load = workingLoad(oneRepMax, percent)
+  const ownMax = oneRepMax !== null
+  const max = oneRepMax ?? EXAMPLE_ONE_REP_MAX
+  const load = workingLoad(max, percent)
 
   return (
     <>
@@ -75,7 +83,7 @@ export function UnderstandingNumbersBody({
           <Overline>1RM · One-rep max</Overline>
           <Body>The most weight you can lift once, with good form.</Body>
           <Body numeric testID={`${testID}-worked`}>
-            {`Your ${liftName} 1RM is ${formatPounds(oneRepMax)}. A Build set at ${percent}% of it is ${formatPounds(load)}, rounded down to the nearest 5 lb.`}
+            {`${ownMax ? 'Your' : 'Say your'} ${liftName} 1RM is ${formatPounds(max)}. A Build set at ${percent}% of it is ${formatPounds(load)}, rounded down to the nearest 5 lb.`}
           </Body>
         </YStack>
       </SurfaceCard>

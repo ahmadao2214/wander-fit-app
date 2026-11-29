@@ -18,9 +18,12 @@ export interface HistorySession {
   name: string
   /** e.g. `Wed, Nov 25` */
   dateLabel: string
-  minutes: number
+  /** Whole minutes. Null when the session has no duration; the row leaves it off. */
+  minutes?: number | null
   /** Phase word: Build, Train, or Sharpen. Words only, no fill. */
-  phase: 'Build' | 'Train' | 'Sharpen'
+  phase?: 'Build' | 'Train' | 'Sharpen' | null
+  /** `done` (default) reads Done; `not-finished` reads Not finished. Both in the words colour. */
+  status?: 'done' | 'not-finished'
 }
 
 export interface HistoryWeek {
@@ -50,14 +53,52 @@ export const SAMPLE_HISTORY_WEEKS: readonly HistoryWeek[] = [
 ]
 
 export function sessionMeta(session: HistorySession): string {
-  return `${session.dateLabel} · ${session.minutes} min · ${session.phase}`
+  const parts = [session.dateLabel]
+  if (session.minutes) parts.push(`${session.minutes} min`)
+  if (session.phase) parts.push(session.phase)
+  return parts.join(' · ')
 }
+
+/** Worst-case rows for the stories: a long name, no duration, a session not finished. */
+export const SAMPLE_HISTORY_EDGE_WEEKS: readonly HistoryWeek[] = [
+  {
+    label: 'This week',
+    sessions: [
+      {
+        id: 'e3',
+        name: 'Lower Body Foundation with Single-Leg Strength and Landing Mechanics',
+        dateLabel: 'Wed, Nov 25',
+        minutes: 52,
+        phase: 'Train',
+      },
+      { id: 'e2', name: 'Upper Push/Pull', dateLabel: 'Tue, Nov 24', minutes: null, phase: 'Train' },
+      {
+        id: 'e1',
+        name: 'Power & Conditioning',
+        dateLabel: 'Mon, Nov 23',
+        minutes: 12,
+        phase: 'Train',
+        status: 'not-finished',
+      },
+    ],
+  },
+  {
+    label: 'Week of Nov 9',
+    sessions: [
+      { id: 'e0', name: 'Lower Body Foundation', dateLabel: 'Wed, Nov 11', minutes: 44, phase: 'Build' },
+    ],
+  },
+]
 
 export interface HistoryScreenProps {
   sport: Sport | string
   scheme: Scheme
   weeks?: readonly HistoryWeek[]
+  /** The line under the title. Defaults to a count of the rows. The app passes progress and weeks on plan. */
+  summary?: string
   onSelectTab?: (tab: SystemTabId) => void
+  /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
+  hostTabBar?: boolean
   testID?: string
 }
 
@@ -73,6 +114,7 @@ function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
+  const done = session.status !== 'not-finished'
   return (
     <SurfaceCard sport={sport} scheme={scheme} testID={testID}>
       <XStack items="center" gap="$3">
@@ -86,11 +128,13 @@ function SessionRow({
         </YStack>
         {/* Status is not a colour role: done is the word Done in the words colour. */}
         <XStack items="center" gap="$1.5" shrink={0}>
-          <YStack accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
-            <Check size={16} color={roles.words} />
-          </YStack>
+          {done ? (
+            <YStack accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
+              <Check size={16} color={roles.words} />
+            </YStack>
+          ) : null}
           <Body fontWeight="600" testID={`${testID}-status`}>
-            Done
+            {done ? 'Done' : 'Not finished'}
           </Body>
         </XStack>
       </XStack>
@@ -106,7 +150,9 @@ export function HistoryScreen({
   sport,
   scheme,
   weeks = SAMPLE_HISTORY_WEEKS,
+  summary,
   onSelectTab,
+  hostTabBar = false,
   testID = 'history',
 }: HistoryScreenProps) {
   const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
@@ -116,8 +162,9 @@ export function HistoryScreen({
       sport={sport}
       scheme={scheme}
       title="History"
-      supporting={`${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
+      supporting={summary ?? `${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
       activeTab="history"
+      hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
       testID={testID}
     >

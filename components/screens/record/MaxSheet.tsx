@@ -29,8 +29,12 @@ export interface MaxSheetProps {
   value: number
   onChangeValue: (value: number) => void
   onSave?: () => void
-  /** e.g. `Sep 28` */
-  lastTestedLabel?: string
+  /** e.g. `Sep 28`. Leave it off when the lift has no max yet. */
+  lastTestedLabel?: string | null
+  /** Save is in flight: the button shows its spinner and takes no second press. */
+  saving?: boolean
+  /** Why the last save failed, in words. */
+  error?: string | null
   testID?: string
 }
 
@@ -91,7 +95,9 @@ export function MaxSheet({
   value,
   onChangeValue,
   onSave,
-  lastTestedLabel = 'Sep 28',
+  lastTestedLabel,
+  saving = false,
+  error,
   testID = 'max-sheet',
 }: MaxSheetProps) {
   const roles = systemRoles(sport, scheme)
@@ -114,7 +120,7 @@ export function MaxSheet({
       }
     >
       <Supporting numeric sport={sport} scheme={scheme} testID={`${testID}-tested`}>
-        {`One-rep max · last tested ${lastTestedLabel}`}
+        {lastTestedLabel ? `One-rep max · last tested ${lastTestedLabel}` : 'One-rep max · not set yet'}
       </Supporting>
 
       <XStack
@@ -169,10 +175,18 @@ export function MaxSheet({
         Working weights scale automatically from your 1RM.
       </Supporting>
 
+      {error ? (
+        <Supporting sport={sport} scheme={scheme} opacity={1} testID={`${testID}-error`}>
+          {error}
+        </Supporting>
+      ) : null}
+
       <ActionButton
         label="Save max"
-        onPress={canSave ? onSave : undefined}
+        onPress={canSave && !saving ? onSave : undefined}
         disabled={!canSave}
+        loading={saving}
+        loadingLabel="Saving..."
         sport={sport}
         scheme={scheme}
         testID={`${testID}-save`}

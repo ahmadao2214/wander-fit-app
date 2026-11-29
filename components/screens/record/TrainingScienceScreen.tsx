@@ -50,9 +50,10 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
 export interface TrainingScienceScreenProps {
   sport: Sport | string
   scheme: Scheme
-  currentPhase?: PhaseWord
-  /** Basketball’s shipped category. Other sports can pass their own. */
-  categoryName?: string
+  /** Marks this phase Current. Null before the athlete has a program. */
+  currentPhase?: PhaseWord | null
+  /** Basketball’s shipped category. Other sports can pass their own. Null leaves the section off. */
+  categoryName?: string | null
   categoryEmphasis?: string
   categoryDescription?: string
   onOpenNumbers?: () => void
@@ -98,9 +99,11 @@ export function TrainingScienceScreen({
 }: TrainingScienceScreenProps) {
   const [open, setOpen] = useState<SectionId | null>(null)
   const toggle = (id: SectionId) => {
-    setOpen((current) => (current === id ? null : id))
-    if (id === 'numbers') onOpenNumbers?.()
+    const opening = open !== id
+    setOpen(opening ? id : null)
+    if (id === 'numbers' && opening) onOpenNumbers?.()
   }
+  const sections = categoryName ? SECTIONS : SECTIONS.filter((section) => section.id !== 'category')
 
   return (
     <RecordShell
@@ -144,7 +147,7 @@ export function TrainingScienceScreen({
       </YStack>
 
       <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-sections`}>
-        {SECTIONS.map((section) => {
+        {sections.map((section) => {
           const expanded = open === section.id
           return (
             <React.Fragment key={section.id}>
@@ -158,7 +161,7 @@ export function TrainingScienceScreen({
                 <YStack px="$4" py="$3" gap="$3" testID={`${testID}-${section.id}-body`}>
                   <SectionBody
                     id={section.id}
-                    categoryName={categoryName}
+                    categoryName={categoryName ?? ''}
                     categoryEmphasis={categoryEmphasis}
                     categoryDescription={categoryDescription}
                   />
