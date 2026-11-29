@@ -3,6 +3,7 @@ appId: com.offseason.asrafit
 - assertVisible:
     id: today-heading
 - tapOn: "Start Workout"
-- assertVisible: "Start"
+- assertVisible:
+    id: workout-detail-primary
 - assertVisible: "Goblet Squat.*"
 - takeScreenshot: native-workout-navigation
