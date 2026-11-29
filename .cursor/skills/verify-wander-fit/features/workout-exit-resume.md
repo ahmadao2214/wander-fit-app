@@ -5,8 +5,8 @@ Regression for X → Exit losing the session. Before this fix, Exit marked the s
 ## Behavior
 
 - **Exit** (`execute-exit`, then `exit-pause`, "Pause and exit") saves the logged sets and the exercise order and sets `pausedAt`. The session stays `in_progress`.
-- **Today** shows any paused session first, whichever day it is from. For today's workout the card keeps its normal title. For a workout from another day the label reads "Paused workout" and the card shows that workout's name. A line under the title (`today-paused`) says when it was paused ("Paused yesterday · your sets are saved"). The buttons are Resume Workout and Discard (`today-discard`).
-- **Discard** asks first (`today-discard-confirm`). It marks the session abandoned; the record and its sets stay in the database, but it can't be resumed.
+- **Today** shows any paused session first, whichever day it is from, as the Today paused screen (`today-paused`): "In progress · Paused", the workout's name, "N of M exercises · X min elapsed", the next lift, and the session's lifts with Done, Next, or Up later. The buttons are Resume Workout and the text action Discard workout (`today-paused-discard`).
+- **Discard** asks first (`today-paused-discard-confirm`; `Keep it` closes the dialog). It marks the session abandoned; the record and its sets stay in the database, but it can't be resumed.
 - **Starting another workout** while one is paused is refused with "You have a paused workout. Resume it or discard it from Today before starting another." The same workout's Start button reads Resume.
 - **Opening** a paused session calls `resumeSession`, which adds the pause to `pausedSeconds` and clears `pausedAt`.
 - **Exercise list**: the progress dots in the execution header (`exercise-progress`, read as "Exercise N of M, K done") are a button that opens the exercise list; its close button is `exercise-queue-close` ("Close exercise list"). The narrow edge tab still opens it by swipe.

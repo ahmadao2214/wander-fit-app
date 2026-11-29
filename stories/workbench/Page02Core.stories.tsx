@@ -96,9 +96,15 @@ function TodayStory({ data = TODAY }: { data?: TodayData }) {
   const { sport, scheme } = useFrame()
   return <TodayScreen sport={sport} scheme={scheme} {...data} />
 }
-function TodayPausedStory({ data = TODAY_PAUSED }: { data?: TodayPausedData }) {
+function TodayPausedStory({
+  data = TODAY_PAUSED,
+  confirmingDiscard = false,
+}: {
+  data?: TodayPausedData
+  confirmingDiscard?: boolean
+}) {
   const { sport, scheme } = useFrame()
-  return <TodayPausedScreen sport={sport} scheme={scheme} {...data} />
+  return <TodayPausedScreen sport={sport} scheme={scheme} {...data} confirmingDiscard={confirmingDiscard} />
 }
 function ProgramStory({ data = PROGRAM }: { data?: ProgramData }) {
   const { sport, scheme } = useFrame()
@@ -352,6 +358,16 @@ export const TodayPausedAtStart: Story = {
       'Back Squat',
       'Resume Workout',
     ])
+  },
+}
+
+export const TodayPausedDiscard: Story = {
+  render: () => <TodayPausedStory confirmingDiscard />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertCopy(canvasElement, ['Discard this workout?', 'Discard', 'Keep it'])
+    assertNeutralPrimaryCta(canvas.getByTestId('today-paused-discard-confirm'), sport, scheme)
   },
 }
 

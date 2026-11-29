@@ -1,0 +1,49 @@
+url: ${VERIFY_URL}
+---
+# Today to Program on the redesigned screens (redesign slice 3). An onboarded
+# persona starts on Build, week 1 of the plan.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-heading
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- assertVisible: "Today"
+- assertVisible: "Build 1/3"
+- assertVisible: "Start Workout"
+- takeScreenshot: 01-today
+# Tapping the scorebug opens Program. The phase cell sits inside it.
+- tapOn: "Build 1/3"
+- extendedWaitUntil:
+    visible:
+      id: program-board
+    timeout: 30000
+- assertVisible: "Program"
+- assertVisible: "Build phase · Weeks .*"
+- assertVisible: "Current · .*"
+- assertNotVisible: "Start Workout"
+- takeScreenshot: 02-program
+- tapOn: "View week schedule"
+- extendedWaitUntil:
+    visible: "Tap Move, then tap the day you want."
+    timeout: 10000
+- assertVisible: "Week \\d+ of \\d+"
+- takeScreenshot: 03-week-schedule
+- tapOn: "Program board"
+- extendedWaitUntil:
+    visible:
+      id: program-board
+    timeout: 10000
+# The tab bar brings Today back.
+- tapOn: "Today"
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- takeScreenshot: 04-today-again
+- runFlow: ../subflows/_evidence-stop.yaml
