@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Platform, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg'
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
@@ -18,7 +18,8 @@ import {
   type Paint,
   type StrokeNode,
 } from '../../lib/sportBoards'
-import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
+import { SPORT_BALLS, SPORT_BALL_RADIUS, SPORT_MARK_GRID } from '../../lib/sportMarks'
+import { resolveSportSlug, sportTheme, type Scheme, type Sport, type SportSlug } from '../../lib/sportTokens'
 
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
@@ -33,6 +34,12 @@ export type SportBoardProps = {
   variant: BoardVariant
   /** nextLeg only: the leg that draws on (0–2). Default 1. */
   nextLeg?: 0 | 1 | 2
+  /** Weekday indexes (0 = Sunday) drawn as marker crosses on the route. */
+  dayMarks?: readonly number[]
+  /** Extra rings around the athlete. 0 keeps the plain dot. */
+  rings?: number
+  /** Reveal only. False withholds the shot. */
+  shot?: boolean
   /** Overrides the one plain sentence the board reads aloud. */
   accessibilityLabel?: string
   testID?: string
@@ -46,8 +53,12 @@ type Colors = Record<Paint, string>
  * sportTheme only. The drawing is hidden from screen readers; the board reads
  * as one sentence, and nothing on it is tappable.
  */
-export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel, testID, style }: SportBoardProps) {
-  const geometry = useMemo(() => boardGeometry(sport, variant, { nextLeg }), [sport, variant, nextLeg])
+export function SportBoard({ sport, scheme, variant, nextLeg, dayMarks, rings, shot, accessibilityLabel, testID, style }: SportBoardProps) {
+  const dayKey = dayMarks?.join('.') ?? ''
+  const geometry = useMemo(
+    () => boardGeometry(sport, variant, { nextLeg, dayMarks, rings, shot }),
+    [sport, variant, nextLeg, dayKey, dayMarks, rings, shot],
+  )
   const theme = sportTheme(resolveSportSlug(sport), scheme)
   const colors: Colors = {
     words: scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex,
@@ -57,21 +68,63 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
   const reduced = useReducedMotion()
   const still = STILL.has(variant) || geometry.totalMs === 0
   const clock = useSharedValue(still || reduced === true ? geometry.totalMs : 0)
+  const slug = resolveSportSlug(sport)
+  // What makes this a different drawing. Picked days and rings are marks on
+  // the same drawing, so they are not part of it.
+  const drawKey = `${slug}|${variant}|${nextLeg ?? ''}|${shot === false ? 'open' : 'shot'}`
+  const drawnKey = useRef<string | null>(null)
 
   useEffect(() => {
+    const total = geometry.totalMs
     if (still || reduced === true) {
       // Reduce Motion: the board is already drawn, fades included.
-      clock.value = withTiming(geometry.totalMs, { duration: MOTION.reducedMotionMs })
+      drawnKey.current = drawKey
+      clock.value = withTiming(total, { duration: MOTION.reducedMotionMs })
       return
     }
     // Unknown yet: hold, so a draw never starts and then gets cut off.
     if (reduced === null) return
+    if (drawnKey.current === drawKey) {
+      // The same drawing with a mark added or removed. The line stays as it
+      // is; the clock only runs on to the new end.
+      const now = clock.value
+      if (now < total) clock.value = withTiming(total, { duration: total - now, easing: Easing.linear })
+      return
+    }
+    drawnKey.current = drawKey
     clock.value = 0
-    clock.value = withTiming(geometry.totalMs, { duration: geometry.totalMs, easing: Easing.linear })
-  }, [still, reduced, geometry, clock])
+    clock.value = withTiming(total, { duration: total, easing: Easing.linear })
+  }, [still, reduced, geometry, clock, drawKey])
+
+  // A day picked after the drawing began marks its own X. A day dropped fades
+  // its X out. Neither touches the line or the other days.
+  const dayCrosses = geometry.marks.filter(isDayCross)
+  const drawnDays = useRef<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() })
+  if (drawnDays.current.key !== drawKey) {
+    drawnDays.current = { key: drawKey, ids: new Set(dayCrosses.map((n) => n.id)) }
+  } else {
+    const before = drawnDays.current.ids
+    drawnDays.current.ids = new Set(dayCrosses.filter((n) => before.has(n.id)).map((n) => n.id))
+  }
+  const lateKey = reduced === false ? dayCrosses.filter((n) => !drawnDays.current.ids.has(n.id)).map((n) => n.id).join(',') : ''
+  const [leaving, setLeaving] = useState<readonly StrokeNode[]>([])
+  const lastDays = useRef<{ key: string; nodes: readonly StrokeNode[] }>({ key: '', nodes: [] })
+  useEffect(() => {
+    const last = lastDays.current
+    lastDays.current = { key: drawKey, nodes: dayCrosses }
+    const here = new Set(dayCrosses.map((n) => n.id))
+    const gone = last.key === drawKey && reduced === false ? last.nodes.filter((n) => !here.has(n.id)) : []
+    setLeaving((was) => {
+      const kept = last.key === drawKey ? was.filter((n) => !here.has(n.id)) : []
+      const next = [...kept.filter((n) => !gone.some((g) => g.id === n.id)), ...gone]
+      return next.length === was.length && next.every((n, i) => n === was[i]) ? was : next
+    })
+    // dayCrosses is derived from geometry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geometry, drawKey, reduced])
+  const dropLeaving = useCallback((id: string) => setLeaving((was) => was.filter((n) => n.id !== id)), [])
 
   const frame = geometry.frame ?? BOARD_VIEWBOX
-  const slug = resolveSportSlug(sport)
   const label = accessibilityLabel ?? boardAccessibilityLabel(sport, variant, nextLeg)
   // Gate announcements on real athlete movement (independent of Reduce Motion so reduced motion still announces once).
   const athleteMoves = Boolean(
@@ -130,7 +183,7 @@ export function SportBoard({ sport, scheme, variant, nextLeg, accessibilityLabel
           accessibilityElementsHidden
           aria-hidden
         >
-          <BoardDrawing geometry={geometry} colors={colors} clock={clock} />
+          <BoardDrawing geometry={geometry} colors={colors} clock={clock} lateKey={lateKey} leaving={leaving} onLeft={dropLeaving} />
         </View>
       </View>
       {Platform.OS === 'web' ? (
@@ -151,11 +204,20 @@ const BoardDrawing = memo(function BoardDrawing({
   geometry: g,
   colors,
   clock,
+  lateKey,
+  leaving,
+  onLeft,
 }: {
   geometry: BoardGeometry
   colors: Colors
   clock: SharedValue<number>
+  /** Ids of the day crosses picked after the drawing began, joined by commas. */
+  lateKey: string
+  /** Day crosses that were just dropped and are fading out. */
+  leaving: readonly StrokeNode[]
+  onLeft: (id: string) => void
 }) {
+  const late = new Set(lateKey ? lateKey.split(',') : [])
   return (
     <Svg
       width="100%"
@@ -179,14 +241,21 @@ const BoardDrawing = memo(function BoardDrawing({
         {g.route.map((s) => (
           <BoardStroke key={s.id} node={s} colors={colors} clock={clock} />
         ))}
-        {g.marks.map((s) => (
-          <BoardStroke key={s.id} node={s} colors={colors} clock={clock} />
+        {g.marks.map((s) =>
+          late.has(s.id) ? (
+            <DayCrossIn key={s.id} node={s} colors={colors} />
+          ) : (
+            <BoardStroke key={s.id} node={s} colors={colors} clock={clock} />
+          ),
+        )}
+        {leaving.map((s) => (
+          <DayCrossOut key={`leaving-${s.id}`} node={s} colors={colors} onLeft={onLeft} />
         ))}
         {g.labels.map((l) => (
           <BoardLabel key={l.id} node={l} colors={colors} clock={clock} />
         ))}
         {g.athlete.visible ? <Athlete geometry={g} fill={colors.marker} clock={clock} /> : null}
-        {g.ball ? <Ball node={g.ball} clock={clock} /> : null}
+        {g.ball ? <Ball node={g.ball} sport={g.sport} colors={colors} clock={clock} /> : null}
       </G>
       {g.overlay.strokes.map((s) => (
         <BoardStroke key={s.id} node={s} colors={colors} clock={clock} />
@@ -197,6 +266,62 @@ const BoardDrawing = memo(function BoardDrawing({
     </Svg>
   )
 })
+
+/** A picked training day: a marker cross on the route. */
+function isDayCross(node: StrokeNode): boolean {
+  return node.paint === 'marker' && node.id.startsWith('day-')
+}
+
+/** One arm of a day cross, in board units. Both arms draw at once. */
+const DAY_CROSS_ARM = 14.2
+/** A dropped day leaves faster than a picked day arrives. */
+export const DAY_CROSS_OUT_MS = 120
+
+/** A day picked after the drawing began. The pen marks this one X. */
+function DayCrossIn({ node, colors }: { node: StrokeNode; colors: Colors }) {
+  const shown = useSharedValue(0)
+  useEffect(() => {
+    shown.value = withTiming(1, { duration: MOTION.instrumentMs, easing: Easing.out(Easing.cubic) })
+  }, [shown])
+  const { opacity } = node
+  const animatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: DAY_CROSS_ARM * (1 - shown.value),
+    strokeOpacity: opacity * Math.min(1, shown.value * 4),
+  }))
+  return (
+    <AnimatedPath
+      d={node.d}
+      fill="none"
+      stroke={colors[node.paint]}
+      strokeWidth={node.width}
+      strokeLinecap="round"
+      strokeDasharray={[DAY_CROSS_ARM, DAY_CROSS_ARM]}
+      animatedProps={animatedProps}
+    />
+  )
+}
+
+/** A day that was just dropped. Its X fades and then leaves the board. */
+function DayCrossOut({ node, colors, onLeft }: { node: StrokeNode; colors: Colors; onLeft: (id: string) => void }) {
+  const shown = useSharedValue(1)
+  const { id, opacity } = node
+  useEffect(() => {
+    shown.value = withTiming(0, { duration: DAY_CROSS_OUT_MS, easing: Easing.in(Easing.cubic) })
+    const done = setTimeout(() => onLeft(id), DAY_CROSS_OUT_MS)
+    return () => clearTimeout(done)
+  }, [shown, id, onLeft])
+  const animatedProps = useAnimatedProps(() => ({ strokeOpacity: opacity * shown.value }))
+  return (
+    <AnimatedPath
+      d={node.d}
+      fill="none"
+      stroke={colors[node.paint]}
+      strokeWidth={node.width}
+      strokeLinecap="round"
+      animatedProps={animatedProps}
+    />
+  )
+}
 
 function BoardStroke({ node, colors, clock }: { node: StrokeNode; colors: Colors; clock: SharedValue<number> }) {
   if (!node.draw && !node.fade) {
@@ -369,13 +494,35 @@ function AnimatedBoardLabel({ node, colors, clock }: { node: LabelNode; colors: 
   )
 }
 
-/** The athlete: a plain marker dot, no number. Slides along the active leg as it draws. */
+const RING_STEP = 5
+
+function ringRadii(body: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => body + RING_STEP * (i + 1))
+}
+
+/** The athlete: a plain marker dot, no number. Rings stack when the intake says who they are. */
 function Athlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: string; clock: SharedValue<number> }) {
   const { athlete } = geometry
-  if (!athlete.fade && !athlete.move && (!athlete.segments || athlete.segments.length === 0)) {
-    return <Circle cx={athlete.x} cy={athlete.y} r={athlete.r} fill={fill} />
+  const still = !athlete.fade && !athlete.move && (!athlete.segments || athlete.segments.length === 0)
+  if (still) {
+    return (
+      <>
+        <AthleteRings x={athlete.x} y={athlete.y} body={athlete.r} count={athlete.rings} stroke={fill} />
+        <Circle cx={athlete.x} cy={athlete.y} r={athlete.r} fill={fill} />
+      </>
+    )
   }
   return <AnimatedAthlete geometry={geometry} fill={fill} clock={clock} />
+}
+
+function AthleteRings({ x, y, body, count, stroke }: { x: number; y: number; body: number; count: number; stroke: string }) {
+  return (
+    <>
+      {ringRadii(body, count).map((r) => (
+        <Circle key={r} cx={x} cy={y} r={r} fill="none" stroke={stroke} strokeWidth={1.6} />
+      ))}
+    </>
+  )
 }
 
 function AnimatedAthlete({ geometry, fill, clock }: { geometry: BoardGeometry; fill: string; clock: SharedValue<number> }) {
@@ -384,37 +531,94 @@ function AnimatedAthlete({ geometry, fill, clock }: { geometry: BoardGeometry; f
     const at = athletePointAt(athlete, clock.value)
     return { cx: at.x, cy: at.y, fillOpacity: progressAt(clock.value, athlete.fade) }
   })
-  return <AnimatedCircle r={athlete.r} fill={fill} animatedProps={animatedProps} />
+  return (
+    <>
+      {ringRadii(athlete.r, athlete.rings).map((r) => (
+        <AnimatedRing key={r} r={r} geometry={geometry} stroke={fill} clock={clock} />
+      ))}
+      <AnimatedCircle r={athlete.r} fill={fill} animatedProps={animatedProps} />
+    </>
+  )
 }
 
-function BallParts({ node }: { node: BallNode }) {
+function AnimatedRing({
+  r,
+  geometry,
+  stroke,
+  clock,
+}: {
+  r: number
+  geometry: BoardGeometry
+  stroke: string
+  clock: SharedValue<number>
+}) {
+  const animatedProps = useAnimatedProps(() => {
+    const at = athletePointAt(geometry.athlete, clock.value)
+    return { cx: at.x, cy: at.y, strokeOpacity: progressAt(clock.value, geometry.athlete.fade) }
+  })
+  return <AnimatedCircle r={r} fill="none" stroke={stroke} strokeWidth={1.6} animatedProps={animatedProps} />
+}
+
+/** Line weights for a ball, in board units. A ball is too small for the mark's own weights. */
+const BALL_WEIGHT = { outline: 1.1, seam: 0.8, fine: 0.6 } as const
+
+/**
+ * The sport's own ball from `SPORT_BALLS`, filled in the words colour with
+ * its seams cut out in the board colour. The athlete is the marker dot, so
+ * the two never read as one shape.
+ */
+function BallParts({ node, sport, colors }: { node: BallNode; sport: SportSlug; colors: Colors }) {
+  const layers = SPORT_BALLS[sport]
+  if (!layers) return null
+  const scale = (node.prop.r * node.scale) / SPORT_BALL_RADIUS
+  const half = SPORT_MARK_GRID / 2
   return (
-    <G transform={`translate(${node.x} ${node.y}) scale(${node.scale})`}>
-      {node.prop.parts.map((part, i) =>
-        part.kind === 'circle' ? (
-          <Circle key={i} r={part.r} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
-        ) : (
-          <Path key={i} d={part.d} fill={part.fill} stroke={part.stroke} strokeWidth={part.strokeWidth} />
-        ),
-      )}
+    <G transform={`translate(${node.x} ${node.y}) scale(${scale}) translate(${-half} ${-half})`}>
+      {layers.map((layer, i) => {
+        if (layer.kind === 'patch') return <Path key={i} d={layer.d} fill={colors.boardSurface} />
+        if (layer.kind === 'seam') {
+          return (
+            <Path
+              key={i}
+              d={layer.d}
+              fill="none"
+              stroke={colors.boardSurface}
+              strokeWidth={(layer.fine ? BALL_WEIGHT.fine : BALL_WEIGHT.seam) / scale}
+              strokeLinecap="round"
+            />
+          )
+        }
+        return (
+          <Path
+            key={i}
+            d={layer.d}
+            fill={layer.kind === 'body' ? colors.words : 'none'}
+            fillRule={layer.evenOdd ? 'evenodd' : 'nonzero'}
+            stroke={colors.words}
+            strokeWidth={BALL_WEIGHT.outline / scale}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )
+      })}
     </G>
   )
 }
 
-/** A ball prop: the only drawing that carries its own fills. */
-function Ball({ node, clock }: { node: BallNode; clock: SharedValue<number> }) {
+/** The ball beside the athlete, and in the target on the payoff. */
+function Ball({ node, sport, colors, clock }: { node: BallNode; sport: SportSlug; colors: Colors; clock: SharedValue<number> }) {
   if (!node.fade) {
-    return <BallParts node={node} />
+    return <BallParts node={node} sport={sport} colors={colors} />
   }
-  return <AnimatedBall node={node} clock={clock} />
+  return <AnimatedBall node={node} sport={sport} colors={colors} clock={clock} />
 }
 
-function AnimatedBall({ node, clock }: { node: BallNode; clock: SharedValue<number> }) {
+function AnimatedBall({ node, sport, colors, clock }: { node: BallNode; sport: SportSlug; colors: Colors; clock: SharedValue<number> }) {
   const { fade } = node
   const animatedProps = useAnimatedProps(() => ({ opacity: progressAt(clock.value, fade) }))
   return (
     <AnimatedG animatedProps={animatedProps}>
-      <BallParts node={node} />
+      <BallParts node={node} sport={sport} colors={colors} />
     </AnimatedG>
   )
 }

@@ -75,13 +75,5 @@ export const badmintonBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the far back line and the net with both posts inside stage and paywall frames.
   frameBounds: { x0: L - 14, y0: T - 8, x1: R + 14, y1: net + 12 },
-  ballProp: {
-    name: 'shuttlecock',
-    r: 7.5,
-    parts: [
-      { kind: 'path', d: 'M-2.4 3L-6 -6.5Q0 -8.6 6 -6.5L2.4 3Z', fill: '#F4F1EC', stroke: '#64748B', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-1.2 3L-3 -7.4M1.2 3L3 -7.4M0 3V-7.9M-3.9 -1.6Q0 -0.4 3.9 -1.6', fill: 'none', stroke: '#64748B', strokeWidth: 0.5 },
-      { kind: 'path', d: 'M-2.6 3A2.6 2.6 0 0 0 2.6 3Z', fill: '#D4A359', stroke: '#64748B', strokeWidth: 0.7 },
-    ],
-  },
+  ballProp: { name: 'shuttlecock', r: 7.5 },
 }

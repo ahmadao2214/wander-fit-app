@@ -84,13 +84,5 @@ export const cricketBoard: SportBoardSpec = {
   ballRest: { x: cx + 9, y: bowlT - 6 },
   // Keep the whole boundary oval inside stage and paywall frames.
   frameBounds: { x0: cx - bx - 6, y0: cy - by - 6, x1: cx + bx + 6, y1: cy + by + 8 },
-  ballProp: {
-    name: 'cricket ball',
-    r: 6,
-    parts: [
-      { kind: 'circle', r: 6, fill: '#9E1B24', stroke: '#2A1206', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-4.3 -4.2c2.6 2.4 6 5.4 8.6 8.4', fill: 'none', stroke: '#F4F1EC', strokeWidth: 1 },
-      { kind: 'path', d: 'M-3.4 -4.9l0.9 0.9M-1.9 -3.6l0.9 0.9M-0.4 -2.2l0.9 0.9M1.1 -0.8l0.9 0.9M2.6 0.6l0.9 0.9', fill: 'none', stroke: '#F4F1EC', strokeWidth: 0.6 },
-    ],
-  },
+  ballProp: { name: 'cricket ball', r: 6 },
 }

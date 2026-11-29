@@ -85,12 +85,5 @@ export const lacrosseBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the top end line, the attack box and both sidelines inside stage and paywall frames.
   frameBounds: { x0: L - 4, y0: T - 6, x1: R + 4, y1: 406 },
-  ballProp: {
-    name: 'lacrosse ball',
-    r: 5,
-    parts: [
-      { kind: 'circle', r: 5, fill: '#E6D933', stroke: '#3A2E26', strokeWidth: 0.9 },
-      { kind: 'path', d: 'M-2.6 -2.2Q-1.2 -3.3 0.4 -3.1', fill: 'none', stroke: '#F4F1EC', strokeWidth: 0.9 },
-    ],
-  },
+  ballProp: { name: 'lacrosse ball', r: 5 },
 }

@@ -26,6 +26,7 @@ import {
   wobble,
   type BoardGeometry,
 } from '../sportBoards'
+import { SPORT_BALLS } from '../sportMarks'
 import { ALL_SPORTS } from '../sportTokens'
 
 const legsOf = (g: BoardGeometry) => g.route.length
@@ -81,7 +82,7 @@ describe('ball and finish grammar', () => {
     for (const sport of ALL_SPORTS) {
       const spec = BOARD_SPECS[sport]
       if (spec.ball === 'ball') {
-        expect([sport, !!spec.ballProp]).toEqual([sport, true])
+        expect([sport, !!spec.ballProp, !!SPORT_BALLS[sport]]).toEqual([sport, true, true])
         expect(boardGeometry(sport, 'reveal').ball).not.toBeNull()
       } else {
         expect([sport, spec.ballProp]).toEqual([sport, undefined])
@@ -165,6 +166,23 @@ describe('variants', () => {
     expect(dayTickPoints(routeLegs(BOARD_SPECS.soccer!))).toHaveLength(7)
   })
 
+  it('stamps only the chosen days, stacks rings, and holds the shot when there is no date', () => {
+    const days = boardGeometry('basketball', 'stage3', { dayMarks: [1, 3, 5] })
+    const marks = days.marks.filter((m) => m.id.startsWith('day-'))
+    expect(marks.map((m) => m.id)).toEqual(['day-1', 'day-3', 'day-5'])
+    expect(marks.every((m) => m.paint === 'marker')).toBe(true)
+
+    const about = boardGeometry('basketball', 'stage4', { dayMarks: [1, 2, 3, 5], rings: 3 })
+    expect(about.marks.filter((m) => m.id.startsWith('day-'))).toHaveLength(4)
+    expect(about.athlete.rings).toBe(3)
+
+    const open = boardGeometry('basketball', 'reveal', { shot: false, rings: 2, dayMarks: [1, 3, 5] })
+    expect(open.marks.some((m) => m.id === 'shot')).toBe(false)
+    expect(open.athlete.rings).toBe(2)
+    expect(boardGeometry('basketball', 'reveal').marks.some((m) => m.id === 'shot')).toBe(true)
+    expect(boardGeometry('basketball', 'program').athlete.rings).toBe(0)
+  })
+
   it('ends the finish strip with an X in the words colour and Done, no ball and no athlete', () => {
     for (const sport of ALL_SPORTS) {
       const g = boardGeometry(sport, 'finishStrip')
@@ -183,8 +201,7 @@ describe('variants', () => {
   it('paints only roles; the athlete is a marker dot with no number', () => {
     for (const sport of ALL_SPORTS) {
       for (const v of BOARD_VARIANTS) {
-        const { ball, ...rest } = boardGeometry(sport, v)
-        expect([sport, v, JSON.stringify(rest).match(/#[0-9a-f]{3,6}\b/i)]).toEqual([sport, v, null])
+        expect([sport, v, JSON.stringify(boardGeometry(sport, v)).match(/#[0-9a-f]{3,6}\b/i)]).toEqual([sport, v, null])
       }
     }
     const g = boardGeometry('basketball', 'program')

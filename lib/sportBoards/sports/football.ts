@@ -86,13 +86,5 @@ export const footballBoard: SportBoardSpec = {
   shotStop: 4,
   // Keep the goalpost, the end zone and both sidelines inside stage and paywall frames.
   frameBounds: { x0: L - 6, y0: T - postH - 6, x1: R + 6, y1: 386 },
-  ballProp: {
-    name: 'football',
-    r: 8,
-    parts: [
-      { kind: 'path', d: 'M-8.5 0Q0 -9.4 8.5 0Q0 9.4 -8.5 0Z', fill: '#8B4513', stroke: '#2A1206', strokeWidth: 1.1 },
-      { kind: 'path', d: 'M-5.6 -2.4Q-5 0 -5.6 2.4M5.6 -2.4Q5 0 5.6 2.4', fill: 'none', stroke: '#F4F1EC', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-3 0H3M-2 -1.3V1.3M0 -1.3V1.3M2 -1.3V1.3', fill: 'none', stroke: '#F4F1EC', strokeWidth: 0.8 },
-    ],
-  },
+  ballProp: { name: 'football', r: 8 },
 }

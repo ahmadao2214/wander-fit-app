@@ -17,43 +17,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const ROOT = path.resolve(HERE, '../..')
 
-/** The only raw colours a board may carry: the ball/puck/shuttle/disc props' own fills and strokes. */
-export const ALLOWED_PROP_HEX = new Set([
-  // Basketball, soccer, baseball (pilot)
-  '#E8762D',
-  '#2A1206',
-  '#F4F1EC',
-  '#0B1A10',
-  '#3A2E26',
-  '#C8102E',
-  // Pigskin / leather (football, rugby)
-  '#8B4513',
-  '#6B3410',
-  '#A0522D',
-  // Optic yellow / chartreuse (softball, tennis, lacrosse)
-  '#D9E021',
-  '#C7D628',
-  '#E6D933',
-  '#B8C820',
-  // Ivory / white / cork / gold / slate (volleyball, golf, shuttlecock, frisbee, field hockey)
-  '#FFFFFF',
-  '#E6E2D8',
-  '#D4A359',
-  '#E5B84B',
-  '#C49A6C',
-  '#94A3B8',
-  '#64748B',
-  // Crimson leather (cricket)
-  '#9E1B24',
-  '#B91C1C',
-  // Puck / dark seam strokes (ice hockey, racquetball)
-  '#18181B',
-  '#27272A',
-  '#1E293B',
-  // Racquetball / volleyball blue accent
-  '#2563A8',
-  '#1D4ED8',
-])
 export const PAINTS = new Set(['words', 'marker', 'boardSurface'])
 /** Structural thresholds encoded from the 27-sport blind audit. */
 export const MIN_LEG_LENGTH = 45
@@ -199,11 +162,7 @@ export function checkSpec(spec, boards, slots) {
   for (const l of spec.labels ?? []) {
     if (!boxInBoard(labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))) bad(`field word "${l.text}" runs off the board`)
   }
-  for (const part of spec.ballProp?.parts ?? []) {
-    for (const c of [part.fill, part.stroke]) {
-      if (c !== 'none' && !ALLOWED_PROP_HEX.has(String(c).toUpperCase())) bad(`ball prop colour ${c} is not an allowed prop accent`)
-    }
-  }
+  if (spec.ballProp && !(spec.ballProp.r > 0)) bad('ball prop has no radius')
 
   // Each variant.
   const routePts = legs.flatMap((l) => l.pts)
@@ -213,10 +172,9 @@ export function checkSpec(spec, boards, slots) {
     const where = `${variant}`
     if (g.route.length !== expectLegs[variant]) bad(`${where} shows ${g.route.length} legs, expected ${expectLegs[variant]}`)
 
-    // Paint roles only; no raw colour anywhere in the computed drawing outside the ball.
-    const { ball, ...rest } = g
-    const hexes = JSON.stringify(rest).match(HEX)
-    if (hexes) bad(`${where} carries raw colour ${hexes[0]} outside a ball prop`)
+    // Paint roles only; no raw colour anywhere in the computed drawing, the ball included.
+    const hexes = JSON.stringify(g).match(HEX)
+    if (hexes) bad(`${where} carries raw colour ${hexes[0]}`)
     const nodes = [...g.field, ...g.route, ...g.marks, ...g.overlay.strokes, ...g.dots, ...g.labels, ...g.overlay.labels]
     for (const n of nodes) if (!PAINTS.has(n.paint)) bad(`${where} ${n.id} paints with "${n.paint}", not a role`)
     for (const n of g.route) if (n.paint !== 'marker') bad(`${where} route ${n.id} is not marker`)
@@ -277,12 +235,8 @@ export function checkSpec(spec, boards, slots) {
 export function checkSources(files) {
   const problems = []
   for (const { file, text } of files) {
-    const isSport = /lib\/sportBoards\/sports\//.test(file)
     text.split('\n').forEach((line, i) => {
-      for (const hex of line.match(HEX) ?? []) {
-        if (!isSport) problems.push(`${file}:${i + 1}: raw colour ${hex}; paint with a sportTheme role`)
-        else if (!ALLOWED_PROP_HEX.has(hex.toUpperCase())) problems.push(`${file}:${i + 1}: raw colour ${hex} is not an allowed ball prop accent`)
-      }
+      for (const hex of line.match(HEX) ?? []) problems.push(`${file}:${i + 1}: raw colour ${hex}; paint with a sportTheme role`)
     })
   }
   return problems

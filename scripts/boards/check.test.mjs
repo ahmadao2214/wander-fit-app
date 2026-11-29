@@ -30,9 +30,9 @@ describe('boards check', () => {
     expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/leg 1 ends at/)
   })
 
-  it('catches a ball prop colour that is not an allowed accent', () => {
-    const prop = { ...basketball.ballProp, parts: [{ kind: 'circle', r: 7, fill: '#2563EB', stroke: '#2A1206', strokeWidth: 1 }] }
-    expect(checkSpec({ ...basketball, ballProp: prop }, boards, slots).join('\n')).toMatch(/#2563EB is not an allowed prop accent/)
+  it('catches a ball prop with no radius', () => {
+    const prop = { ...basketball.ballProp, r: 0 }
+    expect(checkSpec({ ...basketball, ballProp: prop }, boards, slots).join('\n')).toMatch(/ball prop has no radius/)
   })
 
   it('catches a play too tall to frame', () => {
@@ -62,14 +62,14 @@ describe('boards check', () => {
     expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/strokes overlap/)
   })
 
-  it('allows a raw hex only in a sport file, and only an allowed accent', () => {
+  it('allows no raw hex, in a sport file or anywhere else', () => {
     const problems = checkSources([
       { file: 'components/board/SportBoard.tsx', text: "const c = '#2563EB'" },
-      { file: 'lib/sportBoards/sports/x.ts', text: "fill: '#E8762D'\nfill: '#3F8F5A'" },
+      { file: 'lib/sportBoards/sports/x.ts', text: "name: 'x'\nfill: '#3F8F5A'" },
     ])
     expect(problems).toEqual([
       'components/board/SportBoard.tsx:1: raw colour #2563EB; paint with a sportTheme role',
-      'lib/sportBoards/sports/x.ts:2: raw colour #3F8F5A is not an allowed ball prop accent',
+      'lib/sportBoards/sports/x.ts:2: raw colour #3F8F5A; paint with a sportTheme role',
     ])
   })
 })

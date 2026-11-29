@@ -95,12 +95,5 @@ export const iceHockeyBoard: SportBoardSpec = {
   ballRest: { x: cx + 5, y: goalLine - 6 },
   // Keep the rounded end boards, goal and top blue line inside stage and paywall frames.
   frameBounds: { x0: L - 6, y0: T - 6, x1: R + 6, y1: T + 75 * k + 12 },
-  ballProp: {
-    name: 'puck',
-    r: 6,
-    parts: [
-      { kind: 'circle', r: 6, fill: '#18181B', stroke: '#64748B', strokeWidth: 1 },
-      { kind: 'circle', r: 4.2, fill: 'none', stroke: '#64748B', strokeWidth: 0.6 },
-    ],
-  },
+  ballProp: { name: 'puck', r: 6 },
 }

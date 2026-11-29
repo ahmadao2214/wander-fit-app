@@ -101,12 +101,5 @@ export const baseballBoard: SportBoardSpec = {
   ballRest: { x: home.x - 23, y: home.y - 11 },
   // Keep home plate, both foul poles, and the full outfield wall inside stage and paywall frames.
   frameBounds: { x0: L - 6, y0: home.y - 24, x1: R + 6, y1: Math.ceil(fenceCenterY + 10) },
-  ballProp: {
-    name: 'baseball',
-    r: 6,
-    parts: [
-      { kind: 'circle', r: 6, fill: '#F4F1EC', stroke: '#3A2E26', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-3.4 -4.6c1.8 2.6 1.8 6.6 0 9.2M3.4 -4.6c-1.8 2.6 -1.8 6.6 0 9.2', fill: 'none', stroke: '#C8102E', strokeWidth: 1 },
-    ],
-  },
+  ballProp: { name: 'baseball', r: 6 },
 }

@@ -53,7 +53,7 @@ export type Box = { x0: number; y0: number; x1: number; y1: number }
 /**
  * Paint is a role, never a colour. The component maps each role onto
  * sportTheme(sport, scheme). `words` is chalk on a chalkboard and ink on a
- * whiteboard. Only a ball prop carries its own fills (see BallProp).
+ * whiteboard. The ball takes roles too: words, with seams in boardSurface.
  */
 export type Paint = 'words' | 'marker' | 'boardSurface'
 
@@ -93,13 +93,11 @@ export type LegStyle = 'cut' | 'dribble'
 export type LegEnd = 'arrow' | 'screen' | 'split'
 
 /**
- * A ball is the one place a raw colour is allowed: the prop's own fills.
- * Parts are drawn around (0, 0); the engine places the prop.
+ * The ball a board carries beside the athlete. The drawing is the sport's
+ * own ball in `SPORT_BALLS` (lib/sportMarks.ts), painted in the words colour.
+ * `r` is its radius in board units.
  */
-export type BallPart =
-  | { kind: 'circle'; r: number; fill: string; stroke: string; strokeWidth: number }
-  | { kind: 'path'; d: string; fill: string; stroke: string; strokeWidth: number }
-export type BallProp = { name: string; r: number; parts: readonly BallPart[] }
+export type BallProp = { name: string; r: number }
 
 /** One declarative board per sport. Geometry is computed from this by buildBoard. */
 export type SportBoardSpec = SportBoard & {
@@ -200,6 +198,8 @@ export type BoardGeometry = {
     move: Timing | null
     segments?: AthleteSegment[]
     fade: Timing | null
+    /** Concentric rings around the dot. 0 is the plain marker. */
+    rings: number
   }
   ball: BallNode | null
   /** Total entry time in ms (0 when the board is already drawn). */

@@ -90,18 +90,5 @@ export const fieldHockeyBoard: SportBoardSpec = {
   shotStop: 2,
   // Keep the goal, the whole circle and both sidelines inside stage and paywall frames.
   frameBounds: { x0: L - 4, y0: T - depth - 6, x1: R + 4, y1: 412 },
-  ballProp: {
-    name: 'field hockey ball',
-    r: 5.5,
-    parts: [
-      { kind: 'circle', r: 5.5, fill: '#F4F1EC', stroke: '#64748B', strokeWidth: 0.9 },
-      {
-        kind: 'path',
-        d: 'M-2.6 -1.2a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0M0.6 -2.6a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0M1.2 1.2a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0M-1.4 2.2a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0',
-        fill: '#94A3B8',
-        stroke: 'none',
-        strokeWidth: 0,
-      },
-    ],
-  },
+  ballProp: { name: 'field hockey ball', r: 5.5 },
 }

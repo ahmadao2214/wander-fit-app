@@ -66,12 +66,5 @@ export const racquetballBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the whole front wall and both side-wall corners inside stage and paywall frames.
   frameBounds: { x0: L - wall - 6, y0: T - wall - 6, x1: R + wall + 6, y1: receiving + 12 },
-  ballProp: {
-    name: 'racquetball',
-    r: 5.5,
-    parts: [
-      { kind: 'circle', r: 5.5, fill: '#2563A8', stroke: '#18181B', strokeWidth: 1 },
-      { kind: 'path', d: 'M-3.2 -2A3.8 3.8 0 0 1 0.4 -3.8', fill: 'none', stroke: '#94A3B8', strokeWidth: 0.8 },
-    ],
-  },
+  ballProp: { name: 'racquetball', r: 5.5 },
 }

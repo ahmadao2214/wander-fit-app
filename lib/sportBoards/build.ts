@@ -32,7 +32,20 @@ const LABEL_INSET = 14
 export type BuildOptions = {
   /** nextLeg only: the leg that draws on (0–2). Default 1. */
   nextLeg?: 0 | 1 | 2
+  /**
+   * Weekday indexes, 0 = Sunday. When set on the Days stage, About, or the
+   * reveal, only those days are marker crosses on the route. Omit it and the
+   * Days stage keeps its seven neutral ticks.
+   */
+  dayMarks?: readonly number[]
+  /** Extra rings around the athlete. 0 keeps the plain dot. */
+  rings?: number
+  /** Reveal only. False withholds the shot to the finish. Default draws it. */
+  shot?: boolean
 }
+
+/** Monday-first slots along the route. Matches WEEK_ORDER in lib/firstRunStory.ts. */
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
 
 type Leg = { pts: SamplePt[]; L: number }
 
@@ -373,8 +386,21 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   }
   const legsEnd = firstDrawn === Infinity ? 0 : legDelayMs(shown - 1 - firstDrawn) + MOTION.drawOnMs + 90
 
-  // Neutral Mon–Sun cross-ticks: the Days stage.
-  if (variant === 'stage3') {
+  // Training-day crosses sit in fixed Monday-first slots. Without a selection,
+  // the Days stage still draws seven neutral ticks.
+  const selectedDays = options.dayMarks
+  const daysOnBoard = selectedDays && (variant === 'stage3' || variant === 'stage4' || variant === 'reveal')
+  if (daysOnBoard) {
+    const slots = dayTickPoints(legs)
+    const chosen = new Set(selectedDays)
+    DAY_ORDER.forEach((dow, i) => {
+      if (!chosen.has(dow)) return
+      const p = slots[i]
+      const L = 5
+      const d = `M${(p.x - L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x + L).toFixed(1)} ${(p.y + L).toFixed(1)}M${(p.x + L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x - L).toFixed(1)} ${(p.y + L).toFixed(1)}`
+      marks.push({ id: `day-${dow}`, d, paint: 'marker', opacity: 1, width: 1.8, length: 28, draw: null, fade: fade(legsEnd + i * 40, MOTION.instrumentMs) })
+    })
+  } else if (variant === 'stage3') {
     dayTickPoints(legs).forEach((p, i) => {
       const L = 5
       const d = `M${(p.x - L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x + L).toFixed(1)} ${(p.y + L).toFixed(1)}M${(p.x + L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x - L).toFixed(1)} ${(p.y + L).toFixed(1)}`
@@ -386,7 +412,7 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   const payoffAt = variant === 'reveal' ? legsEnd : 0
   const all = legs.flatMap((l) => l.pts)
   const end = all[all.length - 1]
-  if (payoff && spec.target) {
+  if (payoff && spec.target && options.shot !== false) {
     const dx = spec.target.x - end.x
     const dy = spec.target.y - end.y
     const m = Math.hypot(dx, dy) || 1
@@ -549,6 +575,7 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
       move: athleteMove,
       segments: athleteSegments,
       fade: athleteFade,
+      rings: Math.max(0, Math.min(3, options.rings ?? 0)),
     },
     ball,
     totalMs,

@@ -68,13 +68,5 @@ export const ultimateFrisbeeBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the whole top end zone and both sidelines inside stage and paywall frames.
   frameBounds: { x0: L - 6, y0: T - 6, x1: R + 6, y1: 392 },
-  ballProp: {
-    name: 'flying disc',
-    r: 8,
-    parts: [
-      { kind: 'circle', r: 8, fill: '#F4F1EC', stroke: '#64748B', strokeWidth: 1 },
-      { kind: 'circle', r: 5.6, fill: 'none', stroke: '#64748B', strokeWidth: 0.7 },
-      { kind: 'circle', r: 3.4, fill: 'none', stroke: '#94A3B8', strokeWidth: 0.6 },
-    ],
-  },
+  ballProp: { name: 'flying disc', r: 8 },
 }

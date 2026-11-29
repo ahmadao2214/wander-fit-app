@@ -78,15 +78,5 @@ export const volleyballBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the far end line, its service ticks and the whole net inside stage and paywall frames.
   frameBounds: { x0: postL - 6, y0: T - 18, x1: postR + 6, y1: net + 14 },
-  ballProp: {
-    name: 'volleyball',
-    r: 7,
-    parts: [
-      { kind: 'circle', r: 7, fill: '#F4F1EC', stroke: '#27272A', strokeWidth: 1 },
-      { kind: 'path', d: 'M0 0Q2.68 -2.25 0 -7A7 7 0 0 1 6.06 3.5Q0.61 3.45 0 0Z', fill: '#2563A8', stroke: 'none', strokeWidth: 0 },
-      { kind: 'path', d: 'M0 0Q0.61 3.45 6.06 3.5A7 7 0 0 1 -6.06 3.5Q-3.29 -1.2 0 0Z', fill: '#E5B84B', stroke: 'none', strokeWidth: 0 },
-      { kind: 'path', d: 'M0 0Q2.68 -2.25 0 -7M0 0Q0.61 3.45 6.06 3.5M0 0Q-3.29 -1.2 -6.06 3.5', fill: 'none', stroke: '#27272A', strokeWidth: 0.7 },
-      { kind: 'circle', r: 7, fill: 'none', stroke: '#27272A', strokeWidth: 1 },
-    ],
-  },
+  ballProp: { name: 'volleyball', r: 7 },
 }

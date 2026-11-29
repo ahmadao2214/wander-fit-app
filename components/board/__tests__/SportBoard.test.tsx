@@ -1,9 +1,11 @@
 import React from 'react'
 import { AccessibilityInfo, Platform, Text } from 'react-native'
-import { render } from '@testing-library/react-native'
+import { render, waitFor } from '@testing-library/react-native'
 import { Circle, Path, Rect, Svg, Text as SvgText } from 'react-native-svg'
-import { SportBoard } from '../SportBoard'
+import { DAY_CROSS_OUT_MS, SportBoard } from '../SportBoard'
+import { MOTION } from '../../../lib/motion'
 import { boardGeometry, type BoardVariant } from '../../../lib/sportBoards'
+import { SPORT_BALLS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
@@ -53,18 +55,104 @@ describe('SportBoard', () => {
     expect(getByLabelText('Your play.')).toBeTruthy()
   })
 
-  it('paints only sportTheme roles, apart from the ball prop', () => {
+  it.each(['swimming', 'basketball', 'soccer', 'golf'] as const)('paints %s only with sportTheme roles, the ball included', (sport) => {
     for (const scheme of ['chalkboard', 'whiteboard'] as const) {
-      const theme = sportTheme('swimming', scheme)
+      const theme = sportTheme(sport, scheme)
       const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
       const allowed = new Set([words, theme.marker.hex, theme.boardSurface.hex, 'none'].map((c) => c.toLowerCase()))
-      const colours = shapes(render(<SportBoard sport="swimming" scheme={scheme} variant="reveal" />))
+      const colours = shapes(render(<SportBoard sport={sport} scheme={scheme} variant="reveal" />))
         .flatMap((p) => [p.fill, p.stroke])
         .filter((c): c is string => typeof c === 'string')
         .map((c) => c.toLowerCase())
       expect(colours.length).toBeGreaterThan(20)
       expect([...new Set(colours)].filter((c) => !allowed.has(c))).toEqual([])
     }
+  })
+
+  it('draws the ball from the sport mark, filled in the words colour', () => {
+    const theme = sportTheme('soccer', 'chalkboard')
+    const drawn = shapes(render(<SportBoard sport="soccer" scheme="chalkboard" variant="program" />))
+    const body = drawn.find((p) => p.d === SPORT_BALLS.soccer![0].d)
+    expect(body).toMatchObject({ fill: theme.chalk.hex, stroke: theme.chalk.hex })
+    const patches = drawn.find((p) => p.d === SPORT_BALLS.soccer![1].d)
+    expect(patches).toMatchObject({ fill: theme.boardSurface.hex })
+  })
+
+  describe('picking training days', () => {
+    const reanimated = jest.requireMock('react-native-reanimated') as { withTiming: (to: number, config?: { duration?: number }) => number }
+    const crossOf = (dow: number) => boardGeometry('basketball', 'stage3', { dayMarks: [dow] }).marks.find((m) => m.id === `day-${dow}`)!.d
+    const board = (dayMarks: number[]) => <SportBoard sport="basketball" scheme="chalkboard" variant="stage3" dayMarks={dayMarks} />
+    let timing: jest.SpyInstance
+
+    beforeEach(() => {
+      timing = jest.spyOn(reanimated, 'withTiming')
+    })
+    afterEach(() => {
+      timing.mockRestore()
+    })
+
+    const durations = () => timing.mock.calls.map(([, config]) => (config as { duration?: number } | undefined)?.duration)
+
+    it('keeps each weekday in the same place on the line whatever else is picked', () => {
+      const alone = crossOf(3)
+      const withOthers = boardGeometry('basketball', 'stage3', { dayMarks: [1, 2, 3, 5, 6] }).marks.find((m) => m.id === 'day-3')!.d
+      expect(withOthers).toBe(alone)
+    })
+
+    it('does not redraw the line when a day is added, and marks only the new X', () => {
+      const r = render(board([1, 3]))
+      const total = boardGeometry('basketball', 'stage3', { dayMarks: [1, 3] }).totalMs
+      expect(durations()).toEqual([total])
+      timing.mockClear()
+
+      r.rerender(board([1, 3, 5]))
+      // The new X marks itself once. The board's clock only runs on to the
+      // new end; it never starts the drawing again.
+      const next = boardGeometry('basketball', 'stage3', { dayMarks: [1, 3, 5] }).totalMs
+      expect(durations().filter((d) => d === MOTION.instrumentMs)).toHaveLength(1)
+      expect(durations().filter((d) => d !== MOTION.instrumentMs)).toEqual(next > total ? [next - total] : [])
+      expect(timing.mock.calls.map(([to]) => to)).not.toContain(0)
+      const drawn = shapes(r).map((p) => p.d)
+      expect([1, 3, 5].filter((dow) => !drawn.includes(crossOf(dow)))).toEqual([])
+    })
+
+    it('fades a dropped day out and leaves the other days alone', async () => {
+      const r = render(board([1, 3, 5]))
+      timing.mockClear()
+
+      r.rerender(board([1, 5]))
+      expect(durations()).toEqual([DAY_CROSS_OUT_MS])
+      const leaving = shapes(r).find((p) => p.d === crossOf(3))
+      expect(leaving).toMatchObject({ strokeOpacity: expect.any(Number) })
+      await waitFor(() => expect(shapes(r).map((p) => p.d)).not.toContain(crossOf(3)))
+      expect([1, 5].filter((dow) => !shapes(r).map((p) => p.d).includes(crossOf(dow)))).toEqual([])
+    })
+
+    it('marks a day again when it is dropped and then picked back', async () => {
+      const r = render(board([1, 3]))
+      r.rerender(board([1]))
+      await waitFor(() => expect(shapes(r).map((p) => p.d)).not.toContain(crossOf(3)))
+      timing.mockClear()
+      r.rerender(board([1, 3]))
+      expect(durations()).toEqual([MOTION.instrumentMs])
+    })
+
+    it('redraws the line when the sport changes', () => {
+      const r = render(board([1, 3]))
+      timing.mockClear()
+      r.rerender(<SportBoard sport="soccer" scheme="chalkboard" variant="stage3" dayMarks={[1, 3]} />)
+      expect(durations()).toEqual([boardGeometry('soccer', 'stage3', { dayMarks: [1, 3] }).totalMs])
+    })
+
+    it('adds and drops days with no motion under Reduce Motion', () => {
+      mockReduced.value = true
+      const r = render(board([1, 3]))
+      timing.mockClear()
+      r.rerender(board([1, 5]))
+      expect(durations().filter((d) => d !== MOTION.reducedMotionMs)).toEqual([])
+      const drawn = shapes(r).map((p) => p.d)
+      expect([drawn.includes(crossOf(5)), drawn.includes(crossOf(3))]).toEqual([true, false])
+    })
   })
 
   it('sizes the board to its frame', () => {

@@ -106,12 +106,5 @@ export const softballBoard: SportBoardSpec = {
   ballRest: { x: home.x - 22, y: home.y - 11 },
   // Keep home plate, both foul poles and the whole fence inside stage and paywall frames.
   frameBounds: { x0: L - 6, y0: home.y - 24, x1: R + 6, y1: Math.ceil(fenceCenterY + 10) },
-  ballProp: {
-    name: 'softball',
-    r: 7,
-    parts: [
-      { kind: 'circle', r: 7, fill: '#D9E021', stroke: '#2A1206', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-4 -5.4c2.1 3 2.1 7.8 0 10.8M4 -5.4c-2.1 3 -2.1 7.8 0 10.8', fill: 'none', stroke: '#C8102E', strokeWidth: 1.1 },
-    ],
-  },
+  ballProp: { name: 'softball', r: 7 },
 }

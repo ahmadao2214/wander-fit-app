@@ -86,12 +86,5 @@ export const soccerBoard: SportBoardSpec = {
   },
   target: { x: cx, y: 70 },
   shotStop: 2,
-  ballProp: {
-    name: 'soccer ball',
-    r: 7,
-    parts: [
-      { kind: 'circle', r: 7, fill: '#F4F1EC', stroke: '#0B1A10', strokeWidth: 1 },
-      { kind: 'path', d: 'M0 -2.8l2.7 2 -1 3.1h-3.4l-1 -3.1z', fill: '#0B1A10', stroke: '#0B1A10', strokeWidth: 0.4 },
-    ],
-  },
+  ballProp: { name: 'soccer ball', r: 7 },
 }

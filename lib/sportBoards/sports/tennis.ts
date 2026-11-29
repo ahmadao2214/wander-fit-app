@@ -73,12 +73,5 @@ export const tennisBoard: SportBoardSpec = {
   shotStop: 6,
   // Keep the far baseline and the whole net, posts included, inside stage and paywall frames.
   frameBounds: { x0: postL - 6, y0: T - 8, x1: postR + 6, y1: net + 12 },
-  ballProp: {
-    name: 'tennis ball',
-    r: 5.5,
-    parts: [
-      { kind: 'circle', r: 5.5, fill: '#D9E021', stroke: '#2A1206', strokeWidth: 0.8 },
-      { kind: 'path', d: 'M-3.9 -3.9C-1.5 -1.6 -1.5 1.6 -3.9 3.9M3.9 -3.9C1.5 -1.6 1.5 1.6 3.9 3.9', fill: 'none', stroke: '#FFFFFF', strokeWidth: 1 },
-    ],
-  },
+  ballProp: { name: 'tennis ball', r: 5.5 },
 }

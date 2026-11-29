@@ -87,13 +87,5 @@ export const rugbyBoard: SportBoardSpec = {
   shotStop: 4,
   // Keep the dead-ball line, the posts and both touchlines inside stage and paywall frames.
   frameBounds: { x0: L - 4, y0: T - 6, x1: R + 4, y1: 410 },
-  ballProp: {
-    name: 'rugby ball',
-    r: 8,
-    parts: [
-      { kind: 'path', d: 'M-8.6 0C-8.6 -7.2 8.6 -7.2 8.6 0C8.6 7.2 -8.6 7.2 -8.6 0Z', fill: '#F4F1EC', stroke: '#2A1206', strokeWidth: 1.1 },
-      { kind: 'path', d: 'M-8.2 0Q0 -2.4 8.2 0', fill: 'none', stroke: '#8B4513', strokeWidth: 0.9 },
-      { kind: 'path', d: 'M-2.4 -4.6Q0 -3.4 2.4 -4.6M-2.4 4.6Q0 3.4 2.4 4.6', fill: 'none', stroke: '#8B4513', strokeWidth: 0.9 },
-    ],
-  },
+  ballProp: { name: 'rugby ball', r: 8 },
 }

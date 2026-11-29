@@ -113,12 +113,5 @@ export const golfBoard: SportBoardSpec = {
   ballRest: { x: cup.x, y: cup.y },
   // Keep the tee, the whole fairway, both bunkers and the flag inside stage and paywall frames.
   frameBounds: { x0: 64, y0: 54, x1: 296, y1: 410 },
-  ballProp: {
-    name: 'golf ball',
-    r: 5,
-    parts: [
-      { kind: 'circle', r: 5, fill: '#F4F1EC', stroke: '#64748B', strokeWidth: 0.7 },
-      { kind: 'path', d: 'M-2.6 -1.6a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0M0.4 -2.8a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0M1.2 0.4a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0M-1.6 1.4a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0', fill: 'none', stroke: '#64748B', strokeWidth: 0.5 },
-    ],
-  },
+  ballProp: { name: 'golf ball', r: 5 },
 }
