@@ -1,33 +1,32 @@
 url: ${VERIFY_URL}
 ---
-# The First Run (v2), signed out: four question screens, the two-part reveal
-# (Category, then Plan), Save my plan with a new account, then the Program
-# tab with Day 1 up next. Nothing starts by itself. See
+# The First Run (redesign), signed out: the splash, four question screens, the
+# reveal, Save my plan with a new account, then the Program tab with Day 1 up
+# next. Nothing starts by itself. See
 # .cursor/skills/verify-wander-fit/features/first-run.md.
 - runFlow: ../subflows/_evidence-start.yaml
 - extendedWaitUntil:
-    visible: "LET'S BUILD YOUR PLAN FOR THIS SEASON."
+    visible: "Let's build your plan for this season."
     timeout: 90000
 - assertNotVisible: "WELCOME BACK"
+- assertVisible: "AsraFit"
 - takeScreenshot: 01-promise
-- tapOn:
-    id: first-run-start
-# Maestro web reports a pressable's accessibility label as its id, so labeled
-# tiles and rows are matched by that label. Inputs and buttons keep their
-# testID (see .maestro/flow-layout.md).
+# The screens' buttons and choice rows carry an accessibility label, which
+# Maestro web reports as the id, so they are tapped by their text. Inputs keep
+# their testID (see .maestro/flow-layout.md).
+- tapOn: "Choose your sport"
 - extendedWaitUntil:
-    visible: "PICK YOUR SPORT"
+    visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "POPULAR"
+- assertVisible: "1 of 5"
 - tapOn:
     id: "Basketball"
 - takeScreenshot: 02-sport
-- tapOn:
-    id: first-run-continue
-# No set season keeps the plan at the 12-week default whatever the date. The
-# calendar pushes the row below the 625px viewport, so swipe the page first.
+- tapOn: "Continue"
+# No set season keeps the plan the same whatever the date. The calendar
+# pushes the row below the 625px viewport, so swipe the page first.
 - extendedWaitUntil:
-    visible: "WHEN'S YOUR FIRST GAME?"
+    visible: "When is your first game?"
     timeout: 30000
 - swipe:
     start: 50%, 80%
@@ -35,73 +34,54 @@ url: ${VERIFY_URL}
     duration: 800
 - tapOn: "No set season"
 - takeScreenshot: 03-season
-- tapOn:
-    id: first-run-continue
+- tapOn: "Continue"
 # Mon, Wed and Fri come preselected.
 - extendedWaitUntil:
-    visible: "3 SESSIONS A WEEK"
+    visible: "3 sessions a week"
     timeout: 30000
 - assertVisible: "Mon / Wed / Fri"
 - takeScreenshot: 04-days
-- tapOn:
-    id: first-run-continue
-# About you is a player card: one labeled question at a time, and the second
-# answer starts the reveal with no Continue button.
+- tapOn: "Continue"
+# Age group and years training share one screen; the years sit below the fold.
 - extendedWaitUntil:
-    visible: "AGE GROUP"
+    visible: "Tell us about your training"
     timeout: 30000
 - tapOn: "Performance"
-- extendedWaitUntil:
-    visible: "YEARS TRAINING FOR YOUR SPORT"
-    timeout: 10000
-- tapOn: "New to training"
-- takeScreenshot: 05-about
-# The reveal opens on the category and moves on to the plan after 3 s. On web,
-# Maestro's settle wait after the tap can outlast that hold, so wait for the
-# plan, then go back to the category through the POWER chip, which is
-# deterministic and covers the way back.
-- extendedWaitUntil:
-    visible: "BASKETBALL PLAN"
-    timeout: 60000
-- tapOn:
-    id: "Power. See your category again"
-- extendedWaitUntil:
-    visible: "BASKETBALL TRAINS FOR"
-    timeout: 10000
-- assertVisible: "Tap to go back to your plan"
-- takeScreenshot: 06-category
-- tapOn: "Tap to go back to your plan"
-# The plan, from the real GPP week 1 templates for Basketball Novice.
-- extendedWaitUntil:
-    visible: "BASKETBALL PLAN"
-    timeout: 30000
-- assertVisible: "NO SET SEASON · 12-WEEK PLAN"
-- assertVisible: "Build the base"
-- extendedWaitUntil:
-    visible: "Day 1 · .* · Lower Body A · About \\d+ min"
-    timeout: 10000
-- extendedWaitUntil:
-    visible:
-      id: first-run-save
-    timeout: 10000
-- assertVisible: "36"
-- takeScreenshot: 07-plan
-# The plan runs past the 625px viewport, leaving Save half below the fold
-# of its ScrollView; swipe it into view, as on the season screen.
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- tapOn:
-    id: first-run-save
+- tapOn: "New to training"
+- takeScreenshot: 05-about
+- tapOn: "See your play"
+# The reveal: the play, the phases in words, and the plan's facts.
+- extendedWaitUntil:
+    visible: "Basketball plan"
+    timeout: 60000
+- assertVisible: "5 of 5"
+- assertVisible: "Open season"
+- assertVisible: "Build"
+- assertVisible: "Train"
+- assertVisible: "Sharpen"
+- assertVisible: "3 days / week"
+- takeScreenshot: 06-reveal
+# Save my plan sits below the 625px viewport inside the reveal's ScrollView.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 800
+- tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
-      id: save-plan-email
+      id: save-plan-email-input
     timeout: 30000
+- assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
-- takeScreenshot: 08-save-plan
+- takeScreenshot: 07-save-plan
 - tapOn:
-    id: save-plan-email
+    id: save-plan-email-input
+- inputText: ${PERSONA_EMAIL}
+- tapOn: "Continue with email"
 - extendedWaitUntil:
     visible:
       id: save-plan-name
@@ -110,13 +90,10 @@ url: ${VERIFY_URL}
     id: save-plan-name
 - inputText: "Verify Athlete"
 - tapOn:
-    id: save-plan-email-input
-- inputText: ${PERSONA_EMAIL}
-- tapOn:
     id: save-plan-password
 - inputText: ${PERSONA_PASSWORD}
-- tapOn:
-    id: save-plan-create
+- takeScreenshot: 08-account
+- tapOn: "Create account"
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
