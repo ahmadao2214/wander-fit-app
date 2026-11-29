@@ -1,9 +1,10 @@
 url: ${VERIFY_URL}
 ---
-# The end-of-block check-in tells the truth (design audit F04, F11).
+# The end-of-block check-in on the redesign screens (SPEC.md slice 6), and it
+# tells the truth (design audit F04, F11).
 # Persona state phase-end: a GPP (Build) block ran its full length with no sessions
-# logged, and the check-in is pending. The recap must not congratulate, and
-# the athlete chooses Repeat or Move on; nothing advances on a timer.
+# logged, and the check-in is pending. The result must not congratulate, the
+# athlete chooses Repeat or Move on, and nothing advances on a timer.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -13,56 +14,57 @@ url: ${VERIFY_URL}
 - takeScreenshot: 01-today-check-in
 - tapOn: "Check in"
 
-# Recap: zero sessions, stated plainly, no celebration
+# Step 1 of 3: how the block felt. Continue waits for both answers.
 - extendedWaitUntil:
     visible:
-      id: block-recap-none
+      id: check-in
     timeout: 30000
-- assertVisible: "0 of .* sessions"
-- assertVisible: "No sessions were logged in this block."
-- assertNotVisible: "You finished Build"
-- assertNotVisible: "(?i).*completed.*"
-- takeScreenshot: 02-recap
-- tapOn: "Start check-in"
-
-# Check-in, then skip the maxes
-- extendedWaitUntil:
-    visible: "How did Build go[?]"
-    timeout: 30000
-# Web reports the accessibility label as the id
+- assertVisible: "How did Build feel[?]"
+- assertVisible: "Build · Step 1 of 3"
+# ChoiceRow carries no accessibility label, so web reports its testID
 - tapOn:
-    id: "Just right"
-# Continue sits below the 625px web viewport, inside the ScrollView
+    id: check-in-effort-just-right
+# The energy row can sit below the 625px web viewport, inside the ScrollView
 # (.maestro/flow-layout.md): a touch swipe brings it up
 - swipe:
-    start: 50%, 80%
-    end: 50%, 20%
+    start: 50%, 70%
+    end: 50%, 30%
     duration: 800
+- tapOn: "Moderate"
+- takeScreenshot: 02-check-in
 - tapOn: "Continue"
+
+# Step 2 of 3: skip the maxes (the button is pinned under the list)
 - extendedWaitUntil:
     visible: "Update your maxes"
     timeout: 30000
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- tapOn: "Skip"
+- assertVisible: "Build · Step 2 of 3"
+- tapOn: "Skip, keep current maxes"
 
-# Decision: nothing is chosen for the athlete
+# Step 3 of 3: zero sessions, stated plainly, no celebration
 - extendedWaitUntil:
-    visible: "What's next"
+    visible:
+      id: reassessment
     timeout: 30000
+- assertVisible: "Your Build block is over"
+- assertVisible: "0 of .*"
+- assertVisible: "You trained 0 of .* planned sessions in this phase."
+- assertVisible: "Just right · Moderate energy"
+- assertNotVisible: "You finished Build"
+- assertNotVisible: "Build complete"
 - assertVisible: "Move on to Train"
 - assertVisible: "Repeat Build"
-- takeScreenshot: 03-decision
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- assertVisible: "Choose an option"
+- takeScreenshot: 03-result
 - tapOn:
-    id: "Repeat Build"
-- tapOn: "Start Build again"
+    id: reassessment-next-repeat
+- tapOn: "Confirm & repeat Build"
+
+# Saved: the Build leg draws on this screen, and it waits for the athlete
+- extendedWaitUntil:
+    visible: "Go to Today"
+    timeout: 30000
+- takeScreenshot: 04-next-leg
+- tapOn: "Go to Today"
 
 # Today: Build again from week 1, and the check-in is gone
 - extendedWaitUntil:
@@ -71,5 +73,5 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertNotVisible: "Your Build block is over"
 - assertVisible: "Build W1 D1.*"
-- takeScreenshot: 04-today-repeated
+- takeScreenshot: 05-today-repeated
 - runFlow: ../subflows/_evidence-stop.yaml

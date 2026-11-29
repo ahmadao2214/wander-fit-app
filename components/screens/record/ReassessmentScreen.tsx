@@ -1,7 +1,17 @@
-import React, { useState } from 'react'
-import { YStack } from 'tamagui'
+import React from 'react'
+import { Spinner, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import {
+  confirmLabel,
+  legOf,
+  nextStepChoices,
+  phaseAfter,
+  reassessmentHeadline,
+  reassessmentSummary,
+  type NextStep,
+} from '../../../lib/reassessmentFlow'
+import type { PhaseName } from '../../../lib/todayScorebug'
 import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
@@ -11,46 +21,56 @@ import {
   Supporting,
   SurfaceCard,
   Title,
+  systemRoles,
 } from '../../system'
 import { RecordShell } from './RecordShell'
 
-export const NEXT_STEP_CHOICES = [
-  {
-    id: 'move-on',
-    label: 'Move on to Train',
-    supporting: 'Next phase draws onto your board Monday.',
-  },
-  {
-    id: 'repeat',
-    label: 'Repeat Build',
-    supporting: 'Run another Build block at your updated maxes.',
-  },
-] as const
-export type NextStepChoice = (typeof NEXT_STEP_CHOICES)[number]['id']
+export { reassessmentSummary }
+
+export const NEXT_STEP_IDS = ['move-on', 'repeat'] as const satisfies readonly NextStep[]
+export type NextStepChoice = NextStep
 
 export interface ReassessmentScreenProps {
   sport: Sport | string
   scheme: Scheme
+  /** The phase whose block just ended. Default Build. */
+  phase?: PhaseName
+  /** The phase moving on starts. Default Train. */
+  nextPhase?: PhaseName
+  /** The block was Sharpen, so moving on starts a new cycle. */
+  isFullCycleComplete?: boolean
   /** Sessions trained in the phase just finished. */
   completedSessions?: number
   /** Sessions planned in that phase. */
   plannedSessions?: number
+  /** The check-in answers, under the title. Default `Just right · Moderate energy`. */
+  felt?: string
+  /** A new max was saved on the step before. Default true. */
+  maxesUpdated?: boolean
+  /** The skill level moving on raises the athlete to, if it does. */
+  skillLevelUp?: string | null
   nextStep: NextStepChoice
   onChangeNextStep: (choice: NextStepChoice) => void
+  /** The choice is saving: the confirm button shows its spinner and the rows wait. */
+  saving?: boolean
+  /** Shown above the button when the save failed. */
+  error?: string | null
+  /**
+   * The choice that was saved. The finished play stays still until then; once
+   * set, its leg draws on (`SportBoard` variant `nextLeg`) and the one button
+   * goes to Today.
+   */
+  confirmed?: NextStepChoice | null
   onConfirm?: () => void
+  /** After the choice is saved: leave for Today. */
+  onDone?: () => void
   onBack?: () => void
   testID?: string
 }
 
-/** The result in words: every session trained, or how many of the plan. */
-export function reassessmentSummary(completed: number, planned: number): string {
-  if (planned > 0 && completed >= planned) return 'You trained every planned session in this phase.'
-  return `You trained ${completed} of ${planned} planned sessions in this phase.`
-}
-
 /**
  * Reassessment, step 3 of 3 (DESIGN.md: Instrument). The result in words.
- * The finished play stays still while they choose. Confirm draws the next
+ * The finished play stays still while they choose. A saved choice draws its
  * leg on this same screen (`SportBoard` variant `nextLeg`). That moment is
  * not a second route.
  * Phases are words; no phase fill.
@@ -58,41 +78,61 @@ export function reassessmentSummary(completed: number, planned: number): string 
 export function ReassessmentScreen({
   sport,
   scheme,
+  phase = 'Build',
+  nextPhase = 'Train',
+  isFullCycleComplete = false,
   completedSessions = 10,
   plannedSessions = 10,
+  felt = 'Just right · Moderate energy',
+  maxesUpdated = true,
+  skillLevelUp = null,
   nextStep,
   onChangeNextStep,
+  saving = false,
+  error = null,
+  confirmed = null,
   onConfirm,
+  onDone,
   onBack,
   testID = 'reassessment',
 }: ReassessmentScreenProps) {
-  const movingOn = nextStep === 'move-on'
-  // The leg that has actually been confirmed. Choosing a row does not draw.
-  const [drawn, setDrawn] = useState<NextStepChoice | null>(null)
+  const headline = reassessmentHeadline(phase, completedSessions, plannedSessions)
+  const choices = nextStepChoices({ phase, nextPhase, isFullCycleComplete, maxesUpdated, skillLevelUp })
+  const locked = saving || confirmed !== null
 
   return (
     <RecordShell
       sport={sport}
       scheme={scheme}
-      title="Build complete"
-      supporting="Just right · Moderate energy"
-      onBack={onBack}
-      contextLabel="Build · Step 3 of 3"
+      title={headline.title}
+      supporting={felt}
+      onBack={locked ? undefined : onBack}
+      contextLabel={`${phase} · Step 3 of 3`}
       testID={testID}
       footer={
-        <ActionButton
-          label={movingOn ? 'Confirm & start Train' : 'Confirm & repeat Build'}
-          onPress={() => {
-            setDrawn(nextStep)
-            onConfirm?.()
-          }}
-          testID={`${testID}-confirm`}
-        />
+        <>
+          {error ? (
+            <Body accessibilityLiveRegion="polite" testID={`${testID}-error`}>
+              {error}
+            </Body>
+          ) : null}
+          {confirmed === null ? (
+            <ActionButton
+              label={confirmLabel(nextStep, phase, nextPhase)}
+              onPress={onConfirm}
+              loading={saving}
+              loadingLabel="Saving…"
+              testID={`${testID}-confirm`}
+            />
+          ) : (
+            <ActionButton label="Go to Today" onPress={onDone} testID={`${testID}-done`} />
+          )}
+        </>
       }
     >
       <SurfaceCard sport={sport} scheme={scheme} testID={`${testID}-result`}>
         <YStack gap="$1">
-          <Supporting>You finished Build</Supporting>
+          <Supporting testID={`${testID}-result-label`}>{headline.label}</Supporting>
           <Title numeric testID={`${testID}-count`}>
             {`${completedSessions} of ${plannedSessions}`}
           </Title>
@@ -105,8 +145,8 @@ export function ReassessmentScreen({
       <SportBoard
         sport={sport}
         scheme={scheme}
-        variant={drawn === null ? 'program' : 'nextLeg'}
-        nextLeg={drawn === 'repeat' ? 0 : 1}
+        variant={confirmed === null ? 'program' : 'nextLeg'}
+        nextLeg={confirmed === null ? undefined : legOf(phaseAfter(confirmed, phase, nextPhase))}
         testID={`${testID}-board`}
         style={{ borderRadius: RADIUS_ROLES.container }}
       />
@@ -114,13 +154,14 @@ export function ReassessmentScreen({
       <YStack gap="$2">
         <Overline>What’s next</Overline>
         <YStack gap="$2" role="radiogroup" accessibilityLabel="What’s next" testID={`${testID}-next`}>
-          {NEXT_STEP_CHOICES.map((choice) => (
+          {choices.map((choice) => (
             <ChoiceRow
               key={choice.id}
               label={choice.label}
               supporting={choice.supporting}
-              selected={nextStep === choice.id}
+              selected={(confirmed ?? nextStep) === choice.id}
               onPress={() => onChangeNextStep(choice.id)}
+              disabled={locked}
               sport={sport}
               scheme={scheme}
               testID={`${testID}-next-${choice.id}`}
@@ -129,5 +170,26 @@ export function ReassessmentScreen({
         </YStack>
       </YStack>
     </RecordShell>
+  )
+}
+
+/** The check-in steps while their data loads: the instrument ground and a spinner in the words. */
+export function ReassessmentLoading({
+  sport,
+  scheme,
+  testID = 'reassessment-loading',
+}: {
+  sport: Sport | string
+  scheme: Scheme
+  testID?: string
+}) {
+  const roles = systemRoles(sport, scheme)
+  return (
+    <YStack flex={1} bg={roles.instrumentBackground} items="center" justify="center" gap="$4" testID={testID}>
+      <Spinner size="large" color={roles.words} />
+      <Supporting sport={sport} scheme={scheme}>
+        Loading...
+      </Supporting>
+    </YStack>
   )
 }

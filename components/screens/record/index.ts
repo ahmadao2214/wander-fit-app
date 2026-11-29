@@ -19,7 +19,7 @@ export {
 } from './CheckInScreen'
 export { ReassessmentMaxesScreen, type ReassessmentMaxesScreenProps } from './ReassessmentMaxesScreen'
 export {
-  NEXT_STEP_CHOICES,
+  NEXT_STEP_IDS,
   ReassessmentScreen,
   type NextStepChoice,
   type ReassessmentScreenProps,
