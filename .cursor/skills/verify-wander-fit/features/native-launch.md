@@ -7,7 +7,7 @@ Regression for iOS 27's required UIScene lifecycle: the local Release app must s
 - Build locally with the installed Xcode 27.2, using SDK 58's generated native project; install `com.offseason.asrafit` on a dedicated iOS 27.2 simulator.
 - Use only the E2E Convex endpoint `https://modest-kudu-493.convex.cloud` and Clerk test configuration.
 - Run `.maestro/native/native-launch.yaml` on that simulator. This screen-only flow clears its local app state, never submits credentials, and never resets an account.
-- Expect `Let's build your plan for this season.` with `first-run-start` and `first-run-sign-in` after each launch; `I have an account` opens `WELCOME BACK` with the email, password, and submit controls.
+- Expect `Let's build your plan for this season.` with `first-run-start` and `first-run-sign-in` after each launch; `I have an account` opens `Sign in` with the email field and Send code.
 - Preserve `native-launch-first-run`, `native-launch-sign-in` and `native-relaunch-first-run` screenshots. Authenticated athlete proof is separate and must use the dedicated device tooling.
 
 ## Failure it catches

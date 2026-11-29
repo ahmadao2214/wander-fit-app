@@ -112,9 +112,19 @@ export interface SignInScreenProps {
   initialStep?: SignInStep
   initialEmail?: string
   initialCode?: string
+  /**
+   * An error from outside the screen, such as "no account found". It shows
+   * until the athlete edits a field, and again after each submit, so the same
+   * error coming back twice still shows.
+   */
   initialError?: string
   isSubmitting?: boolean
-  onSendCode?: (email: string) => void
+  /**
+   * Called with the trimmed email. The screen moves to the code step unless
+   * this returns `false`, or a promise that resolves `false` (the code was not
+   * sent; show the error through `initialError`).
+   */
+  onSendCode?: (email: string) => void | boolean | Promise<void | boolean>
   onVerifyCode?: (payload: { email: string; code: string }) => void
   onBuildPlanInstead?: () => void
   testID?: string
@@ -138,7 +148,10 @@ function SignInScreenInner({
   const [step, setStep] = useState<SignInStep>(initialStep)
   const [email, setEmail] = useState(initialEmail)
   const [code, setCode] = useState(initialCode)
-  const [error, setError] = useState(initialError)
+  // `error` is the screen's own validation; `initialError` comes from the parent.
+  const [error, setError] = useState('')
+  const [initialErrorDismissed, setInitialErrorDismissed] = useState(false)
+  const shownError = error || (initialErrorDismissed ? '' : initialError)
 
   useEffect(() => {
     setStep(initialStep)
@@ -153,8 +166,13 @@ function SignInScreenInner({
   }, [initialCode])
 
   useEffect(() => {
-    setError(initialError)
+    setInitialErrorDismissed(false)
   }, [initialError])
+
+  const clearErrors = () => {
+    setError('')
+    setInitialErrorDismissed(true)
+  }
 
   const handleSendCode = () => {
     const validationError = validateEmail(email)
@@ -165,8 +183,19 @@ function SignInScreenInner({
     const trimmed = email.trim()
     setEmail(trimmed)
     setError('')
-    onSendCode?.(trimmed)
-    setStep('code')
+    setInitialErrorDismissed(false)
+    const sent = onSendCode?.(trimmed)
+    if (sent instanceof Promise) {
+      // A rejected promise counts as not sent: the athlete stays on the email step.
+      void sent.then(
+        (ok) => {
+          if (ok !== false) setStep('code')
+        },
+        () => undefined,
+      )
+      return
+    }
+    if (sent !== false) setStep('code')
   }
 
   const handleVerifyCode = () => {
@@ -177,13 +206,14 @@ function SignInScreenInner({
     }
     const digits = code.replace(/\D/g, '')
     setError('')
+    setInitialErrorDismissed(false)
     onVerifyCode?.({ email: email.trim(), code: digits })
   }
 
   const handleUseDifferentEmail = () => {
     setStep('email')
     setCode('')
-    setError('')
+    clearErrors()
   }
 
   return (
@@ -240,12 +270,12 @@ function SignInScreenInner({
                       value={email}
                       onChangeText={(next) => {
                         setEmail(next)
-                        if (error) setError('')
+                        if (shownError) clearErrors()
                       }}
                       onSubmitEditing={handleSendCode}
                       focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
                     />
-                    {error ? (
+                    {shownError ? (
                       <Supporting
                         testID={`${testID}-error`}
                         opacity={1}
@@ -253,7 +283,7 @@ function SignInScreenInner({
                         accessibilityLiveRegion="polite"
                         role="alert"
                       >
-                        {error}
+                        {shownError}
                       </Supporting>
                     ) : null}
                   </YStack>
@@ -291,13 +321,13 @@ function SignInScreenInner({
                       value={code}
                       onChange={(next) => {
                         setCode(next)
-                        if (error) setError('')
+                        if (shownError) clearErrors()
                       }}
                       borderColor={String(hairlineColor)}
                       color={String(roles.words)}
                       background={String(roles.instrumentBackground)}
                     />
-                    {error ? (
+                    {shownError ? (
                       <Supporting
                         testID={`${testID}-error`}
                         opacity={1}
@@ -305,7 +335,7 @@ function SignInScreenInner({
                         accessibilityLiveRegion="polite"
                         role="alert"
                       >
-                        {error}
+                        {shownError}
                       </Supporting>
                     ) : null}
                   </YStack>
