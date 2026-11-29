@@ -46,8 +46,14 @@ yarn.lock
 
 # Local verification export and proof. Do not commit recordings.
 dist-verify/
+dist-android/
 e2e-artifacts/
 .env.e2e
 
 # EAS Simulator session credentials, written by eas-cli. Never commit.
 .env.eas-simulator
+
+# Local Sentry build tokens and generated native options. Never commit.
+.env.sentry-build-plugin
+sentry.options.json
+

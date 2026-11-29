@@ -9,26 +9,63 @@ on:
 
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
     name: Unit tests (Jest)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.5
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun run test:ci
+      - name: Run unit tests (budgeted)
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest)" --max-seconds 120 -- bun run test:ci
 
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Run typecheck (budgeted)
+        run: node scripts/ci/run-budgeted.mjs --name "Typecheck" --max-seconds 30 -- bun run typecheck
+
+  progression:
+    name: Workout progression model
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,138 +75,140 @@ jobs:
         with:
           bun-version: 1.3.5
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
+      - name: Replay progression on a disposable Convex database
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 -o backend.zip https://github.com/get-convex/convex-backend/releases/download/precompiled-2026-10-10-72ce13c/convex-local-backend-x86_64-unknown-linux-gnu.zip
+          echo 'fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5  backend.zip' | sha256sum --check
+          unzip -q backend.zip
+          chmod +x convex-local-backend
+          CONVEX_LOCAL_BACKEND="$RUNNER_TEMP/convex-local-backend" bash "$GITHUB_WORKSPACE/scripts/progression/run.sh"
 
-  # Advisory: not a required check until it passes on main 10 times in a row
-  # (#88). Fork PRs get no secrets, so the job is skipped there.
-  web-e2e:
-    name: Web E2E (advisory)
-    needs: unit
+  lint:
+    name: Lint & format
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Run lint and format check (budgeted)
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci/run-budgeted.mjs --name "Lint & format" --max-seconds 30 -- sh -c "bun run lint && bun run format:check"
+
+  # Plans Web E2E: selects the backend mode ("preview", "shared", or "dev"),
+  # picks affected flows on PRs (all flows on main/manual), and balances them
+  # into parallel shards by recorded run time.
+  e2e-plan:
+    name: Plan Web E2E
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Pull request runs each get their own Convex preview deployment, named
-    # pr-<number>, so PRs run side by side. A newer push to the same PR
-    # cancels the older run through the workflow-level group. Every other run
-    # (main) shares the one wander-fit-e2e dev deployment and waits its turn.
-    # `queue: max` keeps up to 100 waiting runs in order; without it GitHub
-    # keeps one pending run and cancels it when a newer one arrives.
+    timeout-minutes: 3
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      run_e2e: ${{ steps.plan.outputs.run_e2e }}
+      shards: ${{ steps.plan.outputs.shards }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Plan Web E2E shards and backend
+        id: plan
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: node scripts/verify/run.mjs plan
+
+  # Holds the backend concurrency lock across BOTH deploy/export AND every
+  # parallel E2E shard so nightly or another main run can never deploy/reseed
+  # wander-fit-e2e mid-shard, while shards of the same run still run in parallel.
+  e2e-run:
+    name: Web E2E
+    needs: e2e-plan
+    if: needs.e2e-plan.outputs.run_e2e == 'true'
+    # Preview PRs deploy to isolated pr-<number> deployments side by side.
+    # Shared PRs, main, and nightly serialize the full build+shard run under
+    # e2e-backend.
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('e2e-preview-pr-{0}', github.event.pull_request.number) || 'e2e-backend' }}
+      group: ${{ needs.e2e-plan.outputs.mode == 'preview' && format('e2e-preview-pr-{0}', github.event.pull_request.number) || 'e2e-backend' }}
       cancel-in-progress: false
       queue: max
     permissions:
       contents: read
       actions: read
-    env:
-      EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-      # Set on pull requests only. It selects the preview deployment.
-      CONVEX_PREVIEW_NAME_E2E: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
+    uses: ./.github/workflows/web-e2e-run.yml
+    with:
+      mode: ${{ needs.e2e-plan.outputs.mode }}
+      shards: ${{ needs.e2e-plan.outputs.shards }}
+      preview_name: ${{ needs.e2e-plan.outputs.mode == 'preview' && format('pr-{0}', github.event.pull_request.number) || '' }}
+    secrets:
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      CONVEX_DEPLOY_KEY_E2E: ${{ secrets.CONVEX_DEPLOY_KEY_E2E }}
+      CONVEX_PREVIEW_DEPLOY_KEY_E2E: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY_E2E }}
+
+  # Advisory: single status check summarizing all shards (#88).
+  web-e2e:
+    name: Web E2E (advisory)
+    needs: [e2e-plan, e2e-run]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: oven-sh/setup-bun@v2
+      - name: Download shard results
+        if: needs.e2e-plan.outputs.run_e2e == 'true'
+        uses: actions/download-artifact@v4
         with:
-          bun-version: 1.3.5
-      - run: bun install --frozen-lockfile
-      - name: Install Maestro
-        run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      # Secrets go only to the steps that need them, not to install scripts.
-      # Pull requests get only the preview key, main gets only the dev key.
-      # The step's convex_url output is the deployment the later steps use.
-      - name: Deploy functions to wander-fit-e2e and seed
-        id: backend
-        env:
-          EXPO_PUBLIC_CONVEX_URL_E2E: ${{ vars.EXPO_PUBLIC_CONVEX_URL_E2E }}
-          CONVEX_DEPLOY_KEY_E2E: ${{ github.event_name != 'pull_request' && secrets.CONVEX_DEPLOY_KEY_E2E || '' }}
-          CONVEX_PREVIEW_DEPLOY_KEY_E2E: ${{ github.event_name == 'pull_request' && secrets.CONVEX_PREVIEW_DEPLOY_KEY_E2E || '' }}
-        run: node scripts/verify/run.mjs deploy
-      - name: Run web flows
-        env:
-          EXPO_PUBLIC_CONVEX_URL_E2E: ${{ steps.backend.outputs.convex_url }}
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-          CONVEX_DEPLOY_KEY_E2E: ${{ github.event_name != 'pull_request' && secrets.CONVEX_DEPLOY_KEY_E2E || '' }}
-          CONVEX_PREVIEW_DEPLOY_KEY_E2E: ${{ github.event_name == 'pull_request' && secrets.CONVEX_PREVIEW_DEPLOY_KEY_E2E || '' }}
-        run: node scripts/verify/run.mjs all
-      # Deletes a persona a cancelled run left behind and redacts its password
-      # from the evidence. It must run before the uploads.
-      - name: Tear down
-        if: always()
-        env:
-          EXPO_PUBLIC_CONVEX_URL_E2E: ${{ steps.backend.outputs.convex_url }}
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-          CONVEX_DEPLOY_KEY_E2E: ${{ github.event_name != 'pull_request' && secrets.CONVEX_DEPLOY_KEY_E2E || '' }}
-          CONVEX_PREVIEW_DEPLOY_KEY_E2E: ${{ github.event_name == 'pull_request' && secrets.CONVEX_PREVIEW_DEPLOY_KEY_E2E || '' }}
-        run: node scripts/verify/run.mjs teardown
-      # One upload per flow under .maestro/web. scripts/verify/flows.test.mjs
-      # fails when a flow has no step here. The marker is written only after
-      # that flow's password scrub succeeds, so a failed scrub is not uploaded.
-      - name: Upload sign-in evidence
-        if: always() && hashFiles('e2e-artifacts/sign-in/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-sign-in
-          path: e2e-artifacts/sign-in/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload first-run evidence
-        if: always() && hashFiles('e2e-artifacts/first-run/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-first-run
-          path: e2e-artifacts/first-run/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload reassessment evidence
-        if: always() && hashFiles('e2e-artifacts/reassessment/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-reassessment
-          path: e2e-artifacts/reassessment/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload history evidence
-        if: always() && hashFiles('e2e-artifacts/history/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-history
-          path: e2e-artifacts/history/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload profile evidence
-        if: always() && hashFiles('e2e-artifacts/profile/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-profile
-          path: e2e-artifacts/profile/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload workout-exit-resume evidence
-        if: always() && hashFiles('e2e-artifacts/workout-exit-resume/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-workout-exit-resume
-          path: e2e-artifacts/workout-exit-resume/web/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload today-program evidence
-        if: always() && hashFiles('e2e-artifacts/today-program/web/.scrubbed') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-web-today-program
-          path: e2e-artifacts/today-program/web/
-          if-no-files-found: warn
-          retention-days: 14
+          pattern: e2e-results-shard-*
+          path: e2e-artifacts/shards/
       - name: Summary
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_RESULTS_DIR: e2e-artifacts/shards
+          VERIFY_E2E_SKIPPED: ${{ needs.e2e-plan.outputs.run_e2e != 'true' && 'true' || 'false' }}
+          VERIFY_E2E_REASON: ${{ needs.e2e-plan.outputs.reason }}
         run: node scripts/verify/summary.mjs
+      - name: Verify shard results
+        env:
+          PLAN_RESULT: ${{ needs.e2e-plan.result }}
+          RUN_RESULT: ${{ needs.e2e-run.result }}
+          RUN_E2E: ${{ needs.e2e-plan.outputs.run_e2e }}
+        run: |
+          if [ "$PLAN_RESULT" != "success" ]; then
+            echo "e2e-plan did not succeed ($PLAN_RESULT)"
+            exit 1
+          fi
+          if [ "$RUN_E2E" = "true" ] && [ "$RUN_RESULT" != "success" ]; then
+            echo "Web E2E failed (e2e-run=$RUN_RESULT)"
+            exit 1
+          fi

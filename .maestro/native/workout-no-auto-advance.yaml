@@ -2,7 +2,7 @@
 # PR #106 removed a 1.5 s auto-advance; the athlete moves on from the Next row,
 # or from the button once every set is logged.
 # Starts on Today with an unlocked, uncompleted workout (see
-# .cursor/skills/verify-wander-fit/features/workout-no-auto-advance.md).
+# .claude/skills/verify-wander-fit/features/workout-no-auto-advance.md).
 appId: com.offseason.asrafit
 ---
 - assertVisible:

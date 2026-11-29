@@ -4,6 +4,7 @@ import { render, screen, waitFor, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { SportIcon } from '../SportIcon'
+import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
 
 const mockLottieProps: jest.Mock = jest.fn()
 jest.mock('lottie-react-native', () => {
@@ -24,7 +25,10 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
 let reduceMotionListener: ((value: boolean) => void) | undefined
 function mockReduceMotion(value: boolean) {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(value)
-  jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((_event: string, listener: (value: boolean) => void) => {
+  jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+    _event: string,
+    listener: (value: boolean) => void
+  ) => {
     reduceMotionListener = listener
     return { remove: jest.fn() }
   }) as typeof AccessibilityInfo.addEventListener)
@@ -33,6 +37,7 @@ function mockReduceMotion(value: boolean) {
 const lastLottie = () => mockLottieProps.mock.calls[mockLottieProps.mock.calls.length - 1][0]
 
 beforeEach(() => {
+  resetReducedMotionCache()
   mockLottieProps.mockClear()
   reduceMotionListener = undefined
   mockReduceMotion(false)
@@ -114,7 +119,9 @@ describe('SportIcon', () => {
 
     it('finishes a once play right away so the flow continues', async () => {
       const onFinish = jest.fn()
-      render(<SportIcon name="Pickleball" mode="once" onFinish={onFinish} />, { wrapper: Providers })
+      render(<SportIcon name="Pickleball" mode="once" onFinish={onFinish} />, {
+        wrapper: Providers,
+      })
       await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1))
     })
   })

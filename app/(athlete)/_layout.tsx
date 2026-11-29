@@ -46,9 +46,9 @@ export function AthleteTabBar({ state, navigateToTab }: Pick<BottomTabBarProps, 
  * The main navigation for authenticated athletes who have completed intake.
  *
  * Tabs: Today, Program, History, Profile (the system TabBar,
- * components/system/TabBar). Workout and Training Science are routes in the
- * navigator with no tab of their own; Workout detail screens are a Stack in
- * app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
+ * components/system/TabBar). Workout, Training Science, and Settings are routes
+ * in the navigator with no tab of their own; Workout detail screens are a Stack
+ * in app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
  * stacks inside tabs.
  */
 export default function AthleteLayout() {
@@ -63,6 +63,8 @@ export default function AthleteLayout() {
         <Tabs.Screen name="workout" options={{ title: 'Workout' }} />
         {/* Training Science Stack - accessed via Profile, not a tab */}
         <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
+        {/* App Settings - opened from Profile, not a tab. */}
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
       </Tabs>
     </AthleteOnlyRoute>
   )
