@@ -40,6 +40,7 @@ describe("web flows", () => {
     expect(listWebFlows()).not.toContain("sign-up")
     expect(listWebFlows()).not.toContain("activation")
     expect(listWebFlows()).toContain("history")
+    expect(listWebFlows()).toContain("profile")
     expect(listWebFlows()).toContain("workout-exit-resume")
   })
 
@@ -87,7 +88,7 @@ describe("web flows", () => {
     const workout = flow.indexOf('assertVisible: "Start Workout"')
     const shot = flow.indexOf("takeScreenshot: 03-today")
     const signOut = flow.indexOf("profile#sign-out")
-    const signOutLabel = flow.indexOf('visible: "Sign Out"')
+    const signOutLabel = flow.indexOf('visible: "Sign out"')
     const profileShot = flow.indexOf("takeScreenshot: 04-profile")
     const signedOut = flow.lastIndexOf(`visible: "Let's build your plan for this season."`)
     const stop = flow.lastIndexOf("stopRecording")
