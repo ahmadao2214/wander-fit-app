@@ -1,125 +1,105 @@
-import { YStack, Text, Spinner, Theme } from 'tamagui'
-import { useCallback, useMemo } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
+import { useCallback } from 'react'
+import { Spinner, YStack } from 'tamagui'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { useAuth } from '../../hooks/useAuth'
-import { WorkoutCalendar } from '../../components/calendar'
-import { ProgramSeasonHeader } from '../../components/program/ProgramSeasonHeader'
-import type { Id } from 'convex/_generated/dataModel'
+import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
+import { ProgramMonthScreen, ProgramScreen, ProgramWeekScheduleScreen } from '../../components/screens/training'
+import { useProgramScreen } from '../../hooks/useProgramScreen'
 import { useSportScheme } from '../../hooks/useSportScheme'
-import { sportTheme } from '../../lib/sportTokens'
-import { renderOriginalPlay } from '../../lib/originalPlay'
-import type { SportThemeName } from '../../lib/sportTamaguiTheme'
+import { DEFAULT_SPORT } from '../../lib/sportTokens'
 
-/**
- * The board behind Program: the play already drawn on the board ground, the
- * marker's three paths at rest. It never animates, and it carries no athlete
- * and no score. It sits under the header and the calendar and takes no touches.
- */
-export function ProgramBoard({ scheme }: { scheme: SportThemeName }) {
-  const xml = useMemo(() => renderOriginalPlay(scheme, 'long'), [scheme])
+/** Loading, signed-out, and no-program states, on the board ground. */
+function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-program' }) {
+  const roles = useSystemRoles()
   return (
-    <View
-      pointerEvents="none"
-      style={StyleSheet.absoluteFill}
-      testID="program-board"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <SvgXml xml={xml} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
-    </View>
+    <YStack flex={1} bg={roles.boardSurface} items="center" justify="center" gap="$4" px="$4" testID="program-status">
+      {status === 'loading' ? (
+        <>
+          <Spinner size="large" color={roles.words} />
+          <Supporting>Loading...</Supporting>
+        </>
+      ) : status === 'signed-out' ? (
+        <Body>Please sign in to view your program.</Body>
+      ) : (
+        <>
+          <Body fontWeight="600">No program yet</Body>
+          <Supporting text="center">Complete the intake to build your training program.</Supporting>
+        </>
+      )}
+    </YStack>
   )
 }
 
 /**
- * Program Tab - Workout Calendar View
- *
- * Calendar-based view of the training program.
- * Shows workouts mapped to actual calendar dates.
- *
- * Features:
- * - Week view: 7-day horizontal grid with workout cards
- * - Month view: Full month grid with compact indicators
- * - Navigation between weeks/months
- * - Phases as words (Build, Train, Sharpen); no phase colours
- * - Progress tracking with completion status
- *
- * UX Model: "Start = Swap"
- * - Tapping a workout navigates to workout details
- * - Starting a workout auto-cascades the schedule if needed
- * - Drag-drop for manual schedule adjustments (future)
+ * Program tab. The play already drawn with the phase's weeks in words
+ * (ProgramScreen), and from it the week schedule and the month, all fed by
+ * useProgramScreen.
  */
-export default function ProgramPage() {
-  // Program is the board (issue #209): the sport theme for words and buttons,
-  // and its own ground, the board surface, under the drawn play. The theme's
-  // background stays the instrument ground for everything else.
+export default function ProgramRoute() {
   const scheme = useSportScheme()
-  const board = sportTheme('basketball', scheme).boardSurface.hex
-  return (
-    <Theme name={scheme}>
-      <YStack flex={1} style={{ backgroundColor: board }} testID="program-screen">
-        <ProgramBoard scheme={scheme} />
-        <ProgramContent />
-      </YStack>
-    </Theme>
-  )
-}
-
-function ProgramContent() {
-  const { user, isLoading: authLoading } = useAuth()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   // Set once, by the First Run's save: the first visit to the saved plan.
   const { welcome, kept, next } = useLocalSearchParams<{ welcome?: string; kept?: string; next?: string }>()
-  // One visit only: leaving the tab clears them, so a later "Up next" never
-  // keeps the first day's label.
+  // One visit only: leaving the tab clears them, so a later visit never keeps
+  // the first day's line.
   useFocusEffect(
     useCallback(() => {
       if (!welcome) return
       return () => router.setParams({ welcome: undefined, kept: undefined, next: undefined })
-    }, [welcome, router])
+    }, [welcome, router]),
   )
+  const model = useProgramScreen({ welcome: welcome === '1', kept: kept === '1', next })
 
-  // Handle workout press - navigate to workout details
-  const handleWorkoutPress = (templateId: string) => {
-    router.push(`/(athlete)/workout/${templateId as Id<'program_templates'>}`)
-  }
-
-  // Loading state while auth is resolving
-  if (authLoading) {
+  if (model.status !== 'ready') {
     return (
-      <YStack flex={1} items="center" justify="center" gap="$4">
-        <Spinner size="large" color="$color" />
-        <Text color="$color10">Loading...</Text>
-      </YStack>
+      <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
+        <ProgramStatus status={model.status} />
+      </SystemThemeProvider>
     )
   }
 
-  // Not authenticated
-  if (!user) {
+  const { sport, actions } = model
+  if (model.view === 'week') {
     return (
-      <YStack flex={1} items="center" justify="center" gap="$4">
-        <Text color="$color11">Please sign in to view your program.</Text>
-      </YStack>
+      <ProgramWeekScheduleScreen
+        sport={sport}
+        scheme={scheme}
+        {...model.week}
+        onBack={actions.onBack}
+        onChangeView={actions.onChangeView}
+        onPreviousWeek={actions.onPreviousWeek}
+        onNextWeek={actions.onNextWeek}
+        onMoveWorkout={actions.onMoveWorkout}
+        onDropOnDay={actions.onDropOnDay}
+        onCancelMove={actions.onCancelMove}
+        onOpenWorkout={actions.onOpenWorkout}
+        onSelectTab={actions.onSelectTab}
+      />
     )
   }
-
+  if (model.view === 'month') {
+    return (
+      <ProgramMonthScreen
+        sport={sport}
+        scheme={scheme}
+        {...model.month}
+        onBack={actions.onBack}
+        onChangeView={actions.onChangeView}
+        onPreviousMonth={actions.onPreviousMonth}
+        onNextMonth={actions.onNextMonth}
+        onOpenWorkout={actions.onOpenMonthWorkout}
+        onReschedule={actions.onReschedule}
+        onSelectTab={actions.onSelectTab}
+      />
+    )
+  }
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <YStack
-        flex={1}
-        pt={insets.top + 16}
-        pb={insets.bottom}
-      >
-        <ProgramSeasonHeader welcome={welcome === '1'} kept={kept === '1'} next={next} />
-        <WorkoutCalendar
-          onWorkoutPress={handleWorkoutPress}
-          initialViewMode="week"
-        />
-      </YStack>
-    </GestureHandlerRootView>
+    <ProgramScreen
+      sport={sport}
+      scheme={scheme}
+      {...model.board}
+      onViewWeekSchedule={actions.onViewWeekSchedule}
+      onOpenCurrentWeek={actions.onOpenCurrentWeek}
+      onSelectTab={actions.onSelectTab}
+    />
   )
 }

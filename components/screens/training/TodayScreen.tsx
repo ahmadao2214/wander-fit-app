@@ -70,7 +70,8 @@ export function TodayHeader({
   testID: string
 }) {
   return (
-    <YStack gap="$3" testID={`${testID}-heading`}>
+    // One id on both Today screens: the Maestro flows wait for it, paused or not.
+    <YStack gap="$3" testID="today-heading">
       <YStack gap="$0.5">
         <Display testID={`${testID}-title`}>Today</Display>
         <Supporting testID={`${testID}-date`}>{dateLabel}</Supporting>

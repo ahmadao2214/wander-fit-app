@@ -136,6 +136,8 @@ export type ScheduleDay =
       meta: string
       status: 'done' | 'today' | 'scheduled'
       templateId?: string
+      /** The plan slot, which the move mutation names. */
+      slot?: { phase: Phase; week: number; day: number }
     }
   | { kind: 'drop'; key: string; day: string; date: number; hint: string; dateISO?: string }
 
@@ -332,6 +334,10 @@ export function monthCellLabel(name: string): string {
 function weeksPerPhaseOf(state: ProgramStateInput): number {
   const w = state.weeksPerPhase ?? 4
   return w > 0 ? w : 4
+}
+
+function toPhase(phase: Phase | string): Phase {
+  return phase === 'SPP' || phase === 'SSP' ? phase : 'GPP'
 }
 
 function isMain(ex: { section?: string; notes?: string }): boolean {
@@ -630,6 +636,7 @@ export function weekScheduleFrom(input: {
         : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
       status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
       templateId: workout.templateId,
+      slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
     }
   })
   const found = planWeek as { phase: string; week: number } | null

@@ -18,6 +18,26 @@ function expandFlow(file, seen = new Set()) {
   })
 }
 
+/**
+ * A screen's source plus the testIDs it renders with its default prefix: a
+ * screen written as `testID = 'today'` and `testID={`${testID}-workout-card`}`
+ * renders `today` and `today-workout-card`.
+ */
+function renderedIds(file) {
+  const text = fs.readFileSync(path.join(root, file), "utf8")
+  const prefix = text.match(/testID = '([a-z0-9-]+)'/)?.[1]
+  if (!prefix) return text
+  const ids = [...text.matchAll(/testID=\{`\$\{testID\}([a-z0-9-]*)`\}/g)].map((m) => `testID="${prefix}${m[1]}"`)
+  return [text, `testID="${prefix}"`, ...ids].join("\n")
+}
+
+/** The Today route and the two screens it renders. */
+const TODAY_SOURCES = [
+  fs.readFileSync(path.join(root, "app/(athlete)/index.tsx"), "utf8"),
+  renderedIds("components/screens/training/TodayScreen.tsx"),
+  renderedIds("components/screens/training/TodayPausedScreen.tsx"),
+].join("\n")
+
 describe("web flows", () => {
   it("lists the entry files directly under the folder", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "verify-flows-"))
@@ -71,7 +91,7 @@ describe("web flows", () => {
 
   it("records sign-in through Profile sign-out", () => {
     const flow = expandFlow(path.join(root, ".maestro/web/sign-in.yaml"))
-    const screen = fs.readFileSync(path.join(root, "app/(athlete)/index.tsx"), "utf8")
+    const screen = TODAY_SOURCES
     const signOutButton = fs.readFileSync(path.join(root, "components/SignOutButton.tsx"), "utf8")
     const signOutScroll = fs.readFileSync(path.join(root, "lib/signOutScroll.ts"), "utf8")
     expect(screen).toContain('testID="today-workout-card"')
@@ -131,7 +151,7 @@ describe("web flows", () => {
       read("components/first-run/IntakeFrame.tsx"),
       read("components/first-run/PlanView.tsx"),
       read("components/first-run/SavePlanSheet.tsx"),
-      read("components/program/ProgramSeasonHeader.tsx"),
+      read("components/screens/training/ProgramScreen.tsx"),
     ].join("\n")
     // Every testID the journey taps exists in the screens. (Quoted ids are
     // accessibility labels, which Maestro web reports as the id.)
@@ -299,12 +319,11 @@ describe("native reorder flow", () => {
 
   it("only uses testIDs that exist in the screens it drives", () => {
     const sources = [
-      "app/(athlete)/index.tsx",
       "app/(athlete)/workout/[id].tsx",
       "app/(athlete)/workout/execute/[id].tsx",
       "components/workout/SetTracker.tsx",
       "components/workout/WarmupSection.tsx",
-    ].map((file) => fs.readFileSync(path.join(root, file), "utf8")).join("\n")
+    ].map((file) => fs.readFileSync(path.join(root, file), "utf8")).concat(TODAY_SOURCES).join("\n")
     const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
     const missing = ids.filter((id) => {
       if (/^set-\d$/.test(id)) return !sources.includes("testID={`set-${index}`}")
@@ -337,12 +356,11 @@ describe("native no-auto-advance flow", () => {
 
   it("only uses testIDs that exist in the screens it drives", () => {
     const sources = [
-      "app/(athlete)/index.tsx",
       "app/(athlete)/workout/[id].tsx",
       "app/(athlete)/workout/execute/[id].tsx",
       "components/workout/SetTracker.tsx",
       "components/workout/WarmupSection.tsx",
-    ].map((file) => fs.readFileSync(path.join(root, file), "utf8")).join("\n")
+    ].map((file) => fs.readFileSync(path.join(root, file), "utf8")).concat(TODAY_SOURCES).join("\n")
     const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
     const missing = ids.filter((id) => {
       if (/^set-\d$/.test(id)) return !sources.includes("testID={`set-${index}`}")
