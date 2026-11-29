@@ -15,7 +15,7 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
-import { SAMPLE_LIFTS, SAMPLE_WORKOUT, prescriptionOf, type SampleLift } from './trainingSample'
+import type { LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
 /** Back, then the context line on the right. Shared by the detail screens. */
 export function DetailTopBar({
@@ -32,14 +32,15 @@ export function DetailTopBar({
   return (
     <XStack items="center" justify="space-between" gap="$3">
       <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
-      <Supporting numeric text="right" testID={`${testID}-context`}>
+      <Supporting numeric text="right" flex={1} testID={`${testID}-context`}>
         {context}
       </Supporting>
     </XStack>
   )
 }
 
-function SessionRow({
+/** One row of a session: a title, a line under it, and a tabular value on the right. */
+export function SessionRow({
   title,
   supporting,
   value,
@@ -71,10 +72,10 @@ function SessionRow({
           ) : null}
           <YStack flex={1} gap="$0.5">
             <Body fontWeight="600">{title}</Body>
-            <Supporting numeric>{supporting}</Supporting>
+            {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
           </YStack>
           {value ? (
-            <SectionTitle numeric accessibilityRole="text" fontWeight="700" testID={`${testID}-value`}>
+            <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0} testID={`${testID}-value`}>
               {value}
             </SectionTitle>
           ) : null}
@@ -90,21 +91,33 @@ function SessionRow({
 export interface WorkoutDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
+  data: WorkoutDetailData
+  /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
+  reorderable?: boolean
+  /** The start request is in flight. */
+  starting?: boolean
   onBack?: () => void
-  onOpenLift?: (lift: SampleLift) => void
+  onOpenLift?: (lift: LiftRow) => void
   onStartWorkout?: () => void
+  /** The text action under the notice. */
+  onNoticeAction?: () => void
   testID?: string
 }
 
 function WorkoutDetailInner({
   sport,
   scheme,
+  data,
+  reorderable = false,
+  starting = false,
   onBack,
   onOpenLift,
   onStartWorkout,
+  onNoticeAction,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>) {
+  const meta = reorderable && data.lifts.length > 1 ? `${data.meta} · Hold grip to reorder` : data.meta
   return (
     <TrainingScreen
       sport={sport}
@@ -112,44 +125,67 @@ function WorkoutDetailInner({
       ground="instrument"
       testID={testID}
       footer={
-        <ActionButton
-          label="Start Workout"
-          onPress={onStartWorkout}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-primary`}
-        />
+        data.primaryLabel ? (
+          <ActionButton
+            label={data.primaryLabel}
+            onPress={onStartWorkout}
+            loading={starting}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
+        ) : undefined
       }
     >
       <YStack gap="$2">
-        <DetailTopBar context="Build · Week 4 of 4" onBack={onBack} testID={testID} />
+        <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
         <Display testID={`${testID}-title`}>
-          {SAMPLE_WORKOUT.name}
+          {data.name}
         </Display>
-        <Body numeric>45 min · 5 exercises · Hold grip to reorder</Body>
-        <XStack gap="$2" items="baseline" flexWrap="wrap">
-          <Supporting>Equipment</Supporting>
-          <Supporting opacity={1} fontWeight="600">
-            {SAMPLE_WORKOUT.equipment}
-          </Supporting>
-        </XStack>
+        {meta ? (
+          <Body numeric testID={`${testID}-meta`}>
+            {meta}
+          </Body>
+        ) : null}
+        {data.equipment ? (
+          <XStack gap="$2" items="baseline" flexWrap="wrap">
+            <Supporting>Equipment</Supporting>
+            <Supporting opacity={1} fontWeight="600" flex={1}>
+              {data.equipment}
+            </Supporting>
+          </XStack>
+        ) : null}
       </YStack>
+
+      {data.notice ? (
+        <ListCard testID={`${testID}-notice`}>
+          <YStack px="$4" py="$3" gap="$1">
+            <Body>{data.notice.text}</Body>
+            {data.notice.actionLabel ? (
+              <XStack>
+                <TextAction
+                  label={data.notice.actionLabel}
+                  onPress={onNoticeAction}
+                  testID={`${testID}-notice-action`}
+                />
+              </XStack>
+            ) : null}
+          </YStack>
+        </ListCard>
+      ) : null}
 
       <YStack gap="$2" testID={`${testID}-session`}>
         <Overline>Session</Overline>
-        <SessionRow
-          title="Warmup"
-          supporting="4 steps · 3 min 30 s"
-          grip={false}
-          testID={`${testID}-warmup`}
-        />
-        {SAMPLE_LIFTS.map((lift) => (
+        {data.warmup ? (
+          <SessionRow title="Warmup" supporting={data.warmup.summary} grip={false} testID={`${testID}-warmup`} />
+        ) : null}
+        {data.lifts.map((lift) => (
           <SessionRow
             key={lift.id}
             title={lift.name}
-            supporting={lift.loadNote}
-            value={prescriptionOf(lift)}
-            grip
+            supporting={lift.note}
+            value={lift.prescription}
+            grip={reorderable}
             onPress={() => onOpenLift?.(lift)}
             testID={`${testID}-lift-${lift.id}`}
           />

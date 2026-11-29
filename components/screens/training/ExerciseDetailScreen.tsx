@@ -1,6 +1,7 @@
 import React from 'react'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { ExerciseDetailData } from '../../../lib/workoutScreens'
 import {
   ActionButton,
   Body,
@@ -15,13 +16,13 @@ import {
 } from '../../system'
 import { ListCard, TrainingScreen } from './TrainingParts'
 import { DetailTopBar } from './WorkoutDetailScreen'
-import { SAMPLE_LIFTS, SAMPLE_WORKOUT, prescriptionOf } from './trainingSample'
-
-const CUES = ['Brace core before descending', 'Knees track over toes', 'Drive through mid-foot'] as const
 
 export interface ExerciseDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
+  data: ExerciseDetailData
+  /** The start request is in flight. */
+  starting?: boolean
   onBack?: () => void
   onWatchDemo?: () => void
   onStartLift?: () => void
@@ -31,14 +32,14 @@ export interface ExerciseDetailScreenProps {
 function ExerciseDetailInner({
   sport,
   scheme,
+  data,
+  starting = false,
   onBack,
   onWatchDemo,
   onStartLift,
   testID,
 }: Required<Pick<ExerciseDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ExerciseDetailScreenProps, 'sport' | 'scheme' | 'testID'>) {
-  const lift = SAMPLE_LIFTS[0]
-
   return (
     <TrainingScreen
       sport={sport}
@@ -46,59 +47,62 @@ function ExerciseDetailInner({
       ground="instrument"
       testID={testID}
       footer={
-        <ActionButton
-          label={`Start ${lift.name}`}
-          onPress={onStartLift}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-primary`}
-        />
+        data.primaryLabel ? (
+          <ActionButton
+            label={data.primaryLabel}
+            onPress={onStartLift}
+            loading={starting}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
+        ) : undefined
       }
     >
       <YStack gap="$2">
-        <DetailTopBar context={SAMPLE_WORKOUT.name} onBack={onBack} testID={testID} />
+        <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
         <Display testID={`${testID}-title`}>
-          {lift.name}
+          {data.name}
         </Display>
-        <Supporting>Primary lower body · Barbell</Supporting>
+        {data.summary ? <Supporting>{data.summary}</Supporting> : null}
       </YStack>
 
-      <ListCard testID={`${testID}-demo`}>
-        <YStack p="$4" gap="$2">
-          <XStack justify="space-between" items="center">
-            <Caption numeric>Form demo · 0:24</Caption>
-            <Caption>Side view</Caption>
-          </XStack>
-          <Divider sport={sport} scheme={scheme} />
-          <TextAction label="Watch form demo" onPress={onWatchDemo} testID={`${testID}-watch`} />
-        </YStack>
-      </ListCard>
+      {data.demo ? (
+        <ListCard testID={`${testID}-demo`}>
+          <YStack p="$4" gap="$2">
+            <XStack justify="space-between" items="center">
+              <Caption numeric>{data.demo.caption}</Caption>
+              <Caption>{data.demo.view}</Caption>
+            </XStack>
+            <Divider sport={sport} scheme={scheme} />
+            <TextAction label="Watch form demo" onPress={onWatchDemo} testID={`${testID}-watch`} />
+          </YStack>
+        </ListCard>
+      ) : null}
 
       <ListCard testID={`${testID}-prescription`}>
         <YStack p="$4" gap="$1">
           <Overline>Prescription</Overline>
-          <Title
-            numeric
-            testID={`${testID}-prescription-value`}
-            accessibilityLabel={`${lift.sets} sets of ${lift.reps} reps at ${lift.load}`}
-          >
-            {`${prescriptionOf(lift)} @ ${lift.load}`}
+          <Title numeric testID={`${testID}-prescription-value`} accessibilityLabel={data.prescriptionLabel}>
+            {data.prescription}
           </Title>
-          <Supporting numeric>Rest 2:00 · Tempo 3-1-1-0 · 75% of 180 lb 1RM</Supporting>
+          {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
         </YStack>
       </ListCard>
 
-      <ListCard testID={`${testID}-cues`}>
-        <YStack p="$4" gap="$1.5">
-          <Overline>Coaching cues</Overline>
-          {CUES.map((cue) => (
-            <XStack key={cue} gap="$2" items="flex-start">
-              <Body aria-hidden>·</Body>
-              <Body flex={1}>{cue}</Body>
-            </XStack>
-          ))}
-        </YStack>
-      </ListCard>
+      {data.cues.length > 0 ? (
+        <ListCard testID={`${testID}-cues`}>
+          <YStack p="$4" gap="$1.5">
+            <Overline>Coaching cues</Overline>
+            {data.cues.map((cue, index) => (
+              <XStack key={`${index}-${cue}`} gap="$2" items="flex-start">
+                <Body aria-hidden>·</Body>
+                <Body flex={1}>{cue}</Body>
+              </XStack>
+            ))}
+          </YStack>
+        </ListCard>
+      ) : null}
     </TrainingScreen>
   )
 }

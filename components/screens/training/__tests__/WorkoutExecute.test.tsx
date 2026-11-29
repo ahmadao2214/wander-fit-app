@@ -12,6 +12,7 @@ import { FinishStripScreen } from '../FinishStripScreen'
 import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
+import * as workout from '../../../../stories/workbench/fixtures/workout'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -62,7 +63,14 @@ describe('WorkoutDetailScreen', () => {
     const onOpenLift = jest.fn()
     const onStartWorkout = jest.fn()
     const rendered = render(
-      <WorkoutDetailScreen sport="basketball" scheme={scheme} onOpenLift={onOpenLift} onStartWorkout={onStartWorkout} />,
+      <WorkoutDetailScreen
+        sport="basketball"
+        scheme={scheme}
+        data={workout.WORKOUT_DETAIL}
+        reorderable
+        onOpenLift={onOpenLift}
+        onStartWorkout={onStartWorkout}
+      />,
       { wrapper: AllTheProviders },
     )
 
@@ -98,9 +106,9 @@ describe('WorkoutReviewScreen', () => {
   it('reads Done in the words colour with no filled button', () => {
     const theme = sportTheme('basketball', 'whiteboard')
     const onDoAgain = jest.fn()
-    const rendered = render(<WorkoutReviewScreen sport="basketball" scheme="whiteboard" onDoAgain={onDoAgain} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<WorkoutReviewScreen sport="basketball" scheme="whiteboard" data={workout.WORKOUT_REVIEW} onDoAgain={onDoAgain} />,
+      { wrapper: AllTheProviders },
+    )
 
     for (const id of LIFT_IDS) {
       const status = rendered.getByTestId(`workout-review-lift-${id}-status`)
@@ -128,7 +136,7 @@ describe('WorkoutReviewScreen', () => {
 
 describe('ExerciseDetailScreen', () => {
   it('shows one lift with sets, reps, and load and no board', () => {
-    const rendered = render(<ExerciseDetailScreen sport="basketball" scheme="chalkboard" />, {
+    const rendered = render(<ExerciseDetailScreen sport="basketball" scheme="chalkboard" data={workout.EXERCISE_DETAIL} />, {
       wrapper: AllTheProviders,
     })
     expect(rendered.getByText('Back Squat')).toBeTruthy()
@@ -145,9 +153,9 @@ describe('ExecuteScreen', () => {
   it.each(SCHEMES)('shows Back Squat set 2 of 4, 6 reps, 135 lb, no court, and Log Set on %s', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const onLogSet = jest.fn()
-    const rendered = render(<ExecuteScreen sport="basketball" scheme={scheme} onLogSet={onLogSet} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<ExecuteScreen sport="basketball" scheme={scheme} data={workout.EXECUTE} onPrimary={onLogSet} />,
+      { wrapper: AllTheProviders },
+    )
 
     expect(flatStyle(rendered.getByTestId('execute')).backgroundColor).toBe(theme.instrumentBackground.hex)
     expect(rendered.getByText('Back Squat')).toBeTruthy()
@@ -175,9 +183,17 @@ describe('ExecuteQueueScreen', () => {
   it('opens the queue drawer over a scrim with Execute hidden beneath', () => {
     const onClose = jest.fn()
     const onJump = jest.fn()
-    const rendered = render(<ExecuteQueueScreen sport="basketball" scheme="chalkboard" onClose={onClose} onJump={onJump} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<ExecuteQueueScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={workout.EXECUTE_QUEUE}
+        reorderable
+        onClose={onClose}
+        onJump={onJump}
+      />,
+      { wrapper: AllTheProviders },
+    )
 
     expect(rendered.getByTestId('execute-queue-drawer').props.accessibilityViewIsModal).toBe(true)
     expect(rendered.getByText('Workout queue')).toBeTruthy()
@@ -201,7 +217,13 @@ describe('ExecutePauseScreen', () => {
     const onKeepGoing = jest.fn()
     const onPauseAndExit = jest.fn()
     const rendered = render(
-      <ExecutePauseScreen sport="basketball" scheme="whiteboard" onKeepGoing={onKeepGoing} onPauseAndExit={onPauseAndExit} />,
+      <ExecutePauseScreen
+        sport="basketball"
+        scheme="whiteboard"
+        execute={workout.EXECUTE}
+        onKeepGoing={onKeepGoing}
+        onPauseAndExit={onPauseAndExit}
+      />,
       { wrapper: AllTheProviders },
     )
 
@@ -219,9 +241,15 @@ describe('ExecutePauseScreen', () => {
 describe('SetEditScreen', () => {
   it('steps reps and load, saves, and has no Skip Set', () => {
     const onSave = jest.fn()
-    const rendered = render(<SetEditScreen sport="basketball" scheme="chalkboard" onSave={onSave} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<SetEditScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={workout.SET_EDIT}
+        onSave={onSave}
+      />,
+      { wrapper: AllTheProviders },
+    )
 
     expect(rendered.getByText('Set 2 · Back Squat')).toBeTruthy()
     expect(rendered.queryByText(/skip set/i)).toBeNull()
@@ -244,13 +272,18 @@ describe('SetEditScreen', () => {
 
     expectNeutralButton(rendered.getByTestId('set-edit-primary'), 'chalkboard')
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
-    expect(onSave).toHaveBeenCalledWith({ reps: 7, load: 140 })
+    expect(onSave).toHaveBeenCalledWith({ reps: 7, load: 140, rpe: 7 })
   })
 
   it('stops reps at 1', () => {
-    const rendered = render(<SetEditScreen sport="basketball" scheme="chalkboard" initialReps={1} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<SetEditScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={{ ...workout.SET_EDIT, reps: 1 }}
+      />,
+      { wrapper: AllTheProviders },
+    )
     const decrement = rendered.getByTestId('set-edit-reps-decrement')
     expect(decrement.props.accessibilityState).toMatchObject({ disabled: true })
     fireEvent.press(decrement)
@@ -262,9 +295,9 @@ describe('FinishStripScreen', () => {
   it.each(SCHEMES)('puts a finishStrip board on the instrument summary with Done on %s', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const onDone = jest.fn()
-    const rendered = render(<FinishStripScreen sport="basketball" scheme={scheme} onDone={onDone} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(<FinishStripScreen sport="basketball" scheme={scheme} data={workout.FINISH} onDone={onDone} />,
+      { wrapper: AllTheProviders },
+    )
 
     expect(flatStyle(rendered.getByTestId('finish-strip')).backgroundColor).toBe(theme.instrumentBackground.hex)
     const strip = rendered.getByTestId('finish-strip-strip')
@@ -277,6 +310,162 @@ describe('FinishStripScreen', () => {
     expectNeutralButton(rendered.getByTestId('finish-strip-primary'), scheme)
     fireEvent.press(rendered.getByTestId('finish-strip-primary'))
     expect(onDone).toHaveBeenCalledTimes(1)
+    expectNoForbiddenCopy(rendered)
+  })
+})
+
+// The contract with data a story never shows by default: the worst cases in
+// stories/workbench/fixtures/workout.ts, and the callbacks only the app wires.
+describe('Workout screens with real-shaped data', () => {
+  const renderIn = (ui: React.ReactElement) => render(ui, { wrapper: AllTheProviders })
+
+  it('shows a locked workout with its notice and no filled button', () => {
+    const onNoticeAction = jest.fn()
+    const rendered = renderIn(
+      <WorkoutDetailScreen data={workout.WORKOUT_DETAIL_LOCKED} onNoticeAction={onNoticeAction} />,
+    )
+    expect(rendered.getByText('Complete your check-in to unlock Sharpen workouts.')).toBeTruthy()
+    expect(rendered.queryByTestId('workout-detail-primary')).toBeNull()
+    expect(rendered.getByText(workout.LONGEST_NAME)).toBeTruthy()
+    // No grips and no reorder hint unless the lifts can be dragged
+    expect(rendered.getByTestId('workout-detail-meta')).toHaveTextContent('35 min · 3 exercises')
+    fireEvent.press(rendered.getByTestId('workout-detail-notice-action'))
+    expect(onNoticeAction).toHaveBeenCalledTimes(1)
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('offers Resume for a paused workout', () => {
+    const rendered = renderIn(<WorkoutDetailScreen data={workout.WORKOUT_DETAIL_PAUSED} />)
+    expect(rendered.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
+    // No warm-up row for a workout without one
+    expect(rendered.queryByTestId('workout-detail-warmup')).toBeNull()
+  })
+
+  it('reviews a workout with a partial and a skipped lift, and previews the prescription', () => {
+    const rendered = renderIn(<WorkoutReviewScreen data={workout.WORKOUT_REVIEW_PARTIAL} />)
+    expect(rendered.getByText('45 lb × 10, 50 lb × 8, 50 lb × 8 · RPE 9')).toBeTruthy()
+    expect(rendered.getByText('Skipped')).toBeTruthy()
+    expect(rendered.getByText('Partial')).toBeTruthy()
+    expect(rendered.getByText('1/2 sets')).toBeTruthy()
+    // Nothing to do again without the callback
+    expect(rendered.queryByTestId('workout-review-again')).toBeNull()
+
+    fireEvent.press(rendered.getByTestId('workout-review-tabs-preview'))
+    expect(rendered.getByText('3 × 8-10')).toBeTruthy()
+    expect(rendered.getByText('70% of 1RM')).toBeTruthy()
+    expect(rendered.queryByText('Skipped')).toBeNull()
+  })
+
+  it('leaves the demo card out of Exercise detail until there is a demo', () => {
+    const rendered = renderIn(<ExerciseDetailScreen data={workout.EXERCISE_DETAIL_WORST} />)
+    expect(rendered.queryByTestId('exercise-detail-demo')).toBeNull()
+    expect(rendered.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('3 × 8-10')
+    expect(rendered.getByText('Rest 1:30 · Tempo 2-0-1-0 · 70% of 1RM')).toBeTruthy()
+    expect(rendered.getByText('Lower under control.')).toBeTruthy()
+  })
+
+  it('shows a set with no weight as a dash and hides the rest card when not resting', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_NO_WEIGHT} />)
+    expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('—')
+    expect(rendered.getByText('load · tap to add')).toBeTruthy()
+    expect(rendered.getByTestId('execute-title')).toHaveTextContent(workout.LONGEST_NAME)
+    expect(rendered.queryByTestId('execute-rest')).toBeNull()
+  })
+
+  it('shows a one-set exercise as set 1 of 1', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_ONE_SET} />)
+    expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 1 of 1')
+    expect(rendered.queryByTestId('execute-set-2')).toBeNull()
+  })
+
+  it('reopens a paused session on the set that is left', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_PAUSED_SESSION} />)
+    expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 3 of 3')
+    expect(rendered.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
+    expect(rendered.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
+  })
+
+  it('turns the filled button into Finish Workout on the last lift, and Next moves on', () => {
+    const onPrimary = jest.fn()
+    const onNext = jest.fn()
+    const rendered = renderIn(
+      <ExecuteScreen data={workout.EXECUTE_LAST_LIFT_DONE} onPrimary={onPrimary} onNext={onNext} />,
+    )
+    expect(rendered.getAllByRole('button', { name: 'Finish Workout' })).toHaveLength(1)
+    expect(rendered.getByTestId('execute-set')).toHaveTextContent('All 2 sets logged')
+    fireEvent.press(rendered.getByTestId('execute-primary'))
+    expect(onPrimary).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByLabelText('Next: Finish workout'))
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens Set edit from the load card and from a set row', () => {
+    const onEditLoad = jest.fn()
+    const onEditSet = jest.fn()
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} onEditLoad={onEditLoad} onEditSet={onEditSet} />)
+    fireEvent.press(rendered.getByLabelText('135 lb load · tap to edit'))
+    expect(onEditLoad).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('execute-set-1-edit'))
+    expect(onEditSet).toHaveBeenCalledWith(1)
+  })
+
+  it('opens the queue, the pause dialog and Set edit over the one Execute screen', () => {
+    const onJump = jest.fn()
+    const onPauseAndExit = jest.fn()
+    const queue = renderIn(<ExecuteScreen data={workout.EXECUTE} queue={{ data: workout.EXECUTE_QUEUE_WORST, onJump }} />)
+    expect(queue.getByText('0 of 3 done')).toBeTruthy()
+    // Not reorderable: no drag hint
+    expect(queue.getByText('Tap to jump')).toBeTruthy()
+    fireEvent.press(queue.getByTestId('execute-queue-item-trap-bar-deadlift'))
+    expect(onJump).toHaveBeenCalledWith('trap-bar-deadlift')
+    expect(queue.queryByText('Log Set')).toBeNull()
+    queue.unmount()
+
+    const pause = renderIn(<ExecuteScreen data={workout.EXECUTE} pause={{ onPauseAndExit }} />)
+    fireEvent.press(pause.getByTestId('execute-pause-primary'))
+    expect(onPauseAndExit).toHaveBeenCalledTimes(1)
+    pause.unmount()
+
+    const edit = renderIn(
+      <ExecuteScreen data={workout.EXECUTE} setEdit={{ open: true, data: workout.SET_EDIT_NO_WEIGHT }} />,
+    )
+    expect(edit.getByTestId('execute-set-edit-load-value')).toHaveTextContent('0')
+    expect(edit.getByTestId('execute-set-edit-load-decrement').props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+  })
+
+  it('steps the RPE one harder on each tap and wraps after 10', () => {
+    const onSave = jest.fn()
+    const rendered = renderIn(
+      <SetEditScreen execute={workout.EXECUTE} data={{ ...workout.SET_EDIT, rpe: 9 }} onSave={onSave} />,
+    )
+    expect(rendered.getByText('1 rep left')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('set-edit-rpe-change'))
+    expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('10')
+    fireEvent.press(rendered.getByTestId('set-edit-rpe-change'))
+    expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('1')
+    fireEvent.press(rendered.getByTestId('set-edit-primary'))
+    expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 135, rpe: 1 })
+  })
+
+  it('says what was left unlogged on the finish summary, and can ask for the check-in', () => {
+    const onPrimary = jest.fn()
+    const onSecondary = jest.fn()
+    const rendered = renderIn(
+      <FinishStripScreen
+        data={workout.FINISH_PARTIAL}
+        prompt={{ ...workout.FINISH_CHECK_IN_PROMPT, onPrimary, onSecondary }}
+      />,
+    )
+    expect(rendered.getByText('4 of 6 planned sets logged.', { includeHiddenElements: true })).toBeTruthy()
+    expect(rendered.getByText('Not logged', { includeHiddenElements: true })).toBeTruthy()
+    expect(rendered.getByText('Your Build block is over')).toBeTruthy()
+    // The summary beneath is hidden while the dialog is up
+    expect(rendered.queryByText('Session complete')).toBeNull()
+    fireEvent.press(rendered.getByTestId('finish-strip-prompt-primary'))
+    fireEvent.press(rendered.getByTestId('finish-strip-prompt-keep-going'))
+    expect([onPrimary.mock.calls.length, onSecondary.mock.calls.length]).toEqual([1, 1])
     expectNoForbiddenCopy(rendered)
   })
 })
