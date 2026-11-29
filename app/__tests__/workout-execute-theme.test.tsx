@@ -61,12 +61,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-jest.mock('../../components/workout/ExerciseQueue', () => ({ ExerciseQueue: () => null }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
-import { SPORT_SCHEMES, nearestBackground, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -88,40 +89,45 @@ function renderSession(overrides: Record<string, unknown> = {}) {
   return render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
 }
 
-// Execute moved onto the basketball sport theme (issue #209): a workout logger
-// on the instrument ground, with no court and no phase colours.
+// Execute is an instrument screen on the sport theme: a workout logger on the
+// instrument ground, with no court and no phase colours.
 describe('Workout execution on the sport theme', () => {
   afterEach(() => {
     mockScheme = 'whiteboard'
   })
 
-  it.each(SPORT_SCHEMES)('paints the %s instrument ground and the neutral Next button', (scheme) => {
+  it.each(SPORT_SCHEMES)('paints the %s instrument ground and the neutral Log Set button', (scheme) => {
     mockScheme = scheme
     const colors = sportPaint(scheme)
-    const { getByTestId, getByText } = renderSession()
-    expect(paint(getByTestId('execute-screen')).backgroundColor).toBe(colors.ground)
-    const next = getByText('Next')
-    expect(paint(next).color).toBe(colors.ground)
-    expect(nearestBackground(next)).toBe(colors.button)
+    const { getByTestId, getAllByRole } = renderSession()
+    expect(paint(getByTestId('execute')).backgroundColor).toBe(colors.ground)
+    expect(getAllByRole('button', { name: 'Log Set' })).toHaveLength(1)
+    expect(paint(getByTestId('execute-primary')).backgroundColor).toBe(colors.button)
   })
 
   it.each(SPORT_SCHEMES)('keeps phase fills, Electric Blue and the board off the %s logger', (scheme) => {
     mockScheme = scheme
     const colors = sportPaint(scheme)
-    const { getByTestId, queryByTestId, queryByText } = renderSession()
+    const { getByTestId, queryByTestId, queryByText, queryByRole } = renderSession()
     // The old phase fills (light and dark), deleted in issue #210
     const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-    const painted = paintedColors(getByTestId('execute-screen'))
+    const painted = paintedColors(getByTestId('execute'))
     expect(painted.length).toBeGreaterThan(10)
     expect(painted.filter((c) => [...fills, '#2563EB', colors.board.toUpperCase()].includes(c))).toEqual([])
-    expect([queryByTestId('program-board'), queryByText(/GPP|SPP|SSP|SCORE/)]).toEqual([null, null])
+    expect([queryByTestId('program-board'), queryByRole('image'), queryByText(/GPP|SPP|SSP|SCORE/)]).toEqual([
+      null,
+      null,
+      null,
+    ])
   })
 
-  it('outlines the next set in the words colour, not a phase colour', () => {
+  it('strokes the set in hand with the marker and fills nothing', () => {
     mockScheme = 'chalkboard'
     const colors = sportPaint('chalkboard')
     const { getByTestId } = renderSession()
-    const tile = paint(getByTestId('set-tile-next'))
-    expect([tile.borderTopColor, tile.backgroundColor]).toEqual([colors.words, colors.ground])
+    // Two of three sets are logged, so set 3 is the one in hand
+    const row = paint(getByTestId('execute-set-3'))
+    expect([row.borderColor ?? row.borderTopColor, row.backgroundColor]).toEqual([colors.marker, undefined])
+    expect(getByTestId('execute-position')).toHaveTextContent('1 of 2 · Build')
   })
 })

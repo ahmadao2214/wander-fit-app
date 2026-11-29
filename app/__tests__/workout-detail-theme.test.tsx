@@ -60,30 +60,15 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }),
 }))
-// The worklets runtime doesn't load under Jest: a plain list stands in for the draggable one
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
-jest.mock('react-native-draggable-flatlist', () => {
-  const React = jest.requireActual('react')
-  const { View } = jest.requireActual('react-native')
-  const DraggableFlatList = ({ data, renderItem, ListHeaderComponent, ListFooterComponent }: any) =>
-    React.createElement(
-      View,
-      null,
-      typeof ListHeaderComponent === 'function' ? React.createElement(ListHeaderComponent) : ListHeaderComponent,
-      data.map((item: any, index: number) =>
-        React.createElement(View, { key: index }, renderItem({ item, drag: () => {}, isActive: false, getIndex: () => index }))
-      ),
-      typeof ListFooterComponent === 'function' ? React.createElement(ListFooterComponent) : ListFooterComponent
-    )
-  return { __esModule: true, default: DraggableFlatList, ScaleDecorator: ({ children }: any) => children }
-})
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
 
 // eslint-disable-next-line import/first
 import WorkoutDetailScreen from '../(athlete)/workout/[id]'
 // eslint-disable-next-line import/first
-import { SPORT_SCHEMES, buttonFace, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -99,27 +84,28 @@ describe('Workout detail on the sport theme', () => {
   it.each(SPORT_SCHEMES)('paints the %s instrument with the neutral Start button and the phase as a word', (scheme) => {
     mockScheme = scheme
     const colors = sportPaint(scheme)
-    const { toJSON, getByText, getByTestId, queryByText } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
-    const root = toJSON() as unknown as Parameters<typeof paintedColors>[0]
-    const start = getByText('Start')
-    expect([paint(start).color, buttonFace(start)]).toEqual([colors.ground, colors.button])
-    expect(getByText('Train')).toBeTruthy()
-    expect(paint(getByTestId('workout-meta')).color).not.toBe('#2563EB')
+    const { getByTestId, getAllByRole, queryByText } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
+    expect(paint(getByTestId('workout-detail')).backgroundColor).toBe(colors.ground)
+    expect(getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
+    expect(paint(getByTestId('workout-detail-primary')).backgroundColor).toBe(colors.button)
+    expect(getByTestId('workout-detail-context')).toHaveTextContent('Train · Week 1')
+    expect(getByTestId('workout-detail-meta')).toHaveTextContent('40 min · 2 exercises')
     expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
     // The old phase fills (light and dark), deleted in issue #210
     const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-    const painted = paintedColors(root)
+    const painted = paintedColors(getByTestId('workout-detail'))
     expect(painted.length).toBeGreaterThan(10)
-    expect(painted).toContain(colors.ground.toUpperCase())
-    expect(painted.filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE'].includes(c))).toEqual([])
+    expect(painted.filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE', colors.board.toUpperCase()].includes(c))).toEqual([])
   })
 
   it('names the locked phase as a word', () => {
     mockTemplate = { ...mockTemplate, phase: 'SSP' }
     try {
-      const { getByText, queryByText } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
+      const { getByText, queryByText, queryByTestId } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
       expect(getByText(/complete Train to unlock/)).toBeTruthy()
       expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
+      // A locked workout can be read but not started
+      expect(queryByTestId('workout-detail-primary')).toBeNull()
     } finally {
       mockTemplate = { ...mockTemplate, phase: 'SPP' }
     }

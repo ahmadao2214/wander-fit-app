@@ -1,0 +1,258 @@
+import React, { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { expect, waitFor, within } from 'storybook/test'
+import {
+  ExecuteQueueScreen,
+  ExecuteScreen,
+  ExerciseDetailScreen,
+  FinishStripScreen,
+  SetEditScreen,
+  WorkoutDetailScreen,
+  WorkoutReviewScreen,
+} from '../../components/screens/training'
+import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import * as workout from './fixtures/workout'
+import { useFrame } from './frame/StoryFrame'
+
+// The workout screens of Page 02 with worst-case data: a locked phase, a
+// paused session, the longest exercise name, a set with no weight, a one-set
+// exercise, and a workout finished with sets left unlogged. The approved
+// picture of each screen is in Page02Core.stories.tsx.
+
+function hexToRgbString(hex: string): string {
+  const raw = hex.startsWith('#') ? hex.slice(1) : hex
+  const r = Number.parseInt(raw.slice(0, 2), 16)
+  const g = Number.parseInt(raw.slice(2, 4), 16)
+  const b = Number.parseInt(raw.slice(4, 6), 16)
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+function assertNoForbiddenCopy(root: HTMLElement) {
+  const text = root.textContent ?? ''
+  expect(text).not.toMatch(/\b1[23]\s*weeks\b/i)
+  expect(text).not.toMatch(/\$35\b/)
+  expect(text).not.toMatch(/\b[GS]PP\b/)
+  expect(text).not.toMatch(/\bSSP\b/)
+}
+
+function assertNeutralPrimaryCta(cta: HTMLElement, sport: SportSlug, scheme: Scheme) {
+  const theme = sportTheme(sport, scheme)
+  const bg = window.getComputedStyle(cta).backgroundColor
+  expect(bg).toBe(hexToRgbString(theme.button.hex))
+  expect(bg).not.toBe(hexToRgbString(theme.marker.hex))
+}
+
+function resolveGlobals(globals: Record<string, unknown>): { sport: SportSlug; scheme: Scheme } {
+  const sport = resolveSportSlug(typeof globals.sport === 'string' ? globals.sport : 'basketball')
+  const scheme: Scheme = globals.scheme === 'whiteboard' ? 'whiteboard' : 'chalkboard'
+  return { sport, scheme }
+}
+
+/** Every listed string is on screen. */
+function assertCopy(root: HTMLElement, copy: readonly string[]) {
+  const text = root.textContent ?? ''
+  const missing = copy.filter((line) => !text.includes(line))
+  expect(missing).toEqual([])
+}
+
+/** An instrument screen draws no board. */
+function assertNoBoard(root: HTMLElement) {
+  expect(root.querySelector('[data-testid$="-board"]')).toBeNull()
+  expect(root.querySelector('[data-testid$="-strip"]')).toBeNull()
+}
+
+function WorkoutDetailLockedStory() {
+  const { sport, scheme } = useFrame()
+  return <WorkoutDetailScreen sport={sport} scheme={scheme} data={workout.WORKOUT_DETAIL_LOCKED} />
+}
+function WorkoutDetailPausedStory() {
+  const { sport, scheme } = useFrame()
+  return <WorkoutDetailScreen sport={sport} scheme={scheme} data={workout.WORKOUT_DETAIL_PAUSED} />
+}
+function WorkoutReviewPartialStory() {
+  const { sport, scheme } = useFrame()
+  return <WorkoutReviewScreen sport={sport} scheme={scheme} data={workout.WORKOUT_REVIEW_PARTIAL} />
+}
+function ExerciseDetailWorstStory() {
+  const { sport, scheme } = useFrame()
+  return <ExerciseDetailScreen sport={sport} scheme={scheme} data={workout.EXERCISE_DETAIL_WORST} />
+}
+function ExecuteNoWeightStory() {
+  const { sport, scheme } = useFrame()
+  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE_NO_WEIGHT} />
+}
+function ExecuteOneSetStory() {
+  const { sport, scheme } = useFrame()
+  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE_ONE_SET} />
+}
+function ExecutePausedSessionStory() {
+  const { sport, scheme } = useFrame()
+  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE_PAUSED_SESSION} />
+}
+function ExecuteLastLiftDoneStory() {
+  const { sport, scheme } = useFrame()
+  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE_LAST_LIFT_DONE} />
+}
+function ExecuteQueueWorstStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ExecuteQueueScreen
+      sport={sport}
+      scheme={scheme}
+      execute={workout.EXECUTE_PAUSED_SESSION}
+      data={workout.EXECUTE_QUEUE_WORST}
+    />
+  )
+}
+function SetEditNoWeightStory() {
+  const { sport, scheme } = useFrame()
+  const [open, setOpen] = useState(true)
+  return (
+    <SetEditScreen
+      sport={sport}
+      scheme={scheme}
+      execute={workout.EXECUTE_NO_WEIGHT}
+      data={workout.SET_EDIT_NO_WEIGHT}
+      open={open}
+      onOpenChange={setOpen}
+    />
+  )
+}
+function FinishStripPartialStory() {
+  const { sport, scheme } = useFrame()
+  return <FinishStripScreen sport={sport} scheme={scheme} data={workout.FINISH_PARTIAL} />
+}
+function FinishStripCheckInStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <FinishStripScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.FINISH}
+      prompt={workout.FINISH_CHECK_IN_PROMPT}
+    />
+  )
+}
+
+const meta = {
+  title: 'Page 02 · Core/Workout worst cases',
+  component: WorkoutDetailLockedStory,
+} satisfies Meta<typeof WorkoutDetailLockedStory>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const WorkoutDetailLocked: Story = {
+  render: () => <WorkoutDetailLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Complete your check-in to unlock Sharpen workouts.'])
+    // Nothing to start, so no filled button
+    expect(canvas.queryByTestId('workout-detail-primary')).toBeNull()
+    assertNoForbiddenCopy(canvasElement)
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const WorkoutDetailPaused: Story = {
+  render: () => <WorkoutDetailPausedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const WorkoutDetailCompletedReviewPartial: Story = {
+  render: () => <WorkoutReviewPartialStory />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Skipped', 'Partial', 'Not logged'])
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExerciseDetailLongestName: Story = {
+  render: () => <ExerciseDetailWorstStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('3 × 8-10')
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExecuteNoWeight: Story = {
+  render: () => <ExecuteNoWeightStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Set 1 of 3', 'load · tap to add', 'Log Set'])
+    await expect(canvas.getByTestId('execute-load-value')).toHaveTextContent('—')
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExecuteOneSet: Story = {
+  render: () => <ExecuteOneSetStory />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Trap Bar Deadlift', 'Set 1 of 1', '225', 'Copenhagen Plank'])
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExecutePausedSession: Story = {
+  render: () => <ExecutePausedSessionStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Set 3 of 3', '45 lb', '50 lb'])
+    await expect(canvas.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExecuteLastLiftDone: Story = {
+  render: () => <ExecuteLastLiftDoneStory />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertCopy(canvasElement, ['Copenhagen Plank', 'All 2 sets logged', 'Bodyweight', 'Finish Workout'])
+    assertNeutralPrimaryCta(canvas.getByTestId('execute-primary'), sport, scheme)
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const ExecuteExerciseQueueDrawerLongestName: Story = {
+  render: () => <ExecuteQueueWorstStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const drawer = canvas.getByRole('dialog', { name: 'Workout queue' })
+    assertCopy(drawer, ['0 of 3 done', workout.LONGEST_NAME, 'Current · Set 3 of 3 · 3 × 8-10', 'Tap to jump'])
+    assertNoBoard(canvasElement)
+  },
+}
+
+export const SetEditNoWeight: Story = {
+  render: () => <SetEditNoWeightStory />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(page.getByTestId('set-edit-load-value')).toHaveTextContent('0'), { timeout: 3000 })
+    expect(page.getByTestId('set-edit-load-decrement')).toHaveAttribute('aria-disabled', 'true')
+    assertNoBoard(canvasElement.ownerDocument.body)
+  },
+}
+
+export const FinishStripPartial: Story = {
+  render: () => <FinishStripPartialStory />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Session complete', '4 of 6 planned sets logged.', 'Not logged', '50 lb', 'top set'])
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+export const FinishStripCheckIn: Story = {
+  render: () => <FinishStripCheckInStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const dialog = canvas.getByRole('alertdialog', { name: 'Your Build block is over' })
+    assertCopy(dialog, ['Start check-in', "I'll do it later"])
+    assertNoForbiddenCopy(canvasElement)
+  },
+}

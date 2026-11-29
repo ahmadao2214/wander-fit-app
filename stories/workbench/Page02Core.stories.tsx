@@ -18,6 +18,7 @@ import {
 } from '../../components/screens/training'
 import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
+import * as workout from './fixtures/workout'
 import { useFrame } from './frame/StoryFrame'
 import {
   MONTH,
@@ -120,36 +121,45 @@ function MonthStory() {
 }
 function WorkoutDetailStory() {
   const { sport, scheme } = useFrame()
-  return <WorkoutDetailScreen sport={sport} scheme={scheme} />
+  return <WorkoutDetailScreen sport={sport} scheme={scheme} data={workout.WORKOUT_DETAIL} reorderable />
 }
 function WorkoutReviewStory() {
   const { sport, scheme } = useFrame()
-  return <WorkoutReviewScreen sport={sport} scheme={scheme} />
+  return <WorkoutReviewScreen sport={sport} scheme={scheme} data={workout.WORKOUT_REVIEW} onDoAgain={() => {}} />
 }
 function ExerciseDetailStory() {
   const { sport, scheme } = useFrame()
-  return <ExerciseDetailScreen sport={sport} scheme={scheme} />
+  return <ExerciseDetailScreen sport={sport} scheme={scheme} data={workout.EXERCISE_DETAIL} />
 }
 function ExecuteStory() {
   const { sport, scheme } = useFrame()
-  return <ExecuteScreen sport={sport} scheme={scheme} />
+  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE} />
 }
 function ExecuteQueueStory() {
   const { sport, scheme } = useFrame()
-  return <ExecuteQueueScreen sport={sport} scheme={scheme} />
+  return <ExecuteQueueScreen sport={sport} scheme={scheme} execute={workout.EXECUTE} data={workout.EXECUTE_QUEUE} reorderable />
 }
 function ExecutePauseStory() {
   const { sport, scheme } = useFrame()
-  return <ExecutePauseScreen sport={sport} scheme={scheme} />
+  return <ExecutePauseScreen sport={sport} scheme={scheme} execute={workout.EXECUTE} />
 }
 function SetEditStory() {
   const { sport, scheme } = useFrame()
   const [open, setOpen] = useState(true)
-  return <SetEditScreen sport={sport} scheme={scheme} open={open} onOpenChange={setOpen} />
+  return (
+    <SetEditScreen
+      sport={sport}
+      scheme={scheme}
+      execute={workout.EXECUTE}
+      data={workout.SET_EDIT}
+      open={open}
+      onOpenChange={setOpen}
+    />
+  )
 }
 function FinishStripStory() {
   const { sport, scheme } = useFrame()
-  return <FinishStripScreen sport={sport} scheme={scheme} />
+  return <FinishStripScreen sport={sport} scheme={scheme} data={workout.FINISH} />
 }
 
 const meta = {

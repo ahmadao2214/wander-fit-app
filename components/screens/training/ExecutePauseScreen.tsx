@@ -2,6 +2,7 @@ import React from 'react'
 import { YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { ExecuteData } from '../../../lib/workoutScreens'
 import {
   ActionButton,
   Body,
@@ -12,77 +13,99 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../../system'
-import { ExecuteView } from './ExecuteScreen'
+import { ExecuteView } from './ExecuteView'
 import { Scrim } from './TrainingParts'
 
-const DIALOG_TITLE = 'Pause this workout?'
-
-export interface ExecutePauseScreenProps {
-  sport?: Sport | string
-  scheme?: Scheme
-  onKeepGoing?: () => void
-  onPauseAndExit?: () => void
-  testID?: string
+export interface ExecuteDialogProps {
+  title: string
+  body: string
+  /** The one filled button. */
+  primaryLabel: string
+  onPrimary?: () => void
+  /** The primary request is in flight. */
+  busy?: boolean
+  /** The second action, as text. */
+  secondaryLabel: string
+  onSecondary?: () => void
+  testID: string
 }
 
-function PauseDialog({
-  onKeepGoing,
-  onPauseAndExit,
+/**
+ * A dialog over its scrim, on the instrument ground: one filled button and
+ * one text action. Drawn over Execute and over the finish summary.
+ */
+export function ExecuteDialog({
+  title,
+  body,
+  primaryLabel,
+  onPrimary,
+  busy = false,
+  secondaryLabel,
+  onSecondary,
   testID,
-}: Pick<ExecutePauseScreenProps, 'onKeepGoing' | 'onPauseAndExit'> & { testID: string }) {
+}: ExecuteDialogProps) {
   const roles = useSystemRoles()
   return (
-    <YStack position="absolute" t={0} r={0} b={0} l={0} justify="center" px="$4">
-      <YStack
-        testID={`${testID}-dialog`}
-        role="alertdialog"
-        aria-modal
-        aria-label={DIALOG_TITLE}
-        accessibilityViewIsModal
-        bg={roles.instrumentBackground}
-        rounded={RADIUS_ROLES.sheet}
-        borderWidth={1}
-        borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
-        p="$4"
-        gap="$3"
-      >
-        <YStack gap="$1.5">
-          <SectionTitle testID={`${testID}-dialog-title`}>{DIALOG_TITLE}</SectionTitle>
-          <Body testID={`${testID}-dialog-body`}>
-            Your logged sets are saved. Pick up where you left off from Today.
-          </Body>
-        </YStack>
-        <YStack gap="$1">
-          <ActionButton label="Pause and exit" onPress={onPauseAndExit} testID={`${testID}-primary`} />
-          <TextAction label="Keep going" onPress={onKeepGoing} testID={`${testID}-keep-going`} />
+    <>
+      <Scrim testID={`${testID}-scrim`} />
+      <YStack position="absolute" t={0} r={0} b={0} l={0} justify="center" px="$4">
+        <YStack
+          testID={`${testID}-dialog`}
+          role="alertdialog"
+          aria-modal
+          aria-label={title}
+          accessibilityViewIsModal
+          bg={roles.instrumentBackground}
+          rounded={RADIUS_ROLES.sheet}
+          borderWidth={1}
+          borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+          p="$4"
+          gap="$3"
+        >
+          <YStack gap="$1.5">
+            <SectionTitle testID={`${testID}-dialog-title`}>{title}</SectionTitle>
+            <Body testID={`${testID}-dialog-body`}>{body}</Body>
+          </YStack>
+          <YStack gap="$1">
+            <ActionButton label={primaryLabel} onPress={onPrimary} loading={busy} testID={`${testID}-primary`} />
+            <TextAction label={secondaryLabel} onPress={onSecondary} testID={`${testID}-keep-going`} />
+          </YStack>
         </YStack>
       </YStack>
-    </YStack>
+    </>
   )
 }
 
-function ExecutePauseInner({
-  sport,
-  scheme,
-  onKeepGoing,
-  onPauseAndExit,
-  testID,
-}: Required<Pick<ExecutePauseScreenProps, 'sport' | 'scheme' | 'testID'>> &
-  Omit<ExecutePauseScreenProps, 'sport' | 'scheme' | 'testID'>) {
+export interface ExecutePauseOverlayProps {
+  onKeepGoing?: () => void
+  onPauseAndExit?: () => void
+  /** The pause is being saved. */
+  pausing?: boolean
+  testID: string
+}
+
+/** The pause and exit dialog over its scrim, to draw over Execute. */
+export function ExecutePauseOverlay({ onKeepGoing, onPauseAndExit, pausing, testID }: ExecutePauseOverlayProps) {
   return (
-    <ExecuteView
-      sport={sport}
-      scheme={scheme}
-      testID={`${testID}-execute`}
-      hiddenFromAccessibility
-      overlay={
-        <>
-          <Scrim testID={`${testID}-scrim`} />
-          <PauseDialog onKeepGoing={onKeepGoing} onPauseAndExit={onPauseAndExit} testID={testID} />
-        </>
-      }
+    <ExecuteDialog
+      title="Pause this workout?"
+      body="Your logged sets are saved. Pick up where you left off from Today."
+      primaryLabel="Pause and exit"
+      onPrimary={onPauseAndExit}
+      busy={pausing}
+      secondaryLabel="Keep going"
+      onSecondary={onKeepGoing}
+      testID={testID}
     />
   )
+}
+
+export interface ExecutePauseScreenProps extends Omit<ExecutePauseOverlayProps, 'testID'> {
+  sport?: Sport | string
+  scheme?: Scheme
+  /** Execute, beneath the dialog. */
+  execute: ExecuteData
+  testID?: string
 }
 
 /**
@@ -93,11 +116,19 @@ export function ExecutePauseScreen({
   sport = DEFAULT_SPORT,
   scheme = 'chalkboard',
   testID = 'execute-pause',
-  ...rest
+  execute,
+  ...pause
 }: ExecutePauseScreenProps) {
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
-      <ExecutePauseInner sport={sport} scheme={scheme} testID={testID} {...rest} />
+      <ExecuteView
+        sport={sport}
+        scheme={scheme}
+        data={execute}
+        testID={`${testID}-execute`}
+        hiddenFromAccessibility
+        overlay={<ExecutePauseOverlay {...pause} testID={testID} />}
+      />
     </SystemThemeProvider>
   )
 }

@@ -13,8 +13,6 @@ const DONE_CHROME = [
   'app/(athlete)/profile.tsx',
   'app/(athlete)/workout/[id].tsx',
   'app/(athlete)/workout/execute/[id].tsx',
-  'components/workout/ExerciseQueue.tsx',
-  'components/workout/PerformanceReviewItem.tsx',
   'components/workout/WarmupSection.tsx',
 ]
 const GREEN = /\$green\d+|\$intensityLow\d+/g

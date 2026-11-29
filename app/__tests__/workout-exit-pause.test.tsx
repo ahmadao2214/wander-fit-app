@@ -61,8 +61,8 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-jest.mock('../../components/workout/ExerciseQueue', () => ({ ExerciseQueue: () => null }))
-jest.mock('../../components/workout/ConfettiEffect', () => ({ ConfettiEffect: () => null }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -95,7 +95,7 @@ describe('Exiting a workout', () => {
     const { getByTestId, findByTestId } = renderSession()
 
     fireEvent.press(getByTestId('execute-exit'))
-    const pause = await findByTestId('exit-pause')
+    const pause = await findByTestId('execute-pause-primary')
     await act(async () => {
       fireEvent.press(pause)
     })
@@ -122,7 +122,7 @@ describe('Exiting a workout', () => {
   it("doesn't undo the pause when Exit's own save comes back to a still-mounted screen", async () => {
     const { getByTestId, findByTestId, rerender } = renderSession()
     fireEvent.press(getByTestId('execute-exit'))
-    const pause = await findByTestId('exit-pause')
+    const pause = await findByTestId('execute-pause-primary')
     await act(async () => {
       fireEvent.press(pause)
     })
@@ -135,5 +135,14 @@ describe('Exiting a workout', () => {
   it("doesn't call resume for a session that isn't paused", () => {
     renderSession()
     expect(mockResume).not.toHaveBeenCalled()
+  })
+
+  it('keeps going when the athlete backs out of the dialog', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderSession()
+    fireEvent.press(getByTestId('execute-exit'))
+    fireEvent.press(await findByTestId('execute-pause-keep-going'))
+    expect(queryByTestId('execute-pause-dialog')).toBeNull()
+    expect(mockPause).not.toHaveBeenCalled()
+    expect(mockReplace).not.toHaveBeenCalled()
   })
 })

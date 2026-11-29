@@ -57,19 +57,8 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-// The queue drawer pulls in Reanimated; it isn't what this test covers
-// It records its props so the header button can be checked
-let mockQueueProps: { open?: boolean } = {}
-jest.mock('../../components/workout/ExerciseQueue', () => ({
-  ExerciseQueue: (props: { open?: boolean }) => {
-    mockQueueProps = props
-    return null
-  },
-}))
-
-jest.mock('../../components/workout/ConfettiEffect', () => ({
-  ConfettiEffect: () => null,
-}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -91,61 +80,56 @@ describe('Workout execution after reordering', () => {
     jest.useRealTimers()
   })
 
-  it("shows the reordered exercise with its own sets, not the first template exercise's", () => {
-    const { getByText, getAllByText, queryAllByText } = renderSession({
-      _id: 'session_1',
-      startedAt: Date.now(),
-      status: 'in_progress',
-      template,
-      // Warmup done, so the screen resumes on the main exercises
-      exercises: [
-        { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] },
-        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
-        { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
-      ],
-      exerciseOrder: [2, 1],
-    })
+  const session = (exercises: any[], exerciseOrder?: number[]) => ({
+    _id: 'session_1',
+    startedAt: Date.now(),
+    status: 'in_progress',
+    template,
+    exercises,
+    exerciseOrder,
+  })
+  // Warmup done, so the screen resumes on the main exercises
+  const warmupDone = { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] }
+  const inTemplateOrder = [
+    warmupDone,
+    { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
+    { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
+  ]
 
-    expect(getByText("Romanian Deadlift")).toBeTruthy()
-    expect(getByText('3 sets')).toBeTruthy()
-    expect(getByText('0/3')).toBeTruthy()
-    expect(getAllByText(/^Set \d( · Next)?$/)).toHaveLength(3)
-    expect(queryAllByText('Set 6')).toHaveLength(0)
+  it("shows the reordered exercise with its own sets, not the first template exercise's", () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder, [2, 1]))
+
+    expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+    expect(getByTestId('execute-set')).toHaveTextContent('Set 1 of 3')
+    expect(getByTestId('execute-set-3')).toBeTruthy()
+    expect(queryByTestId('execute-set-4')).toBeNull()
+    // Goblet Squat follows, with its own prescription
+    expect(getByTestId('execute-next')).toHaveTextContent(/Goblet Squat.*6 × 12/)
   })
 
   it('repairs a save that put Goblet Squat\'s sets in Romanian Deadlift\'s slot', () => {
-    const { getByText, getAllByText } = renderSession({
-      _id: 'session_1',
-      startedAt: Date.now(),
-      status: 'in_progress',
-      template,
-      exercises: [
-        { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] },
-        { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
-        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
-      ],
-      exerciseOrder: [2, 1],
-    })
+    const { getByTestId, queryByTestId } = renderSession(
+      session(
+        [
+          warmupDone,
+          { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
+          { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
+        ],
+        [2, 1],
+      ),
+    )
 
-    expect(getByText('Romanian Deadlift')).toBeTruthy()
-    expect(getAllByText(/^Set \d( · Next)?$/)).toHaveLength(3)
+    expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+    expect(getByTestId('execute-set-3')).toBeTruthy()
+    expect(queryByTestId('execute-set-4')).toBeNull()
   })
 
   it('logs a set against the exercise on screen and saves it in template order', async () => {
-    const { getAllByText } = renderSession({
-      _id: 'session_1',
-      startedAt: Date.now(),
-      status: 'in_progress',
-      template,
-      exercises: [
-        { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] },
-        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
-        { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
-      ],
-      exerciseOrder: [2, 1],
-    })
+    const { getByTestId } = renderSession(session(inTemplateOrder, [2, 1]))
 
-    fireEvent.press(getAllByText('Set 1 · Next')[0])
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-set')).toHaveTextContent('Set 2 of 3')
+    expect(getByTestId('execute-set-1-done')).toHaveTextContent('Done')
     await act(async () => {
       jest.advanceTimersByTime(2500)
     })
@@ -153,53 +137,72 @@ describe('Workout execution after reordering', () => {
     const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
     expect(saved.exerciseOrder).toEqual([2, 1])
     expect(saved.exercises.map((e: any) => e.exerciseId)).toEqual(['cat_cow', 'goblet_squat', 'romanian_deadlift'])
-    expect(saved.exercises[2].sets[0].completed).toBe(true)
+    expect(saved.exercises[2].sets[0]).toMatchObject({ completed: true, repsCompleted: 10 })
     expect(saved.exercises[1].sets.every((set: any) => !set.completed)).toBe(true)
   })
 
   it('shows every main exercise when the saved order left one out', async () => {
-    const { getAllByText } = renderSession({
-      _id: 'session_1',
-      startedAt: Date.now(),
-      status: 'in_progress',
-      template,
-      exercises: [
-        { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] },
-        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
-        { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
-      ],
-      // The old detail screen sent main-relative positions: 0 is the warmup
-      exerciseOrder: [0, 1],
-    })
+    // The old detail screen sent main-relative positions: 0 is the warmup
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder, [0, 1]))
 
     // Goblet Squat first, Romanian Deadlift appended rather than dropped
-    expect(getAllByText(/Goblet Squat/).length).toBeGreaterThan(0)
-    expect(getAllByText(/^Set \d( · Next)?$/)).toHaveLength(6)
+    expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+    expect(getByTestId('execute-set-6')).toBeTruthy()
     await act(async () => {
-      fireEvent.press(getAllByText('Next')[0])
+      fireEvent.press(getByTestId('execute-next'))
     })
-    expect(getAllByText(/Romanian Deadlift/).length).toBeGreaterThan(0)
-    expect(getAllByText(/^Set \d( · Next)?$/)).toHaveLength(3)
+    expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+    expect(getByTestId('execute-set-3')).toBeTruthy()
+    expect(queryByTestId('execute-set-4')).toBeNull()
   })
 
-  it('opens the exercise list from the progress dots in the header', () => {
-    const { getByTestId, getByLabelText } = renderSession({
-      _id: 'session_1',
-      startedAt: Date.now(),
-      status: 'in_progress',
-      template,
-      exercises: [
-        { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] },
-        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
-        { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
-      ],
-    })
+  it('opens the exercise queue from the header and jumps to the exercise picked', () => {
+    const { getByTestId, queryByTestId, getByText } = renderSession(session(inTemplateOrder))
 
-    expect(mockQueueProps.open).toBe(false)
-    const dots = getByTestId('exercise-progress')
-    expect(getByLabelText('Exercise 1 of 2, 0 done')).toBe(dots)
-    fireEvent.press(dots)
-    expect(mockQueueProps.open).toBe(true)
+    expect(queryByTestId('execute-queue-drawer')).toBeNull()
+    expect(getByTestId('execute-position')).toHaveTextContent('1 of 2 · Build')
+    fireEvent.press(getByTestId('execute-queue'))
+    expect(getByTestId('execute-queue-drawer')).toBeTruthy()
+    expect(getByText('0 of 2 done')).toBeTruthy()
+    // The warm-up is behind the athlete
+    expect(getByTestId('execute-queue-item-warmup')).toBeTruthy()
+
+    fireEvent.press(getByTestId('execute-queue-item-romanian_deadlift'))
+    expect(queryByTestId('execute-queue-drawer')).toBeNull()
+    expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
   })
 
+  it('rests after a set, and the rest can be skipped', () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+
+    expect(queryByTestId('execute-rest')).toBeNull()
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-rest-elapsed')).toHaveTextContent('0:00')
+    act(() => {
+      jest.advanceTimersByTime(14_000)
+    })
+    expect(getByTestId('execute-rest-elapsed')).toHaveTextContent('0:14')
+    fireEvent.press(getByTestId('execute-skip-rest'))
+    expect(queryByTestId('execute-rest')).toBeNull()
+  })
+
+  it('edits a logged set through the Set edit sheet', async () => {
+    const { getByTestId } = renderSession(session(inTemplateOrder))
+
+    fireEvent.press(getByTestId('execute-primary'))
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    expect(getByTestId('execute-set-edit-reps-value')).toHaveTextContent('12')
+    fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
+    fireEvent.press(getByTestId('execute-set-edit-load-increment'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    // Still one set logged: an edit changes the set, it doesn't log another
+    expect(getByTestId('execute-set')).toHaveTextContent('Set 2 of 6')
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+
+    const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
+    expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, repsCompleted: 11, weight: 5, rpe: 7 })
+    expect(saved.exercises[1].sets[1].completed).toBe(false)
+  })
 })

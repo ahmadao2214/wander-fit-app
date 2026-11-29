@@ -13,10 +13,10 @@ url: ${VERIFY_URL}
 - tapOn: "Start Workout"
 - extendedWaitUntil:
     visible:
-      id: workout-start
+      id: workout-detail-primary
     timeout: 30000
 - tapOn:
-    id: workout-start
+    id: workout-detail-primary
 - extendedWaitUntil:
     visible:
       id: warmup-skip
@@ -31,29 +31,28 @@ url: ${VERIFY_URL}
           id: warmup-skip
 - extendedWaitUntil:
     visible:
-      id: execute-exercise-name
+      id: execute-title
     timeout: 30000
 - copyTextFrom:
-    id: execute-exercise-name
-# The progress dots open the exercise list, and its close button shuts it
+    id: execute-title
+# Queue opens the exercise queue, and its close button shuts it
 # Web reports the accessibility label as the id when there is one
 - tapOn:
-    id: "exercise-progress|Exercise .* done"
+    id: "execute-queue|Open exercise queue"
 - extendedWaitUntil:
-    visible: "Hold to reorder upcoming"
+    visible: "Workout queue"
     timeout: 10000
 - takeScreenshot: 01a-exercise-list
 - tapOn:
-    id: "exercise-queue-close|Close exercise list"
+    id: "execute-queue-close|Close queue"
 - extendedWaitUntil:
-    notVisible: "Hold to reorder upcoming"
+    notVisible: "Workout queue"
     timeout: 10000
-# On web the tile's testID is the inner card's (set-tile-next), not set-0
+# Log Set logs set 1: its row reads Done
 - tapOn:
-    id: set-tile-next
+    id: "execute-primary|Log Set"
 - assertVisible:
-    id: sets-logged
-    text: "1/.*"
+    id: execute-set-1-done
 - takeScreenshot: 01-set-logged
 
 # X → Pause and exit lands on Today with the session paused, not abandoned
@@ -64,8 +63,8 @@ url: ${VERIFY_URL}
     visible: "Pause this workout?"
     timeout: 10000
 - takeScreenshot: 02-exit-dialog
-# AlertDialog.Action drops the button's testID on web; tap its label
-- tapOn: "Pause and exit"
+- tapOn:
+    id: "execute-pause-primary|Pause and exit"
 - extendedWaitUntil:
     visible:
       id: today-paused
@@ -78,22 +77,23 @@ url: ${VERIFY_URL}
 - tapOn: "Resume Workout"
 - extendedWaitUntil:
     visible:
-      id: execute-exercise-name
+      id: execute-title
     timeout: 30000
 # Resume opens the first exercise not finished. A one-set exercise is
-# finished by its logged set, so step back to it.
+# finished by its logged set, so jump back to it from the queue.
 - runFlow:
     when:
       notVisible:
-        id: execute-exercise-name
+        id: execute-title
         text: ${maestro.copiedText}
     commands:
-      - tapOn: "Previous"
+      - tapOn:
+          id: "execute-queue|Open exercise queue"
+      - tapOn: ${maestro.copiedText}
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: ${maestro.copiedText}
 - assertVisible:
-    id: sets-logged
-    text: "1/.*"
+    id: execute-set-1-done
 - takeScreenshot: 04-resumed
 - runFlow: ../subflows/_evidence-stop.yaml

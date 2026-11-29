@@ -1,0 +1,96 @@
+url: ${VERIFY_URL}
+---
+# The workout journey on the redesigned screens: start from Workout detail,
+# log a set, edit that set in the Set edit sheet, log the rest, and finish on
+# the summary. An onboarded persona with no sessions.
+# Web reports an accessibility label as the id when there is one, so buttons
+# are matched by testID or label.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: "Start Workout"
+
+# Workout detail: the session's lifts and one Start Workout
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- assertVisible:
+    id: workout-detail-session
+- takeScreenshot: 01-workout-detail
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- extendedWaitUntil:
+    visible:
+      id: warmup-skip
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: warmup-skip
+    commands:
+      - tapOn:
+          id: warmup-skip
+
+# Execute: Log Set logs set 1, and its row reads Done
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+- assertVisible: "Log Set"
+- tapOn:
+    id: "execute-primary|Log Set"
+- assertVisible:
+    id: execute-set-1-done
+- takeScreenshot: 02-set-logged
+
+# Edit set 1: its row opens the Set edit sheet. One more rep, then Save.
+- tapOn:
+    id: "execute-set-1-edit|Set 1, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- takeScreenshot: 03-set-edit
+- tapOn:
+    id: "execute-set-edit-reps-increment|More reps"
+- tapOn:
+    id: "execute-set-edit-primary|Save"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+# The edit changed set 1; it did not log another set
+- assertVisible:
+    id: execute-set-1-done
+- assertNotVisible:
+    id: execute-set-2-done
+
+# The filled button walks the rest of the workout: Log Set while a set is
+# left, Next Exercise between lifts, Finish Workout on the last one. It is
+# pinned under the scroll, so it is always in the viewport.
+- repeat:
+    times: 80
+    while:
+      notVisible: "Session complete"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set|Next Exercise|Finish Workout"
+
+# The finish summary, then Done back to Today
+- assertVisible: "Session complete"
+- assertVisible: "Every planned set logged."
+- takeScreenshot: 04-finish-summary
+- tapOn:
+    id: "finish-primary|Done"
+- extendedWaitUntil:
+    notVisible: "Session complete"
+    timeout: 30000
+- assertNotVisible: "Resume Workout"
+- takeScreenshot: 05-back-on-today
+- runFlow: ../subflows/_evidence-stop.yaml

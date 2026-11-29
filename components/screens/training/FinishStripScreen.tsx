@@ -18,25 +18,28 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ListCard, TrainingScreen } from './TrainingParts'
-import { SAMPLE_LIFTS, SAMPLE_WORKOUT, prescriptionWithLoad } from './trainingSample'
-
-const STATS = [
-  { value: '45', label: 'min' },
-  { value: '16', label: 'sets' },
-  { value: '135 lb', label: 'top set' },
-] as const
+import type { FinishData } from '../../../lib/workoutScreens'
+import { ExecuteDialog, type ExecuteDialogProps } from './ExecutePauseScreen'
 
 export interface FinishStripScreenProps {
   sport?: Sport | string
   scheme?: Scheme
+  data: FinishData
   onDone?: () => void
+  /** Done is being saved. */
+  finishing?: boolean
+  /** A dialog over the summary, such as the check-in a finished block calls for. */
+  prompt?: Omit<ExecuteDialogProps, 'testID'> | null
   testID?: string
 }
 
 function FinishStripInner({
   sport,
   scheme,
+  data,
   onDone,
+  finishing = false,
+  prompt,
   testID,
 }: Required<Pick<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>) {
@@ -47,20 +50,29 @@ function FinishStripInner({
       scheme={scheme}
       ground="instrument"
       testID={testID}
+      hiddenFromAccessibility={Boolean(prompt)}
+      overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
       footer={
-        <ActionButton label="Done" onPress={onDone} sport={sport} scheme={scheme} testID={`${testID}-primary`} />
+        <ActionButton
+          label="Done"
+          onPress={onDone}
+          loading={finishing}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-primary`}
+        />
       }
     >
       <YStack gap="$0.5">
         <Display testID={`${testID}-title`}>
           Session complete
         </Display>
-        <Supporting>{`${SAMPLE_WORKOUT.name} · ${SAMPLE_WORKOUT.shortDateLabel}`}</Supporting>
+        <Supporting>{data.subtitle}</Supporting>
       </YStack>
 
       <ListCard testID={`${testID}-stats`}>
         <XStack px="$2" py="$3">
-          {STATS.map((stat, index) => (
+          {data.stats.map((stat, index) => (
             <XStack key={stat.label} flex={1}>
               {index > 0 ? <YStack width={1} self="stretch" bg={hexWithAlpha(roles.words, DIVIDER_OPACITY)} aria-hidden /> : null}
               <YStack flex={1} px="$3" gap="$0.5" accessible accessibilityLabel={`${stat.value} ${stat.label}`}>
@@ -77,14 +89,12 @@ function FinishStripInner({
         <SportBoard sport={sport} scheme={scheme} variant="finishStrip" testID={`${testID}-strip`} />
       </YStack>
 
-      <Body testID={`${testID}-message`}>
-        {'Every planned set logged. Next up: Power & Conditioning on Fri.'}
-      </Body>
+      <Body testID={`${testID}-message`}>{data.message}</Body>
 
       <YStack gap="$2">
         <Overline>Logged</Overline>
         <ListCard testID={`${testID}-logged`}>
-          {SAMPLE_LIFTS.map((lift, index) => (
+          {data.logged.map((lift, index) => (
             <YStack key={lift.id}>
               {index > 0 ? <Divider sport={sport} scheme={scheme} inset={16} /> : null}
               <XStack
@@ -93,16 +103,17 @@ function FinishStripInner({
                 gap="$3"
                 items="center"
                 accessible
-                accessibilityLabel={`${lift.name}, ${prescriptionWithLoad(lift)}, Done`}
+                accessibilityLabel={`${lift.name}, ${lift.detail}${lift.done ? ', Done' : ''}`}
               >
-                <YStack aria-hidden>
+                {/* The tick marks a logged lift; an unlogged one says so in words */}
+                <YStack aria-hidden width={16} opacity={lift.done ? 1 : 0}>
                   <Check size={16} color={roles.words} />
                 </YStack>
                 <Body flex={1} py="$2">
                   {lift.name}
                 </Body>
-                <Supporting numeric shrink={0}>
-                  {prescriptionWithLoad(lift)}
+                <Supporting numeric shrink={1} maxW="50%" text="right" py="$2">
+                  {lift.detail}
                 </Supporting>
               </XStack>
             </YStack>
