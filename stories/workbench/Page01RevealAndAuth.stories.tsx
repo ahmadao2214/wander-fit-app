@@ -144,6 +144,34 @@ function SignInValidationStoryView() {
   )
 }
 
+function SignInSendingStoryView() {
+  const { sport, scheme } = useFrame()
+  return (
+    <SignInScreen
+      sport={sport}
+      scheme={scheme}
+      initialEmail="athlete@wanderfit.test"
+      isSubmitting
+      testID="sign-in-sending"
+    />
+  )
+}
+
+function SignInCodeErrorStoryView() {
+  const { sport, scheme } = useFrame()
+  return (
+    <SignInScreen
+      sport={sport}
+      scheme={scheme}
+      initialStep="code"
+      initialEmail="a.very.long.athlete.name+training@wanderfit.test"
+      initialCode="000000"
+      initialError="That code isn't right. Check your email and try again."
+      testID="sign-in-code-error"
+    />
+  )
+}
+
 const meta = {
   title: 'Page 01 · Onboarding/Splash, Reveal & Auth',
   component: SplashStoryView,
@@ -366,5 +394,32 @@ export const SignInValidation: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByTestId('sign-in-validation-send-code'))
     await expect(canvas.getByText('Sign in')).toBeVisible()
     await expect(errorEl).toBeVisible()
+  },
+}
+
+/** The real flow: the code is on its way, so the button waits. */
+export const SignInSending: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1264'),
+  render: () => <SignInSendingStoryView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByTestId('sign-in-sending-send-code')).toHaveAttribute('aria-disabled', 'true')
+    await expect(canvas.getByText('Sign in')).toBeVisible()
+  },
+}
+
+/** The real flow: the server turned the code down. A long email wraps. */
+export const SignInCodeError: StoryObj<typeof meta> = {
+  parameters: figmaDesign('43:1264'),
+  render: () => <SignInCodeErrorStoryView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    expect(canvasElement.querySelectorAll('svg').length).toBe(0)
+    await expect(canvas.getByText('Check your email')).toBeVisible()
+    await expect(canvas.getByTestId('sign-in-code-error-error')).toHaveTextContent(
+      "That code isn't right. Check your email and try again.",
+    )
   },
 }

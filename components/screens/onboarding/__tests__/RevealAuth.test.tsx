@@ -1,7 +1,7 @@
 import React from 'react'
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { Svg } from 'react-native-svg'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -291,5 +291,62 @@ describe('SignInScreen', () => {
     // Return to email step cleanly.
     fireEvent.press(rendered.getByTestId('sign-in-different-email'))
     expect(rendered.getByText('Sign in')).toBeTruthy()
+  })
+})
+
+describe('SignInScreen with a real sign-in behind it', () => {
+  it('stays on the email step when onSendCode returns false', () => {
+    const rendered = render(
+      <SignInScreen onSendCode={() => false} initialEmail="runner@wanderfit.test" testID="sign-in" />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(rendered.getByTestId('sign-in-send-code'))
+    expect(rendered.getByTestId('sign-in-email-step')).toBeTruthy()
+  })
+
+  it('moves to the code step only once the code is sent', async () => {
+    let resolveSend: (ok: boolean) => void = () => undefined
+    const onSendCode = jest.fn(() => new Promise<boolean>((resolve) => (resolveSend = resolve)))
+    const rendered = render(
+      <SignInScreen onSendCode={onSendCode} initialEmail="runner@wanderfit.test" testID="sign-in" />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(rendered.getByTestId('sign-in-send-code'))
+    expect(rendered.getByTestId('sign-in-email-step')).toBeTruthy()
+
+    await act(async () => resolveSend(true))
+    expect(rendered.getByTestId('sign-in-code-step')).toBeTruthy()
+  })
+
+  it('stays on the email step when the send promise resolves false', async () => {
+    const rendered = render(
+      <SignInScreen onSendCode={() => Promise.resolve(false)} initialEmail="runner@wanderfit.test" testID="sign-in" />,
+      { wrapper: AllTheProviders },
+    )
+    await act(async () => {
+      fireEvent.press(rendered.getByTestId('sign-in-send-code'))
+    })
+    expect(rendered.getByTestId('sign-in-email-step')).toBeTruthy()
+  })
+
+  it('hides a parent error on edit and shows it again after the next submit', () => {
+    const message = "That code isn't right. Check your email and try again."
+    const rendered = render(
+      <SignInScreen
+        initialStep="code"
+        initialEmail="runner@wanderfit.test"
+        initialCode="000000"
+        initialError={message}
+        testID="sign-in"
+      />,
+      { wrapper: AllTheProviders },
+    )
+    expect(rendered.getByTestId('sign-in-error').props.children).toBe(message)
+
+    fireEvent.changeText(rendered.getByTestId('sign-in-code-input-digit-0'), '000000')
+    expect(rendered.queryByTestId('sign-in-error')).toBeNull()
+
+    fireEvent.press(rendered.getByTestId('sign-in-verify-code'))
+    expect(rendered.getByTestId('sign-in-error').props.children).toBe(message)
   })
 })
