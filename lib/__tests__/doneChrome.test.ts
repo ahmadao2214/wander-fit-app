@@ -7,6 +7,8 @@ import { join } from 'path'
 const ROOT = join(__dirname, '..', '..')
 const DONE_CHROME = [
   'app/(athlete)/index.tsx',
+  'components/screens/training/TodayScreen.tsx',
+  'components/screens/training/TrainingParts.tsx',
   'app/(athlete)/history.tsx',
   'app/(athlete)/profile.tsx',
   'app/(athlete)/workout/[id].tsx',
@@ -31,8 +33,15 @@ describe('Done chrome', () => {
         (m) => ({ file, color: m[1] }),
       ),
     )
-    // The Today card and the warmup rows both say Done
-    expect(labels.length).toBeGreaterThanOrEqual(2)
+    // The warmup rows say Done in a Caption
+    expect(labels.length).toBeGreaterThanOrEqual(1)
     expect(labels.filter((l) => l.color !== '$color')).toEqual([])
+  })
+
+  it("marks Today's logged workout with DoneWord, the word Done in the words colour", () => {
+    const today = readFileSync(join(ROOT, 'components/screens/training/TodayScreen.tsx'), 'utf8')
+    const parts = readFileSync(join(ROOT, 'components/screens/training/TrainingParts.tsx'), 'utf8')
+    expect(today).toContain('<DoneWord')
+    expect(parts).toMatch(/export function DoneWord[\s\S]*?<Check size=\{16\} color=\{roles\.words\} \/>[\s\S]*?<Body>Done<\/Body>/)
   })
 })

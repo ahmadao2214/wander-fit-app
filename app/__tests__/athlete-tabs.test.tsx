@@ -1,6 +1,8 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
-import AthleteLayout from '../(athlete)/_layout'
+import { fireEvent, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+import AthleteLayout, { AthleteTabBar } from '../(athlete)/_layout'
 import { sportTheme } from '../../lib/sportTokens'
 
 jest.mock('expo-router', () => ({
@@ -14,53 +16,61 @@ jest.mock('../../components/AuthGuard', () => ({
   AthleteOnlyRoute: ({ children }: { children: React.ReactNode }) => children,
 }))
 
-// Issue #210: the active tab is the neutral primary, the board's button face
-// (ink in light, chalk in dark), not Electric Blue.
-const NEUTRAL = {
-  light: sportTheme('basketball', 'whiteboard').button.hex,
-  dark: sportTheme('basketball', 'chalkboard').button.hex,
-}
-
-jest.mock('../../tamagui.config', () => {
-  const { sportTheme: theme } = jest.requireActual('../../lib/sportTokens')
-  return {
-    tabTints: {
-      light: { active: theme('basketball', 'whiteboard').button.hex, inactive: '#64748B' },
-      dark: { active: theme('basketball', 'chalkboard').button.hex, inactive: '#94A3B8' },
-    },
-  }
-})
-
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }))
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 
-describe('athlete tab destinations', () => {
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+const ROUTES = ['index', 'program', 'history', 'profile', 'workout', 'training-science'].map((name) => ({
+  key: `${name}-key`,
+  name,
+}))
+
+function stateAt(name: string) {
+  return { index: ROUTES.findIndex((r) => r.name === name), routes: ROUTES }
+}
+
+describe('athlete tab layout', () => {
   beforeEach(() => jest.clearAllMocks())
 
-  it.each(['workout', 'training-science'])('keeps %s reachable without a tab button', (name) => {
-    render(<AthleteLayout />)
-
-    const screen = jest.requireMock('expo-router').Tabs.Screen.mock.calls
-      .map(([props]: [{ name: string; options: any }]) => props)
-      .find((props: { name: string }) => props.name === name)
-
-    expect(screen.options.href).toBeUndefined()
-    expect(screen.options.hidden).not.toBe(true)
-    expect(screen.options.tabBarButton()).toBeNull()
-    expect(screen.options.tabBarItemStyle).toEqual({ display: 'none' })
-  })
-
-  it('tints the active tab with the neutral primary, not Electric Blue', () => {
+  it('declares every athlete route, with the system tab bar and no header', () => {
     render(<AthleteLayout />)
     const { Tabs } = jest.requireMock('expo-router')
-    const options = Tabs.mock.calls[0][0].screenOptions
-    expect(options.tabBarActiveTintColor).toBe(NEUTRAL.light)
-    expect(options.tabBarActiveTintColor.toUpperCase()).not.toBe('#2563EB')
+    const names = Tabs.Screen.mock.calls.map(([props]: [{ name: string }]) => props.name)
+    expect(names).toEqual(['index', 'program', 'history', 'profile', 'workout', 'training-science'])
+    const props = Tabs.mock.calls[0][0]
+    expect(props.screenOptions.headerShown).toBe(false)
+    expect(typeof props.tabBar).toBe('function')
   })
 
-  it('matches the real tab tints in the theme config', () => {
-    const { tabTints } = jest.requireActual('../../tamagui.config')
-    expect([tabTints.light.active, tabTints.dark.active]).toEqual([NEUTRAL.light, NEUTRAL.dark])
+  it.each(['index', 'program'])('draws no bar of its own on %s, which draws the bar on its ground', (name) => {
+    const { queryByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={jest.fn()} />, { wrapper })
+    expect(queryByTestId('athlete-tab-bar')).toBeNull()
+  })
+
+  it.each([
+    ['history', 'history'],
+    ['profile', 'profile'],
+    ['training-science', 'profile'],
+    ['workout', 'today'],
+  ])('lights the right tab on %s and navigates by route key', (name, tab) => {
+    const navigateToTab = jest.fn()
+    const { getByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={navigateToTab} />, { wrapper })
+    expect(getByTestId('athlete-tab-bar')).toBeTruthy()
+    expect(getByTestId(`tab-${tab}`).props.accessibilityState).toMatchObject({ selected: true })
+    fireEvent.press(getByTestId('tab-program'))
+    expect(navigateToTab).toHaveBeenCalledWith('program-key')
+  })
+
+  it('paints the active tab in the marker, never Electric Blue', () => {
+    const { getByTestId } = render(<AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />, { wrapper })
+    const label = getByTestId('tab-history-label')
+    const color = (Array.isArray(label.props.style) ? Object.assign({}, ...label.props.style) : label.props.style)?.color
+    expect(color).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
+    expect(String(color).toUpperCase()).not.toBe('#2563EB')
   })
 })

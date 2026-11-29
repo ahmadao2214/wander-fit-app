@@ -9,6 +9,21 @@ import { ProgramScreen } from '../ProgramScreen'
 import { ProgramWeekScheduleScreen } from '../ProgramWeekScheduleScreen'
 import { TodayPausedScreen } from '../TodayPausedScreen'
 import { TodayScreen } from '../TodayScreen'
+import {
+  MONTH,
+  PROGRAM,
+  PROGRAM_FIRST_WEEK,
+  TODAY,
+  TODAY_CHECK_IN,
+  TODAY_DONE,
+  TODAY_LONGEST_NAME,
+  TODAY_NO_PROGRAM,
+  TODAY_PAUSED,
+  TODAY_PAUSED_AT_START,
+  TODAY_REST_DAY,
+  WEEK_SCHEDULE,
+  WEEK_SCHEDULE_MOVING,
+} from '../../../../stories/workbench/fixtures/todayProgram'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -63,7 +78,13 @@ describe('TodayScreen', () => {
     const onStartWorkout = jest.fn()
     const onSelectTab = jest.fn()
     const rendered = render(
-      <TodayScreen sport="basketball" scheme={scheme} onStartWorkout={onStartWorkout} onSelectTab={onSelectTab} />,
+      <TodayScreen
+        sport="basketball"
+        scheme={scheme}
+        {...TODAY}
+        onStartWorkout={onStartWorkout}
+        onSelectTab={onSelectTab}
+      />,
       { wrapper: AllTheProviders },
     )
 
@@ -104,6 +125,7 @@ describe('TodayPausedScreen', () => {
       <TodayPausedScreen
         sport="basketball"
         scheme={scheme}
+        {...TODAY_PAUSED}
         onResumeWorkout={onResumeWorkout}
         onDiscardWorkout={onDiscardWorkout}
       />,
@@ -142,7 +164,7 @@ describe('ProgramScreen', () => {
     const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
     const onViewWeekSchedule = jest.fn()
     const rendered = render(
-      <ProgramScreen sport="soccer" scheme={scheme} onViewWeekSchedule={onViewWeekSchedule} />,
+      <ProgramScreen sport="soccer" scheme={scheme} {...PROGRAM} onViewWeekSchedule={onViewWeekSchedule} />,
       { wrapper: AllTheProviders },
     )
 
@@ -178,6 +200,7 @@ describe('ProgramWeekScheduleScreen', () => {
       <ProgramWeekScheduleScreen
         sport="basketball"
         scheme="chalkboard"
+        {...WEEK_SCHEDULE}
         onMoveWorkout={onMoveWorkout}
         onChangeView={onChangeView}
       />,
@@ -187,9 +210,9 @@ describe('ProgramWeekScheduleScreen', () => {
     expect(flatStyle(rendered.getByTestId('program-week')).backgroundColor).toBe(theme.instrumentBackground.hex)
     expect(rendered.getByText('Nov 22 – 28, 2026')).toBeTruthy()
     expect(rendered.getByText('Week 4 of 4')).toBeTruthy()
-    expect(rendered.getByText('Hold and drag a workout to move it, or tap Move.')).toBeTruthy()
-    expect(rendered.getByText('Rest')).toBeTruthy()
-    expect(rendered.getByText('Drop here to reschedule to Thu, Nov 26')).toBeTruthy()
+    expect(rendered.getByText('Tap Move, then tap the day you want.')).toBeTruthy()
+    expect(rendered.getAllByText('Rest')).toHaveLength(2)
+    expect(rendered.queryByText('Drop here to reschedule to Thu, Nov 26')).toBeNull()
     for (const date of [22, 23, 24, 25, 26, 27, 28]) {
       expect(rendered.getByTestId(`program-week-day-${date}`)).toBeTruthy()
     }
@@ -198,7 +221,7 @@ describe('ProgramWeekScheduleScreen', () => {
     expect(flatStyle(rendered.getByTestId('program-week-day-25-today')).color).toBe(theme.marker.hex)
 
     fireEvent.press(rendered.getByTestId('program-week-day-25-move'))
-    expect(onMoveWorkout).toHaveBeenCalledTimes(1)
+    expect(onMoveWorkout).toHaveBeenCalledWith(expect.objectContaining({ date: 25, status: 'today' }))
     fireEvent.press(rendered.getByTestId('program-week-view-month'))
     expect(onChangeView).toHaveBeenCalledWith('month')
     expect(rendered.getByTestId('program-week-view-week').props.accessibilityState).toMatchObject({ selected: true })
@@ -209,7 +232,7 @@ describe('ProgramWeekScheduleScreen', () => {
 describe('ProgramMonthScreen', () => {
   it('draws November 2026 with weekday letters, every date, and today ringed in marker', () => {
     const theme = sportTheme('basketball', 'whiteboard')
-    const rendered = render(<ProgramMonthScreen sport="basketball" scheme="whiteboard" />, {
+    const rendered = render(<ProgramMonthScreen sport="basketball" scheme="whiteboard" {...MONTH} />, {
       wrapper: AllTheProviders,
     })
 
@@ -230,5 +253,102 @@ describe('ProgramMonthScreen', () => {
       selected: true,
     })
     expectNoForbiddenCopy(rendered)
+  })
+})
+
+describe('Today worst cases', () => {
+  const wrap = { wrapper: AllTheProviders }
+
+  it('wraps the longest workout and lift names and shows plan progress with no set season', () => {
+    const rendered = render(<TodayScreen {...TODAY_LONGEST_NAME} />, wrap)
+    expect(rendered.getByTestId('today-workout-name')).toHaveTextContent(
+      'Total Body Power, Conditioning & Single-Leg Stability',
+    )
+    expect(rendered.getByText('Rear-Foot-Elevated Split Squat with Contralateral Dumbbell')).toBeTruthy()
+    expect(rendered.getByText('1 of 9')).toBeTruthy()
+    expect(rendered.getByText('+3 more · Single-Leg RDL, Walking Lunge, Plank')).toBeTruthy()
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('shows a rest day with no filled button, and still offers Up next', () => {
+    const onOpenUpNext = jest.fn()
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} onOpenUpNext={onOpenUpNext} />, wrap)
+    expect(rendered.getByText('Rest day')).toBeTruthy()
+    expect(rendered.queryByTestId('today-primary')).toBeNull()
+    expect(rendered.queryByTestId('today-workout-card')).toBeNull()
+    fireEvent.press(rendered.getByRole('button', { name: /Up next: Friday 27, Upper Push\/Pull/ }))
+    expect(onOpenUpNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens a logged workout with View Workout instead of Start Workout', () => {
+    const onOpenWorkout = jest.fn()
+    const rendered = render(<TodayScreen {...TODAY_DONE} onOpenWorkout={onOpenWorkout} />, wrap)
+    expect(rendered.queryByText('Start Workout')).toBeNull()
+    expect(rendered.getByTestId('today-workout-done')).toHaveTextContent('Done')
+    fireEvent.press(rendered.getByTestId('today-primary'))
+    expect(onOpenWorkout).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers the check-in as text, keeping Start Workout the one filled button', () => {
+    const onOpenCheckIn = jest.fn()
+    const rendered = render(<TodayScreen {...TODAY_CHECK_IN} onOpenCheckIn={onOpenCheckIn} />, wrap)
+    expect(rendered.getByText('Your Build block is over')).toBeTruthy()
+    const checkIn = rendered.getByTestId('today-check-in-action')
+    expect(flatStyle(checkIn).backgroundColor).toBe('transparent')
+    fireEvent.press(checkIn)
+    expect(onOpenCheckIn).toHaveBeenCalledTimes(1)
+    expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
+  })
+
+  it('has no scorebug and one Get Started button before there is a program', () => {
+    const onGetStarted = jest.fn()
+    const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, wrap)
+    expect(rendered.queryByTestId('today-scorebug-surface')).toBeNull()
+    expect(rendered.queryByTestId('today-up-next')).toBeNull()
+    expect(rendered.getByText('Complete your setup')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('today-primary'))
+    expect(onGetStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('pauses before the first lift with the first lift next and nothing done', () => {
+    const rendered = render(<TodayPausedScreen {...TODAY_PAUSED_AT_START} />, wrap)
+    expect(rendered.getByText('0 of 5 exercises · 0 min elapsed')).toBeTruthy()
+    expect(rendered.getByTestId('today-paused-next')).toHaveTextContent(/Back Squat/)
+    expect(rendered.queryByText(/· Done/)).toBeNull()
+  })
+})
+
+describe('Program worst cases', () => {
+  const wrap = { wrapper: AllTheProviders }
+
+  it('lists weeks still to come, with no Done, on the first week, and shows the welcome line', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM_FIRST_WEEK} />, wrap)
+    expect(rendered.getByText('Up next · Tomorrow · Lower Body Foundation')).toBeTruthy()
+    expect(rendered.getByText('Build phase · Weeks 1–3')).toBeTruthy()
+    expect(rendered.getByText('Current · 3 sessions')).toBeTruthy()
+    expect(rendered.getByTestId('program-week-2')).toHaveTextContent(/3 sessions/)
+    expect(rendered.getByTestId('program-week-3')).toBeTruthy()
+    expect(rendered.queryByText('Done')).toBeNull()
+    expectNoForbiddenCopy(rendered)
+  })
+
+  it('turns free days into drop targets while a workout is picked up', () => {
+    const onDropOnDay = jest.fn()
+    const onCancelMove = jest.fn()
+    const rendered = render(
+      <ProgramWeekScheduleScreen {...WEEK_SCHEDULE_MOVING} onDropOnDay={onDropOnDay} onCancelMove={onCancelMove} />,
+      wrap,
+    )
+    expect(rendered.getByText('Tap a free day to move this workout there.')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('program-week-day-26-drop'))
+    expect(onDropOnDay).toHaveBeenCalledWith(expect.objectContaining({ kind: 'drop', date: 26 }))
+    fireEvent.press(rendered.getByTestId('program-week-cancel-move'))
+    expect(onCancelMove).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no selected-day card in a month with nothing left to do', () => {
+    const rendered = render(<ProgramMonthScreen {...MONTH} today={null} selected={null} />, wrap)
+    expect(rendered.queryByTestId('program-month-selected-day')).toBeNull()
+    expect(rendered.getByTestId('program-month-date-25').props.accessibilityLabel).toBe('Wed, Nov 25')
   })
 })

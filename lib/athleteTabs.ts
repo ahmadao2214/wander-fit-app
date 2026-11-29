@@ -1,0 +1,36 @@
+/**
+ * The four athlete tabs and where each one goes. Today and Program draw the
+ * system tab bar on their own ground; the athlete layout draws it for the rest.
+ */
+export const ATHLETE_TAB_IDS = ['today', 'program', 'history', 'profile'] as const
+export type AthleteTabId = (typeof ATHLETE_TAB_IDS)[number]
+
+/** Tab → the athlete route it opens. */
+export const ATHLETE_TAB_ROUTES: Record<AthleteTabId, string> = {
+  today: '/(athlete)',
+  program: '/(athlete)/program',
+  history: '/(athlete)/history',
+  profile: '/(athlete)/profile',
+}
+
+/** Tab → the route name inside `app/(athlete)/_layout.tsx`. */
+export const ATHLETE_TAB_ROUTE_NAMES: Record<AthleteTabId, string> = {
+  today: 'index',
+  program: 'program',
+  history: 'history',
+  profile: 'profile',
+}
+
+/** Routes whose screen draws its own tab bar on its own ground. */
+export const SCREENS_WITH_OWN_TAB_BAR: readonly string[] = ['index', 'program']
+
+/**
+ * The tab a route belongs to. A workout opens from Today and Training Science
+ * from Profile, so their bar keeps that tab lit.
+ */
+export function tabForRoute(routeName: string): AthleteTabId {
+  if (routeName === 'program') return 'program'
+  if (routeName === 'history') return 'history'
+  if (routeName === 'profile' || routeName === 'training-science') return 'profile'
+  return 'today'
+}
