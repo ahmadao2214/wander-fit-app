@@ -1,22 +1,24 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
-let mockProgress: any
-let mockIntakes: any[] = []
+let mockProgram: any
+let mockIntakes: any[] | undefined = []
+let mockCoreLifts: any[] | undefined = []
+const mockSetMax = jest.fn()
+const mockPush = jest.fn()
+const mockSignOut = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
-    if (name === 'getProgressSummary') return mockProgress
-    if (name === 'getCurrentProgramState') {
-      return { phase: 'GPP', week: 1, day: 1, skillLevel: 'Novice', gppCategoryId: 2, sportName: 'Basketball' }
-    }
+    if (name === 'getProgressSummary') return { daysCompleted: 5, weeksOnPlan: 3 }
+    if (name === 'getCurrentProgramState') return mockProgram
     if (name === 'getIntakeHistory') return mockIntakes
-    if (name === 'getCoreLiftExercises') return []
+    if (name === 'getCoreLiftExercises') return mockCoreLifts
     return undefined
   },
-  useMutation: () => jest.fn(),
+  useMutation: () => mockSetMax,
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -26,13 +28,16 @@ jest.mock('../../convex/_generated/api', () => ({
       getProgressSummary: 'getProgressSummary',
       getIntakeHistory: 'getIntakeHistory',
     },
-    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises', setMax: 'setMax' },
+    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises', setMaxBySlug: 'setMaxBySlug' },
   },
 }))
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
 }))
+
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -41,12 +46,15 @@ jest.mock('react-native-safe-area-context', () => ({
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
 
+let mockUser: any = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ user: { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }, isLoading: false }),
+  useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
 
-jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
-jest.mock('../../components/OneRepMaxSheet', () => ({ OneRepMaxSheet: () => null }))
+jest.mock('../../components/SignOutButton', () => ({
+  useSignOut: () => mockSignOut,
+  useSignOutFollow: () => {},
+}))
 
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
@@ -55,51 +63,161 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-const summary = (daysCompleted: number, weeksOnPlan: number) => ({
-  daysCompleted,
-  weeksOnPlan,
-  uniqueExercisesPerformed: daysCompleted * 4,
+const PROGRAM = {
+  phase: 'GPP',
+  week: 4,
+  day: 1,
+  skillLevel: 'Novice',
+  gppCategoryId: 2,
+  sportName: 'Basketball',
+  categoryName: 'Power',
+}
+
+const lift = (slug: string, currentMax: number | null, lastUpdated: number | null = null) => ({
+  _id: `ex_${slug}`,
+  slug,
+  name: slug,
+  currentMax,
+  lastUpdated,
 })
+
+function renderProfile() {
+  return render(<ProfilePage />, { wrapper: AllTheProviders })
+}
 
 // Design audit F06: Profile holds settings and baseline facts, not a
 // dashboard. Progress lives on History.
 describe('Profile', () => {
   beforeEach(() => {
+    mockProgram = PROGRAM
     mockIntakes = []
+    mockCoreLifts = [lift('back_squat', 135), lift('bench_press', null), lift('trap_bar_deadlift', 235)]
+    mockUser = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
+    mockSetMax.mockReset()
+    mockSetMax.mockResolvedValue(null)
+    mockPush.mockReset()
+    mockSignOut.mockReset()
+  })
+
+  it('shows the loading state until the program, intake and maxes arrive', () => {
+    mockCoreLifts = undefined
+    const { getByTestId, queryByTestId } = renderProfile()
+    expect(getByTestId('profile-loading')).toBeTruthy()
+    expect(queryByTestId('profile')).toBeNull()
+  })
+
+  it('stays loading while signed out', () => {
+    mockUser = null
+    const { getByTestId } = renderProfile()
+    expect(getByTestId('profile-loading')).toBeTruthy()
+  })
+
+  it('leads with the name, then skill and sport, then the phase word and week', () => {
+    const { getByTestId, queryByText } = renderProfile()
+    expect(getByTestId('profile-title')).toHaveTextContent('Test Athlete')
+    expect(getByTestId('profile-supporting')).toHaveTextContent('Novice · Basketball')
+    expect(getByTestId('profile-phase')).toHaveTextContent('Build')
+    expect(getByTestId('profile-week')).toHaveTextContent('Week 4')
+    expect(getByTestId('profile-category-value')).toHaveTextContent('Power')
+    expect(getByTestId('profile-email-supporting')).toHaveTextContent('athlete@example.com')
+    expect(queryByText(/GPP|Preparedness/)).toBeNull()
   })
 
   it('shows no progress scoreboard, even with workouts done', () => {
-    mockProgress = summary(5, 3)
-    const { queryByTestId, queryByText } = render(<ProfilePage />, { wrapper: AllTheProviders })
+    const { queryByTestId, queryByText } = renderProfile()
     expect(queryByTestId('profile-progress')).toBeNull()
     expect(queryByText(/workouts done|on plan/)).toBeNull()
-    expect(queryByText(/Exercises\s+Tried/)).toBeNull()
   })
 
   it('states the assessment baseline in words, not a 0 tile', () => {
-    mockProgress = summary(0, 0)
     mockIntakes = [{ preferredTrainingDaysPerWeek: 3, yearsOfExperience: 0, completedAt: new Date(2026, 10, 15).getTime() }]
-    const { getByText, queryByText } = render(<ProfilePage />, { wrapper: AllTheProviders })
-    expect(getByText('3 a week')).toBeTruthy()
-    expect(getByText('New to training')).toBeTruthy()
-    expect(getByText('Nov 15')).toBeTruthy()
-    expect(queryByText(/Years\s+experience/)).toBeNull()
+    const { getByTestId, queryByText } = renderProfile()
+    expect(getByTestId('profile-training-days-value')).toHaveTextContent('3 a week')
+    expect(getByTestId('profile-experience-value')).toHaveTextContent('New to training')
+    expect(getByTestId('profile-assessment-value')).toHaveTextContent('Nov 15')
     expect(queryByText('0')).toBeNull()
   })
 
-  it.each(SPORT_SCHEMES)('sits on the %s instrument ground, with the phase as a word', (scheme) => {
+  it('leaves program rows off for an athlete with no program yet', () => {
+    mockProgram = null
+    const { getByTestId, queryByTestId } = renderProfile()
+    expect(getByTestId('profile-title')).toHaveTextContent('Test Athlete')
+    expect(queryByTestId('profile-phase-line')).toBeNull()
+    expect(queryByTestId('profile-category')).toBeNull()
+    expect(queryByTestId('profile-supporting')).toBeNull()
+  })
+
+  it('shows the three core maxes in order, with Not set for a missing one', () => {
+    const { getByTestId } = renderProfile()
+    expect(getByTestId('profile-max-back_squat-label')).toHaveTextContent('Back squat')
+    expect(getByTestId('profile-max-back_squat-value')).toHaveTextContent('135')
+    expect(getByTestId('profile-max-bench_press-value')).toHaveTextContent('Not set')
+    expect(getByTestId('profile-max-trap_bar_deadlift-value')).toHaveTextContent('235')
+  })
+
+  it('leaves Feedback and App settings off: this branch has no logic behind them', () => {
+    const { queryByText, queryByTestId } = renderProfile()
+    expect(queryByTestId('profile-feedback')).toBeNull()
+    expect(queryByTestId('profile-settings')).toBeNull()
+    expect(queryByText('App settings')).toBeNull()
+  })
+
+  it('opens Training Science', () => {
+    const { getByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-training-science'))
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/training-science')
+  })
+
+  it('signs out from the Sign out text action', () => {
+    const { getByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-sign-out'))
+    expect(mockSignOut).toHaveBeenCalled()
+  })
+
+  it('edits a max in the Max sheet and saves it with setMaxBySlug', async () => {
+    mockCoreLifts = [lift('back_squat', 135, new Date(2026, 8, 28).getTime())]
+    const { getByTestId, queryByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('135'))
+    expect(getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · last tested Sep 28')
+    fireEvent.press(getByTestId('max-sheet-increase'))
+    expect(getByTestId('max-sheet-value')).toHaveTextContent('140')
+    await act(async () => {
+      fireEvent.press(getByTestId('max-sheet-save'))
+    })
+    expect(mockSetMax).toHaveBeenCalledWith({ exerciseSlug: 'back_squat', oneRepMax: 140, source: 'user_input' })
+    expect(queryByTestId('max-sheet-error')).toBeNull()
+  })
+
+  it('opens a max that is not set on the empty bar, with no tested date', async () => {
+    const { getByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-bench_press'))
+    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('45'))
+    expect(getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · not set yet')
+  })
+
+  it('keeps the sheet open and says so when the save fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockSetMax.mockRejectedValue(new Error('offline'))
+    const { getByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('135'))
+    await act(async () => {
+      fireEvent.press(getByTestId('max-sheet-save'))
+    })
+    expect(getByTestId('max-sheet-error')).toHaveTextContent('Could not save. Check your connection and try again.')
+    expect(getByTestId('max-sheet-value')).toBeTruthy()
+    ;(console.error as jest.Mock).mockRestore()
+  })
+
+  it.each(SPORT_SCHEMES)('sits on the %s instrument ground, with no phase fill', (scheme) => {
     mockScheme = scheme
     try {
-      mockProgress = summary(3, 0)
-      const { toJSON, getByText, queryByText } = render(<ProfilePage />, { wrapper: AllTheProviders })
-      const root = toJSON() as unknown as Parameters<typeof paintedColors>[0]
+      const { getByTestId } = renderProfile()
+      const root = getByTestId('profile') as unknown as Parameters<typeof paintedColors>[0]
       expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
-      expect(getByText('Build')).toBeTruthy()
-      expect(queryByText(/GPP|Preparedness/)).toBeNull()
-      // The old phase fills (light and dark), deleted in issue #210
       const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-      const painted = paintedColors(root)
-      expect(painted.filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE'].includes(c))).toEqual([])
+      expect(paintedColors(root).filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE'].includes(c))).toEqual([])
     } finally {
       mockScheme = 'whiteboard'
     }
