@@ -80,9 +80,8 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-
-jest.mock('../../components/workout/ExerciseQueue', () => ({ ExerciseQueue: () => null }))
-jest.mock('../../components/workout/ConfettiEffect', () => ({ ConfettiEffect: () => null }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -117,7 +116,7 @@ describe('Resuming a workout with a warmup', () => {
     // who left during the warmup used to come back past it
     const { queryByTestId } = renderSession()
     expect(queryByTestId('warmup-skip')).toBeTruthy()
-    expect(queryByTestId('execute-exercise-name')).toBeNull()
+    expect(queryByTestId('execute-title')).toBeNull()
   })
 
   it('skips the warmup once a set of the workout is logged', () => {
@@ -129,7 +128,7 @@ describe('Resuming a workout with a warmup', () => {
       ],
     })
     expect(queryByTestId('warmup-skip')).toBeNull()
-    expect(queryByTestId('execute-exercise-name')).toBeTruthy()
+    expect(queryByTestId('execute-title')).toBeTruthy()
   })
 
   it('shows the warmup on a fresh start', () => {

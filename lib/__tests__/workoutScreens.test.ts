@@ -316,6 +316,8 @@ describe('setEditData and editedSet', () => {
       load: 140,
       loadUnit: 'lb',
       rpe: 7,
+      isLogged: false,
+      isSkipped: false,
     })
   })
 

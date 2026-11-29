@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import { Pressable } from 'react-native'
-import { ArrowRight, Check, Circle } from '@tamagui/lucide-icons'
+import { ArrowRight, Check, ChevronRight, Circle } from '@tamagui/lucide-icons'
 import { View, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -26,6 +26,8 @@ export interface ExecuteViewProps {
   data: ExecuteData
   onExit?: () => void
   onOpenQueue?: () => void
+  /** Tap lift title to open form cues & exercise instructions. */
+  onOpenLiftInfo?: () => void
   /** The load card: edit the set in hand before it is logged. */
   onEditLoad?: () => void
   /** A set row: edit that set. Rows are plain text when this is left out. */
@@ -208,6 +210,7 @@ export function ExecuteView({
   data,
   onExit,
   onOpenQueue,
+  onOpenLiftInfo,
   onEditLoad,
   onEditSet,
   onSkipRest,
@@ -218,6 +221,7 @@ export function ExecuteView({
   hiddenFromAccessibility,
   testID,
 }: ExecuteViewProps) {
+  const roles = useSystemRoles()
   const { next } = data
   const nextRow = next ? (
     <XStack items="center" gap="$2" minH={onNext ? MIN_TOUCH : undefined} pointerEvents={onNext ? 'none' : 'auto'}>
@@ -267,9 +271,26 @@ export function ExecuteView({
             />
           </XStack>
         </XStack>
-        <Display testID={`${testID}-title`}>
-          {data.liftName}
-        </Display>
+        {onOpenLiftInfo ? (
+          <Pressable
+            testID={`${testID}-title-button`}
+            onPress={onOpenLiftInfo}
+            accessibilityRole="button"
+            accessibilityLabel={`${data.liftName}. View instructions and form cues.`}
+            style={ROW_PRESS}
+          >
+            <XStack items="center" gap="$2" pointerEvents="none">
+              <YStack flex={1}>
+                <Display testID={`${testID}-title`}>{data.liftName}</Display>
+              </YStack>
+              <YStack aria-hidden>
+                <ChevronRight size={20} color={roles.words} />
+              </YStack>
+            </XStack>
+          </Pressable>
+        ) : (
+          <Display testID={`${testID}-title`}>{data.liftName}</Display>
+        )}
         <Body numeric fontWeight="600" testID={`${testID}-set`}>
           {data.setLabel}
         </Body>

@@ -108,6 +108,14 @@ export function startExecution<TId extends string>(
     return { ...completion, sets: normalizeTrackedSets(completion.sets, prescribedSets) }
   })
 
+  // Main-exercise progress only (warmup placeholders are always saved completed+skipped).
+  const mainHasProgress = completions.some(
+    (completion) =>
+      completion.completed ||
+      completion.skipped ||
+      completion.sets.some((set) => set.completed || set.skipped),
+  )
+
   // A complete order of the main exercises (repairs truncated or stale saves)
   const order = normalizeExerciseOrder(savedOrder, templateExercises)
 
@@ -122,7 +130,7 @@ export function startExecution<TId extends string>(
     order,
     position: firstIncomplete === -1 ? 0 : firstIncomplete,
     warmup: { indices: warmupIndices, completions: warmupCompletions },
-    hasProgress,
+    hasProgress: mainHasProgress,
   }
 }
 

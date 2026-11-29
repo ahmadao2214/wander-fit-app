@@ -40,6 +40,8 @@ export function useWorkoutDetailScreen(templateId: string | undefined, navigatio
   const [isStarting, setIsStarting] = useState(false)
   // The lift opened into Exercise detail, by its row id
   const [openLiftId, setOpenLiftId] = useState<string | null>(null)
+  // Local reordered template indices before the session starts (reset when template changes)
+  const [localOrder, setLocalOrder] = useState<{ templateId: string; order: number[] } | null>(null)
 
   const id = templateId as Id<'program_templates'> | undefined
   // The workout, scaled for this athlete
@@ -70,13 +72,26 @@ export function useWorkoutDetailScreen(templateId: string | undefined, navigatio
 
   const templateExercises = (template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
 
-  // The main exercises' template indices, in the athlete's saved order
+  // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = session?.exerciseOrder as number[] | undefined
-  const order = useMemo(
-    () => (savedOrder ? normalizeExerciseOrder(savedOrder, templateExercises) : mainTemplateIndices(templateExercises)),
-    [savedOrder, templateExercises],
-  )
+  const activeLocalOrder = localOrder && template && localOrder.templateId === String(template._id) ? localOrder.order : undefined
+  const order = useMemo(() => {
+    const raw = activeLocalOrder ?? savedOrder
+    return raw ? normalizeExerciseOrder(raw, templateExercises) : mainTemplateIndices(templateExercises)
+  }, [activeLocalOrder, savedOrder, templateExercises])
   const exercises = useMemo(() => orderedMainExercises(templateExercises, order), [templateExercises, order])
+
+  const onReorderLifts = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (!template || !canStart || isPaused) return
+      if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= order.length || toIndex >= order.length) return
+      const next = [...order]
+      const [moved] = next.splice(fromIndex, 1)
+      next.splice(toIndex, 0, moved)
+      setLocalOrder({ templateId: String(template._id), order: next })
+    },
+    [template, canStart, isPaused, order],
+  )
 
   const warmup = useMemo(() => {
     const { steps, minutes } = warmupStepsOf(templateExercises)
@@ -185,6 +200,8 @@ export function useWorkoutDetailScreen(templateId: string | undefined, navigatio
     detail: detail
       ? {
           data: detail,
+          reorderable: canStart && !isPaused && exercises.length > 1,
+          onReorder: onReorderLifts,
           starting: isStarting,
           onOpenLift: (lift: LiftRow) => setOpenLiftId(lift.id),
           onStartWorkout: () => void start(),

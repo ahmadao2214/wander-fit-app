@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
+import { activeSeconds } from '../lib/sessionTiming'
 import {
   completionSlotAt,
   previousSetsFor,
@@ -12,7 +13,6 @@ import {
 } from '../lib/workoutExecution'
 import { useExerciseQueue } from './useExerciseQueue'
 import { usePauseResume } from './usePauseResume'
-import { useSessionClock } from './useSessionClock'
 import { useSetLog } from './useSetLog'
 import { useWarmupSequence } from './useWarmupSequence'
 
@@ -83,11 +83,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const sessionExercises = template?.exercises as SessionExercise[] | undefined
   const templateExercises = sessionExercises ?? NO_EXERCISES
 
-  const elapsedSeconds = useSessionClock({
-    startedAt: session?.startedAt,
-    pausedAt: session?.pausedAt,
-    pausedSeconds: session?.pausedSeconds,
-  })
+  const elapsedSecondsNow = useCallback(
+    () => (session?.startedAt ? activeSeconds(session, Date.now()) : 0),
+    [session],
+  )
 
   const warmup = useWarmupSequence(templateExercises)
   const queue = useExerciseQueue(templateExercises)
@@ -158,18 +157,25 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * Save, then move to the next exercise. Resolves false at the last
    * exercise, where the athlete finishes the workout instead.
    */
-  const { currentPayload } = setLog
+  const { currentPayload, cancelPendingSave } = setLog
   const { stepForward } = queue
   const next = useCallback(async (): Promise<boolean> => {
+    if (endedRef.current) return false
+    // Cancel any debounced autosave so it cannot race with this explicit save or completion.
+    cancelPendingSave()
     if (sessionId) {
-      await updateProgress({ sessionId: sessionId as SessionId, exercises: currentPayload() })
+      await updateProgress({
+        sessionId: sessionId as SessionId,
+        exercises: currentPayload(),
+        exerciseOrder,
+      })
     }
     return stepForward()
-  }, [sessionId, updateProgress, currentPayload, stepForward])
+  }, [sessionId, updateProgress, currentPayload, cancelPendingSave, exerciseOrder, stepForward])
 
   /** Complete the session and advance the program. */
-  const { cancelPendingSave } = setLog
   const complete = useCallback(async (): Promise<CompleteOutcome> => {
+    if (endedRef.current) return { kind: 'finished' }
     endedRef.current = true
     cancelPendingSave()
     try {
@@ -219,8 +225,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     template,
     lastCompletedSession,
     isInitialized,
-    /** Seconds of workout time, pauses left out. */
-    elapsedSeconds,
+    /** Compute active workout seconds on demand (for summary; no live Execute clock). */
+    elapsedSecondsNow,
+    cancelPendingSave,
     warmup,
     queue,
     /** One completion per main exercise, in template order. */

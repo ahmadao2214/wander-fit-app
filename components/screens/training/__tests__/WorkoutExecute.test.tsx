@@ -264,7 +264,7 @@ describe('SetEditScreen', () => {
     expect(reps).toHaveTextContent('7')
 
     fireEvent.press(rendered.getByTestId('set-edit-load-increment'))
-    expect(rendered.getByTestId('set-edit-load-value')).toHaveTextContent('140')
+    expect(rendered.getByTestId('set-edit-load-value').props.value).toBe('140')
 
     const stepper = flatStyle(rendered.getByTestId('set-edit-reps-increment'))
     expect(stepper.minHeight).toBeGreaterThanOrEqual(44)
@@ -273,6 +273,38 @@ describe('SetEditScreen', () => {
     expectNeutralButton(rendered.getByTestId('set-edit-primary'), 'chalkboard')
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
     expect(onSave).toHaveBeenCalledWith({ reps: 7, load: 140, rpe: 7 })
+  })
+
+  it('accepts direct decimal weights, clears non-multiples of 5 to 0, and supports Un-log and Skip set', () => {
+    const onSave = jest.fn()
+    const onUnlog = jest.fn()
+    const onSkip = jest.fn()
+    const rendered = render(
+      <SetEditScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={{ ...workout.SET_EDIT, load: 3, isLogged: true, isSkipped: false }}
+        onSave={onSave}
+        onUnlog={onUnlog}
+        onSkip={onSkip}
+      />,
+      { wrapper: AllTheProviders },
+    )
+
+    // Decrementing from 3 lb clamps cleanly to 0 lb instead of getting stuck at 3.
+    fireEvent.press(rendered.getByTestId('set-edit-load-decrement'))
+    expect(rendered.getByTestId('set-edit-load-value').props.value).toBe('0')
+
+    // Direct decimal load entry (e.g. 62.5 lb).
+    fireEvent.changeText(rendered.getByTestId('set-edit-load-value'), '62.5')
+    fireEvent.press(rendered.getByTestId('set-edit-primary'))
+    expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 62.5, rpe: 7 })
+
+    fireEvent.press(rendered.getByTestId('set-edit-unlog'))
+    expect(onUnlog).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('set-edit-skip'))
+    expect(onSkip).toHaveBeenCalledTimes(1)
   })
 
   it('stops reps at 1', () => {
@@ -429,24 +461,25 @@ describe('Workout screens with real-shaped data', () => {
     const edit = renderIn(
       <ExecuteScreen data={workout.EXECUTE} setEdit={{ open: true, data: workout.SET_EDIT_NO_WEIGHT }} />,
     )
-    expect(edit.getByTestId('execute-set-edit-load-value')).toHaveTextContent('0')
+    expect(edit.getByTestId('execute-set-edit-load-value').props.value).toBe('0')
     expect(edit.getByTestId('execute-set-edit-load-decrement').props.accessibilityState).toMatchObject({
       disabled: true,
     })
   })
 
-  it('steps the RPE one harder on each tap and wraps after 10', () => {
+  it('selects RPE inline and saves the chosen value', () => {
     const onSave = jest.fn()
     const rendered = renderIn(
       <SetEditScreen execute={workout.EXECUTE} data={{ ...workout.SET_EDIT, rpe: 9 }} onSave={onSave} />,
     )
     expect(rendered.getByText('1 rep left')).toBeTruthy()
-    fireEvent.press(rendered.getByTestId('set-edit-rpe-change'))
+    fireEvent.press(rendered.getByTestId('set-edit-rpe-10'))
     expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('10')
-    fireEvent.press(rendered.getByTestId('set-edit-rpe-change'))
-    expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('1')
+    expect(rendered.getByText('0 reps left')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('set-edit-rpe-6'))
+    expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('6')
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
-    expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 135, rpe: 1 })
+    expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 135, rpe: 6 })
   })
 
   it('says what was left unlogged on the finish summary, and can ask for the check-in', () => {

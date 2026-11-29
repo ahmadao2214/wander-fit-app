@@ -15,6 +15,7 @@ export { ExecuteQueueScreen, type ExecuteQueueScreenProps } from './ExecuteQueue
 export { ExecutePauseScreen, type ExecutePauseScreenProps } from './ExecutePauseScreen'
 export { SetEditScreen, type SetEditScreenProps } from './SetEditScreen'
 export { FinishStripScreen, type FinishStripScreenProps } from './FinishStripScreen'
+export { WarmupScreen, type WarmupResult, type WarmupScreenProps } from './WarmupScreen'
 export {
   SAMPLE_LIFTS,
   SAMPLE_MONTH,

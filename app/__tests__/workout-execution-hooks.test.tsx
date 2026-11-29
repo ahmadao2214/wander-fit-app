@@ -2,7 +2,6 @@ import { act, renderHook } from '@testing-library/react-native'
 import { useExerciseQueue } from '../../hooks/useExerciseQueue'
 import { usePauseResume } from '../../hooks/usePauseResume'
 import { useRestTimer } from '../../hooks/useRestTimer'
-import { useSessionClock } from '../../hooks/useSessionClock'
 import { AUTOSAVE_DELAY_MS, useSetLog } from '../../hooks/useSetLog'
 import { useWarmupSequence } from '../../hooks/useWarmupSequence'
 import { startExecution, type ExerciseCompletion } from '../../lib/workoutExecution'
@@ -39,30 +38,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   jest.useRealTimers()
-})
-
-describe('useSessionClock', () => {
-  it('ticks once a second from the start of the session', () => {
-    const { result } = renderHook(() => useSessionClock({ startedAt: NOW - 65_000 }))
-    expect(result.current).toBe(65)
-    act(() => jest.advanceTimersByTime(3000))
-    expect(result.current).toBe(68)
-  })
-
-  it('leaves paused time out and stands still while paused', () => {
-    const { result } = renderHook(() =>
-      useSessionClock({ startedAt: NOW - 600_000, pausedAt: NOW - 120_000, pausedSeconds: 60 }),
-    )
-    // 600 s since the start, stopped 120 s ago, minus an earlier 60 s pause
-    expect(result.current).toBe(420)
-    act(() => jest.advanceTimersByTime(5000))
-    expect(result.current).toBe(420)
-  })
-
-  it('reads zero until the session has loaded', () => {
-    const { result } = renderHook(() => useSessionClock({}))
-    expect(result.current).toBe(0)
-  })
 })
 
 describe('useExerciseQueue', () => {

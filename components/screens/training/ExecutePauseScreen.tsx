@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
+import { Platform } from 'react-native'
 import { YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -45,11 +46,36 @@ export function ExecuteDialog({
   testID,
 }: ExecuteDialogProps) {
   const roles = useSystemRoles()
+  const dialogRef = useRef<unknown>(null)
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return
+    const previous = document.activeElement as HTMLElement | null
+    const container = dialogRef.current as HTMLElement | null
+    const firstFocusable = container?.querySelector<HTMLElement>(
+      'button, [role="button"], [tabindex]:not([tabindex="-1"])',
+    )
+    firstFocusable?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onSecondary?.()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      previous?.focus?.()
+    }
+  }, [onSecondary])
+
   return (
     <>
       <Scrim testID={`${testID}-scrim`} />
       <YStack position="absolute" t={0} r={0} b={0} l={0} justify="center" px="$4">
         <YStack
+          ref={dialogRef as never}
           testID={`${testID}-dialog`}
           role="alertdialog"
           aria-modal

@@ -9,11 +9,11 @@ const DONE_CHROME = [
   'app/(athlete)/index.tsx',
   'components/screens/training/TodayScreen.tsx',
   'components/screens/training/TrainingParts.tsx',
+  'components/screens/training/WarmupScreen.tsx',
   'app/(athlete)/history.tsx',
   'app/(athlete)/profile.tsx',
   'app/(athlete)/workout/[id].tsx',
   'app/(athlete)/workout/execute/[id].tsx',
-  'components/workout/WarmupSection.tsx',
 ]
 const GREEN = /\$green\d+|\$intensityLow\d+/g
 
@@ -23,17 +23,6 @@ describe('Done chrome', () => {
       (readFileSync(join(ROOT, file), 'utf8').match(GREEN) ?? []).map((token) => `${file}: ${token}`),
     )
     expect(found).toEqual([])
-  })
-
-  it('labels Done in the words colour', () => {
-    const labels = DONE_CHROME.flatMap((file) =>
-      [...readFileSync(join(ROOT, file), 'utf8').matchAll(/<Caption[^>]*color="([^"]+)"[^>]*>\s*Done\s*</g)].map(
-        (m) => ({ file, color: m[1] }),
-      ),
-    )
-    // The warmup rows say Done in a Caption
-    expect(labels.length).toBeGreaterThanOrEqual(1)
-    expect(labels.filter((l) => l.color !== '$color')).toEqual([])
   })
 
   it("marks Today's logged workout with DoneWord, the word Done in the words colour", () => {

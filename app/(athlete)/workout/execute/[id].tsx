@@ -1,10 +1,11 @@
-import { useMemo } from 'react'
-import { Theme } from 'tamagui'
+import { useEffect, useMemo } from 'react'
+import { BackHandler } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
+import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
+import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
-import { WarmupSection, type WarmupExercise } from '../../../../components/workout/WarmupSection'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
 import { useSportScheme } from '../../../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
@@ -34,6 +35,12 @@ export default function WorkoutExecutionScreen() {
   )
   const screen = useExecuteScreen(sessionId, navigation)
 
+  // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', screen.handleHardwareBack)
+    return () => sub.remove()
+  }, [screen.handleHardwareBack])
+
   if (screen.status === 'loading') {
     return <WorkoutStatusScreen sport={DEFAULT_SPORT} scheme={scheme} loading message="Loading workout..." testID="execute-loading" />
   }
@@ -42,19 +49,21 @@ export default function WorkoutExecutionScreen() {
     return <FinishStripScreen sport={DEFAULT_SPORT} scheme={scheme} testID="finish" {...screen.finish} />
   }
 
-  // The warm-up has no redesigned screen yet, so it still draws the old one
   if (screen.status === 'warmup') {
     return (
-      <Theme name={scheme}>
-        <WarmupSection
-          exercises={screen.warmup.steps as WarmupExercise[]}
-          totalDuration={screen.warmup.minutes}
-          onComplete={screen.warmup.finish}
-          onBack={() => router.back()}
-          mode="flow"
-        />
-      </Theme>
+      <WarmupScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        steps={screen.warmup.steps}
+        minutes={screen.warmup.minutes}
+        onComplete={screen.warmup.finish}
+        onBack={() => router.back()}
+      />
     )
+  }
+
+  if (screen.status === 'info' && screen.info) {
+    return <ExerciseDetailScreen sport={DEFAULT_SPORT} scheme={scheme} testID="execute-exercise-info" {...screen.info} />
   }
 
   if (!screen.execute) {

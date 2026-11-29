@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
-import { Platform, Pressable, type ViewStyle } from 'react-native'
-import { ChevronRight, Minus, Plus } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { Platform, Pressable, TextInput, type ViewStyle } from 'react-native'
+import { Minus, Plus } from '@tamagui/lucide-icons'
+import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { TYPE_SCALE } from '../../../lib/typeScale'
 import type { ExecuteData, SetEditData } from '../../../lib/workoutScreens'
 import {
   ActionButton,
@@ -20,9 +21,10 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ExecuteView } from './ExecuteView'
-import { ListCard, MIN_TOUCH, ROW_PRESS } from './TrainingParts'
+import { ListCard, MIN_TOUCH } from './TrainingParts'
 
 const LOAD_STEP = 5
+const RPE_OPTIONS = [5, 6, 7, 8, 9, 10] as const
 
 function StepButton({
   label,
@@ -67,13 +69,14 @@ function StepButton({
   )
 }
 
-/** A value with its own − / + pair. The value is tabular. */
+/** A value with its own − / + pair. When `editable` is true, also accepts direct numeric input. */
 function Stepper({
   value,
   unit,
   label,
   min,
   step,
+  editable = false,
   onChange,
   testID,
 }: {
@@ -82,18 +85,66 @@ function Stepper({
   label: string
   min: number
   step: number
+  editable?: boolean
   onChange: (next: number) => void
   testID: string
 }) {
   const roles = useSystemRoles()
+  const [text, setText] = useState(String(value))
+
+  const applyValue = (next: number) => {
+    const clamped = Math.max(min, next)
+    onChange(clamped)
+    setText(String(clamped))
+  }
+
+  const handleChangeText = (raw: string) => {
+    // Allow digits and at most one decimal point (e.g. 62.5)
+    const cleaned = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
+    setText(cleaned)
+    if (cleaned === '' || cleaned === '.') {
+      onChange(min)
+      return
+    }
+    const parsed = Number.parseFloat(cleaned)
+    if (Number.isFinite(parsed) && parsed >= min) {
+      onChange(parsed)
+    }
+  }
+
   return (
     <YStack flex={1} gap="$2" testID={testID}>
       <ListCard>
-        <YStack p="$4" gap="$1" accessible accessibilityLabel={`${value}${unit ? ` ${unit}` : ''} ${label}`}>
+        <YStack p="$3.5" gap="$1">
           <XStack items="baseline" gap="$1">
-            <Title numeric testID={`${testID}-value`}>
-              {String(value)}
-            </Title>
+            {editable ? (
+              <TextInput
+                testID={`${testID}-value`}
+                value={text}
+                onChangeText={handleChangeText}
+                onBlur={() => setText(String(value))}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                selectTextOnFocus
+                accessibilityLabel={`${label}${unit ? ` in ${unit}` : ''}`}
+                style={{
+                  minWidth: 56,
+                  flex: 1,
+                  padding: 0,
+                  margin: 0,
+                  color: String(roles.words),
+                  fontFamily: 'BarlowCondensed_700Bold',
+                  fontWeight: '700',
+                  fontSize: TYPE_SCALE.title.size,
+                  lineHeight: TYPE_SCALE.title.lineHeight,
+                  fontVariant: ['tabular-nums'],
+                }}
+              />
+            ) : (
+              <Title numeric testID={`${testID}-value`}>
+                {String(value)}
+              </Title>
+            )}
             {unit ? <Body>{unit}</Body> : null}
           </XStack>
           <Supporting>{label}</Supporting>
@@ -102,13 +153,17 @@ function Stepper({
       <XStack gap="$2">
         <StepButton
           label={`Fewer ${label}`}
-          disabled={value - step < min}
-          onPress={() => onChange(value - step)}
+          disabled={value <= min}
+          onPress={() => applyValue(Math.max(min, value - step))}
           testID={`${testID}-decrement`}
         >
           <Minus size={20} color={roles.words} />
         </StepButton>
-        <StepButton label={`More ${label}`} onPress={() => onChange(value + step)} testID={`${testID}-increment`}>
+        <StepButton
+          label={`More ${label}`}
+          onPress={() => applyValue(value + step)}
+          testID={`${testID}-increment`}
+        >
           <Plus size={20} color={roles.words} />
         </StepButton>
       </XStack>
@@ -130,34 +185,34 @@ function repsLeft(rpe: number): string {
   return `${left} ${left === 1 ? 'rep' : 'reps'} left`
 }
 
-function ChevronRightGlyph() {
-  const roles = useSystemRoles()
-  return (
-    <YStack aria-hidden>
-      <ChevronRight size={18} color={roles.words} />
-    </YStack>
-  )
-}
-
 function SetEditFields({
   sport,
   scheme,
   data,
   onSave,
+  onUnlog,
+  onSkip,
   testID,
 }: {
   sport: Sport | string
   scheme: Scheme
   data: SetEditData
   onSave?: (set: SetEditValue) => void
+  onUnlog?: () => void
+  onSkip?: () => void
   testID: string
 }) {
+  const roles = useSystemRoles()
+  const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   const [reps, setReps] = useState(data.reps)
   const [load, setLoad] = useState(data.load)
   const [rpe, setRpe] = useState(data.rpe)
 
+  const showUnlog = Boolean(data.isLogged && onUnlog)
+  const showSkip = Boolean(!data.isSkipped && onSkip)
+
   return (
-    <>
+    <YStack gap="$3">
       <XStack gap="$3">
         <Stepper value={reps} label="reps" min={1} step={1} onChange={setReps} testID={`${testID}-reps`} />
         <Stepper
@@ -166,6 +221,7 @@ function SetEditFields({
           label="load"
           min={0}
           step={LOAD_STEP}
+          editable
           onChange={setLoad}
           testID={`${testID}-load`}
         />
@@ -173,23 +229,57 @@ function SetEditFields({
 
       {rpe !== null ? (
         <ListCard testID={`${testID}-rpe`}>
-          {/* One tap is one step harder; after 10 it starts again at 1 */}
-          <Pressable
-            testID={`${testID}-rpe-change`}
-            onPress={() => setRpe(rpe >= 10 ? 1 : rpe + 1)}
-            accessibilityRole="button"
-            accessibilityLabel={`RPE ${rpe}, ${repsLeft(rpe)}. Change RPE.`}
-            style={{ ...ROW_PRESS, minHeight: MIN_TOUCH + 4, justifyContent: 'center' }}
-          >
-            <XStack px="$4" gap="$3" items="center" pointerEvents="none">
-              <Overline>RPE</Overline>
-              <Title numeric testID={`${testID}-rpe-value`}>
-                {String(rpe)}
-              </Title>
-              <Supporting flex={1}>{repsLeft(rpe)}</Supporting>
-              <ChevronRightGlyph />
+          <YStack px="$3.5" py="$3" gap="$2">
+            <XStack items="baseline" justify="space-between" gap="$2">
+              <XStack items="baseline" gap="$2">
+                <Overline>RPE</Overline>
+                <Body numeric fontWeight="700" testID={`${testID}-rpe-value`}>
+                  {String(rpe)}
+                </Body>
+              </XStack>
+              <Supporting>{repsLeft(rpe)}</Supporting>
             </XStack>
-          </Pressable>
+            <XStack gap="$1.5" role="radiogroup" accessibilityLabel="Rate of perceived exertion">
+              {RPE_OPTIONS.map((option) => {
+                const selected = rpe === option
+                return (
+                  <Pressable
+                    key={option}
+                    testID={`${testID}-rpe-${option}`}
+                    role="radio"
+                    accessibilityRole="radio"
+                    accessibilityLabel={`RPE ${option}, ${repsLeft(option)}`}
+                    accessibilityState={{ selected }}
+                    aria-checked={selected}
+                    onPress={() => setRpe(option)}
+                    style={({ pressed }): ViewStyle => ({
+                      flex: 1,
+                      minHeight: MIN_TOUCH,
+                      borderRadius: RADIUS_ROLES.control,
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: String(selected ? roles.marker : hairline),
+                      backgroundColor: 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: pressed ? MUTED_OPACITY : 1,
+                      cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+                    })}
+                  >
+                    <Text
+                      fontFamily="$body"
+                      fontSize={TYPE_SCALE.body.size}
+                      fontWeight={selected ? '700' : '500'}
+                      color={selected ? roles.marker : roles.words}
+                      fontVariant="tabular-nums"
+                      selectable={false}
+                    >
+                      {String(option)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </XStack>
+          </YStack>
         </ListCard>
       ) : null}
 
@@ -200,7 +290,18 @@ function SetEditFields({
         scheme={scheme}
         testID={`${testID}-primary`}
       />
-    </>
+
+      {showUnlog || showSkip ? (
+        <XStack items="center" justify="space-between" gap="$3">
+          {showUnlog ? (
+            <TextAction label="Un-log set" onPress={onUnlog} testID={`${testID}-unlog`} />
+          ) : (
+            <YStack />
+          )}
+          {showSkip ? <TextAction label="Skip set" onPress={onSkip} testID={`${testID}-skip`} /> : null}
+        </XStack>
+      ) : null}
+    </YStack>
   )
 }
 
@@ -212,14 +313,28 @@ export interface SetEditSheetProps {
   /** The set being edited. The steppers start from it each time the sheet opens. */
   data: SetEditData
   onSave?: (set: SetEditValue) => void
+  /** Clear a logged set back to unlogged. */
+  onUnlog?: () => void
+  /** Mark this set as skipped. */
+  onSkip?: () => void
   testID: string
 }
 
 /**
- * The Set edit sheet (a `SystemSheet`), to open over Execute. Steppers for
- * reps and load, the RPE row, and one filled button: Save. No Skip Set.
+ * The Set edit sheet (a `SystemSheet`), to open over Execute. Steppers + direct
+ * numeric weight input, inline RPE selector, Save, and quiet Un-log / Skip actions.
  */
-export function SetEditSheet({ sport, scheme, open, onOpenChange, data, onSave, testID }: SetEditSheetProps) {
+export function SetEditSheet({
+  sport,
+  scheme,
+  open,
+  onOpenChange,
+  data,
+  onSave,
+  onUnlog,
+  onSkip,
+  testID,
+}: SetEditSheetProps) {
   const close = () => onOpenChange?.(false)
   return (
     <SystemSheet
@@ -228,7 +343,8 @@ export function SetEditSheet({ sport, scheme, open, onOpenChange, data, onSave, 
       sport={sport}
       scheme={scheme}
       title={data.title}
-      snapPoints={[62]}
+      snapPoints={[56]}
+      keyboardSnapPoints={[82]}
       headerAction={
         <TextAction label="Close" accessibilityLabel="Close set edit" onPress={close} testID={`${testID}-close`} />
       }
@@ -236,11 +352,13 @@ export function SetEditSheet({ sport, scheme, open, onOpenChange, data, onSave, 
     >
       {/* Keyed by the set, so a different set starts from its own values */}
       <SetEditFields
-        key={`${data.title}:${data.reps}:${data.load}:${data.rpe}`}
+        key={`${data.title}:${data.reps}:${data.load}:${data.rpe}:${data.isLogged ? 1 : 0}:${data.isSkipped ? 1 : 0}`}
         sport={sport}
         scheme={scheme}
         data={data}
         onSave={onSave}
+        onUnlog={onUnlog}
+        onSkip={onSkip}
         testID={testID}
       />
     </SystemSheet>
@@ -258,8 +376,7 @@ export interface SetEditScreenProps extends Omit<SetEditSheetProps, 'sport' | 's
 }
 
 /**
- * Set edit (Instrument). A `SystemSheet` on Execute. No court. Steppers for
- * reps and load, and one filled button: Save. No Skip Set.
+ * Set edit (Instrument). A `SystemSheet` on Execute. No court.
  */
 export function SetEditScreen({
   sport = DEFAULT_SPORT,

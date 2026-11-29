@@ -1,10 +1,10 @@
-import React from 'react'
-import { Pressable, ScrollView } from 'react-native'
+import React, { useEffect, useRef } from 'react'
+import { Platform, Pressable, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowRight, Check, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { ExecuteData, ExecuteQueueData } from '../../../lib/workoutScreens'
+import type { ExecuteData, ExecuteQueueData, QueueEntry } from '../../../lib/workoutScreens'
 import {
   Body,
   Caption,
@@ -17,23 +17,134 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ExecuteView } from './ExecuteView'
+import { ReorderableList } from './ReorderableList'
 import { ListCard, MIN_TOUCH, Scrim, ROW_PRESS } from './TrainingParts'
 
 export interface ExecuteQueueOverlayProps {
   data: ExecuteQueueData
   /** Upcoming lifts can be dragged into a new order: show the grips and the hint. */
   reorderable?: boolean
+  /** Dragged an upcoming entry from `fromUpcomingIndex` to `toUpcomingIndex`. */
+  onReorderUpcoming?: (fromUpcomingIndex: number, toUpcomingIndex: number) => void
   onClose?: () => void
   onJump?: (id: string) => void
   testID: string
 }
 
-function QueueDrawer({ data, reorderable = false, onClose, onJump, testID }: ExecuteQueueOverlayProps) {
+function QueueRow({
+  entry,
+  reorderable,
+  selected = false,
+  dragHandleProps,
+  onJump,
+  testID,
+}: {
+  entry: QueueEntry
+  reorderable: boolean
+  selected?: boolean
+  dragHandleProps?: Record<string, unknown>
+  onJump?: (id: string) => void
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  const isCurrent = entry.state === 'current'
+  const isDraggable = entry.state === 'upcoming' && reorderable
+  const Glyph = entry.state === 'done' ? Check : isCurrent ? ArrowRight : null
+
+  return (
+    <ListCard selected={isCurrent || selected} testID={`${testID}-card-${entry.id}`}>
+      <XStack items="center" minH={MIN_TOUCH + 12}>
+        {isDraggable ? (
+          <Pressable
+            testID={`${testID}-grip-${entry.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Reorder ${entry.name}`}
+            accessibilityHint="Drag to reorder"
+            {...dragHandleProps}
+            style={{
+              minWidth: 40,
+              minHeight: MIN_TOUCH + 12,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingLeft: 10,
+              paddingRight: 4,
+              cursor: Platform.OS === 'web' ? 'grab' : 'auto',
+            }}
+          >
+            <YStack aria-hidden pointerEvents="none">
+              <GripVertical size={16} color={roles.words} />
+            </YStack>
+          </Pressable>
+        ) : null}
+        <Pressable
+          testID={`${testID}-item-${entry.id}`}
+          onPress={() => onJump?.(entry.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`${entry.name}, ${entry.meta}`}
+          style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 12, justifyContent: 'center' }}
+        >
+          <XStack pl={isDraggable ? '$2' : '$3'} pr="$3" py="$2" gap="$3" items="center" pointerEvents="none">
+            {!isDraggable ? (
+              <YStack aria-hidden width={18} items="center">
+                {Glyph ? (
+                  <Glyph size={isCurrent ? 18 : 16} color={isCurrent ? roles.marker : roles.words} />
+                ) : null}
+              </YStack>
+            ) : null}
+            <YStack flex={1} gap="$0.5">
+              <Body fontWeight={isCurrent ? '700' : '600'}>{entry.name}</Body>
+              <Supporting numeric>{entry.meta}</Supporting>
+            </YStack>
+          </XStack>
+        </Pressable>
+      </XStack>
+    </ListCard>
+  )
+}
+
+function QueueDrawer({
+  data,
+  reorderable = false,
+  onReorderUpcoming,
+  onClose,
+  onJump,
+  testID,
+}: ExecuteQueueOverlayProps) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
+  const drawerRef = useRef<unknown>(null)
+
+  // Keyboard focus entry, Escape dismissal, and focus restoration on web.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return
+    const previous = document.activeElement as HTMLElement | null
+    const container = drawerRef.current as HTMLElement | null
+    const firstFocusable = container?.querySelector<HTMLElement>(
+      'button, [role="button"], [tabindex]:not([tabindex="-1"])',
+    )
+    firstFocusable?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose?.()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      previous?.focus?.()
+    }
+  }, [onClose])
+
+  const currentIdx = data.entries.findIndex((entry) => entry.state === 'current')
+  const lockedEntries = currentIdx >= 0 ? data.entries.slice(0, currentIdx + 1) : data.entries
+  const upcomingEntries = currentIdx >= 0 ? data.entries.slice(currentIdx + 1) : []
+  const canDragUpcoming = reorderable && upcomingEntries.length > 1
 
   return (
     <YStack
+      ref={drawerRef as never}
       testID={`${testID}-drawer`}
       role="dialog"
       aria-modal
@@ -67,33 +178,28 @@ function QueueDrawer({ data, reorderable = false, onClose, onJump, testID }: Exe
         showsVerticalScrollIndicator={false}
       >
         <YStack gap="$2" testID={`${testID}-list`}>
-          {data.entries.map((entry) => {
-            const isCurrent = entry.state === 'current'
-            const Glyph = entry.state === 'done' ? Check : isCurrent ? ArrowRight : reorderable ? GripVertical : null
-            return (
-              <ListCard key={entry.id} selected={isCurrent} testID={`${testID}-card-${entry.id}`}>
-                <Pressable
-                  testID={`${testID}-item-${entry.id}`}
-                  onPress={() => onJump?.(entry.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${entry.name}, ${entry.meta}`}
-                  style={{ ...ROW_PRESS, minHeight: MIN_TOUCH + 12, justifyContent: 'center' }}
-                >
-                  <XStack px="$3" py="$2" gap="$3" items="center" pointerEvents="none">
-                    <YStack aria-hidden width={18} items="center">
-                      {Glyph ? (
-                        <Glyph size={isCurrent ? 18 : 16} color={isCurrent ? roles.marker : roles.words} />
-                      ) : null}
-                    </YStack>
-                    <YStack flex={1} gap="$0.5">
-                      <Body fontWeight={isCurrent ? '700' : '600'}>{entry.name}</Body>
-                      <Supporting numeric>{entry.meta}</Supporting>
-                    </YStack>
-                  </XStack>
-                </Pressable>
-              </ListCard>
-            )
-          })}
+          {lockedEntries.map((entry) => (
+            <QueueRow key={entry.id} entry={entry} reorderable={false} onJump={onJump} testID={testID} />
+          ))}
+          {upcomingEntries.length > 0 ? (
+            <ReorderableList
+              items={upcomingEntries}
+              keyExtractor={(entry) => entry.id}
+              enabled={canDragUpcoming}
+              onReorder={onReorderUpcoming}
+              testID={`${testID}-upcoming`}
+              renderItem={({ item: entry, isDragging, isDropTarget, dragHandleProps }) => (
+                <QueueRow
+                  entry={entry}
+                  reorderable={reorderable}
+                  selected={isDragging || isDropTarget}
+                  dragHandleProps={dragHandleProps}
+                  onJump={onJump}
+                  testID={testID}
+                />
+              )}
+            />
+          ) : null}
         </YStack>
       </ScrollView>
     </YStack>

@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react'
+import React, { useEffect, useRef, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check } from '@tamagui/lucide-icons'
@@ -64,10 +64,24 @@ export function TrainingScreen({
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
+  const contentRef = useRef<unknown>(null)
+
+  // Block keyboard Tab focus from reaching background controls while a modal overlay is open on web.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return
+    const node = contentRef.current as HTMLElement | null
+    if (!node || typeof node.setAttribute !== 'function') return
+    if (hiddenFromAccessibility) {
+      node.setAttribute('inert', '')
+    } else {
+      node.removeAttribute('inert')
+    }
+  }, [hiddenFromAccessibility])
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
       <YStack
+        ref={contentRef as never}
         flex={1}
         aria-hidden={hiddenFromAccessibility || undefined}
         importantForAccessibility={hiddenFromAccessibility ? 'no-hide-descendants' : 'auto'}

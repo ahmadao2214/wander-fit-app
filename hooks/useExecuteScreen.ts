@@ -9,9 +9,12 @@ import {
   editedSet,
   executeData,
   executeQueueData,
+  exerciseDetailData,
   finishData,
   quickLog,
   setEditData,
+  skippedSet,
+  unloggedSet,
   type FinishData,
 } from '../lib/workoutScreens'
 import { useRestTimer } from './useRestTimer'
@@ -34,11 +37,11 @@ function tap() {
  */
 export function useExecuteScreen(sessionId: string | undefined, navigation: ExecuteNavigation) {
   const execution = useWorkoutExecution(sessionId)
-  const { session, template, queue, warmup, completionAt, updateSet, elapsedSeconds } = execution
+  const { session, template, queue, warmup, completionAt, updateSet, elapsedSecondsNow, cancelPendingSave } = execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
 
-  const [overlay, setOverlay] = useState<'queue' | 'pause' | null>(null)
+  const [overlay, setOverlay] = useState<'queue' | 'pause' | 'info' | null>(null)
   const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
@@ -47,6 +50,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   // The finish summary, frozen at the moment the athlete finished
   const [summary, setSummary] = useState<FinishData | null>(null)
   const [completing, setCompleting] = useState(false)
+  const completingRef = useRef(false)
   // Set once the block's time is up: `null` when the phase isn't known
   const [checkInPhase, setCheckInPhase] = useState<string | null | undefined>(undefined)
 
@@ -70,16 +74,17 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
 
   const showSummary = useCallback(() => {
     if (!template) return
+    cancelPendingSave()
     setSummary(
       finishData({
         workoutName: template.name,
         now: new Date(),
-        elapsedSeconds,
+        elapsedSeconds: elapsedSecondsNow(),
         exercises,
         completions: exercises.map((_, position) => completionAt(position)),
       }),
     )
-  }, [template, elapsedSeconds, exercises, completionAt])
+  }, [template, cancelPendingSave, elapsedSecondsNow, exercises, completionAt])
 
   /** Save and move on; past the last exercise, show the summary. */
   const { next } = execution
@@ -137,6 +142,20 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [sets, updateSet, restAfter],
   )
 
+  const unlogEdit = useCallback(() => {
+    const setIndex = lastEditedSetRef.current
+    updateSet(setIndex, unloggedSet(sets[setIndex]))
+    setEditingSet(null)
+  }, [sets, updateSet])
+
+  const skipEdit = useCallback(() => {
+    const setIndex = lastEditedSetRef.current
+    const data = skippedSet(sets[setIndex])
+    updateSet(setIndex, data)
+    endRest()
+    setEditingSet(null)
+  }, [sets, updateSet, endRest])
+
   const queueData = useMemo(
     () =>
       executeQueueData({
@@ -148,7 +167,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [exercises, queue.position, completionAt, hasWarmup],
   )
 
-  const { goTo } = queue
+  const { goTo, reorder: reorderQueue } = queue
   const onJump = useCallback(
     (id: string) => {
       setOverlay(null)
@@ -159,6 +178,14 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       goTo(position)
     },
     [queueData, hasWarmup, queue.position, endRest, goTo],
+  )
+
+  const onReorderUpcoming = useCallback(
+    (fromUpcomingIndex: number, toUpcomingIndex: number) => {
+      const base = queue.position + 1
+      reorderQueue(base + fromUpcomingIndex, base + toUpcomingIndex)
+    },
+    [queue.position, reorderQueue],
   )
 
   /** Exit pauses: the logged sets are saved and Today offers Resume. */
@@ -173,18 +200,20 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   /** Done on the summary completes the session. */
   const { complete } = execution
   const onDone = useCallback(async () => {
-    if (completing) return
+    if (completing || completingRef.current) return
+    completingRef.current = true
     setCompleting(true)
     const outcome = await complete()
     if (outcome.kind === 'reassessment') {
       setCheckInPhase(outcome.phase)
       setCompleting(false)
+      completingRef.current = false
       return
     }
     navigation.toToday()
   }, [completing, complete, navigation])
 
-  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'execute' =
+  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
     !session || !template
       ? 'loading'
       : summary
@@ -193,14 +222,47 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           ? 'warmup'
           : !exercise
             ? 'empty'
-            : 'execute'
+            : overlay === 'info'
+              ? 'info'
+              : 'execute'
 
+  const upcomingCount = Math.max(0, exercises.length - queue.position - 1)
   const blockWord = phaseWord(checkInPhase)
+
+  /** Android hardware Back: dismiss overlays/sheets first; on Execute open Pause instead of leaving unpaused. */
+  const handleHardwareBack = useCallback((): boolean => {
+    if (editingSet !== null) {
+      setEditingSet(null)
+      return true
+    }
+    if (overlay !== null) {
+      setOverlay(null)
+      return true
+    }
+    if (status === 'execute') {
+      setOverlay('pause')
+      return true
+    }
+    return false
+  }, [editingSet, overlay, status])
 
   return {
     status,
+    handleHardwareBack,
     /** The warm-up before the first lift. */
     warmup,
+    /** Form cues & details for the active lift when tapped from Execute. */
+    info:
+      template && exercise
+        ? {
+            data: exerciseDetailData({
+              workoutName: template.name,
+              exercise,
+              primaryLabel: null,
+            }),
+            onBack: closeOverlay,
+          }
+        : null,
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
@@ -208,12 +270,22 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           busy: moving,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
+          onOpenLiftInfo: () => setOverlay('info'),
           onEditLoad,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
           onSkipRest: endRest,
           onPrimary,
           onNext: () => void goNext(),
-          queue: overlay === 'queue' ? { data: queueData, onClose: closeOverlay, onJump } : null,
+          queue:
+            overlay === 'queue'
+              ? {
+                  data: queueData,
+                  reorderable: upcomingCount > 1,
+                  onReorderUpcoming,
+                  onClose: closeOverlay,
+                  onJump,
+                }
+              : null,
           pause: overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
           setEdit: {
             open: editingSet !== null,
@@ -222,6 +294,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               if (!open) setEditingSet(null)
             },
             onSave: saveEdit,
+            onUnlog: unlogEdit,
+            onSkip: skipEdit,
           },
         }
       : null,

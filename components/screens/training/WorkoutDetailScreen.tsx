@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable } from 'react-native'
+import { Platform, Pressable } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -14,6 +14,7 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { ReorderableList } from './ReorderableList'
 import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
 import type { LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
@@ -45,6 +46,8 @@ export function SessionRow({
   supporting,
   value,
   grip,
+  selected = false,
+  dragHandleProps,
   onPress,
   testID,
 }: {
@@ -52,38 +55,59 @@ export function SessionRow({
   supporting: string
   value?: string
   grip: boolean
+  selected?: boolean
+  dragHandleProps?: Record<string, unknown>
   onPress?: () => void
   testID: string
 }) {
   const roles = useSystemRoles()
   return (
-    <ListCard testID={testID}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`}
-        style={{ ...ROW_PRESS, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
-      >
-        <XStack px="$4" py="$2" gap="$3" items="center" pointerEvents="none">
-          {grip ? (
-            <YStack aria-hidden>
+    <ListCard selected={selected} testID={testID}>
+      <XStack items="center" minH={MIN_TOUCH + 16}>
+        {grip ? (
+          <Pressable
+            testID={`${testID}-grip`}
+            accessibilityRole="button"
+            accessibilityLabel={`Reorder ${title}`}
+            accessibilityHint="Drag to reorder"
+            {...dragHandleProps}
+            style={{
+              minWidth: 40,
+              minHeight: MIN_TOUCH + 16,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingLeft: 12,
+              paddingRight: 4,
+              cursor: Platform.OS === 'web' ? 'grab' : 'auto',
+            }}
+          >
+            <YStack aria-hidden pointerEvents="none">
               <GripVertical size={16} color={roles.words} />
             </YStack>
-          ) : null}
-          <YStack flex={1} gap="$0.5">
-            <Body fontWeight="600">{title}</Body>
-            {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
-          </YStack>
-          {value ? (
-            <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0} testID={`${testID}-value`}>
-              {value}
-            </SectionTitle>
-          ) : null}
-          <YStack aria-hidden>
-            <ChevronRight size={18} color={roles.words} />
-          </YStack>
-        </XStack>
-      </Pressable>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`}
+          style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
+        >
+          <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
+            <YStack flex={1} gap="$0.5">
+              <Body fontWeight="600">{title}</Body>
+              {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
+            </YStack>
+            {value ? (
+              <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0} testID={`${testID}-value`}>
+                {value}
+              </SectionTitle>
+            ) : null}
+            <YStack aria-hidden>
+              <ChevronRight size={18} color={roles.words} />
+            </YStack>
+          </XStack>
+        </Pressable>
+      </XStack>
     </ListCard>
   )
 }
@@ -94,6 +118,8 @@ export interface WorkoutDetailScreenProps {
   data: WorkoutDetailData
   /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
   reorderable?: boolean
+  /** Called when an athlete drags a lift from `fromIndex` to `toIndex`. */
+  onReorder?: (fromIndex: number, toIndex: number) => void
   /** The start request is in flight. */
   starting?: boolean
   onBack?: () => void
@@ -109,6 +135,7 @@ function WorkoutDetailInner({
   scheme,
   data,
   reorderable = false,
+  onReorder,
   starting = false,
   onBack,
   onOpenLift,
@@ -179,17 +206,25 @@ function WorkoutDetailInner({
         {data.warmup ? (
           <SessionRow title="Warmup" supporting={data.warmup.summary} grip={false} testID={`${testID}-warmup`} />
         ) : null}
-        {data.lifts.map((lift) => (
-          <SessionRow
-            key={lift.id}
-            title={lift.name}
-            supporting={lift.note}
-            value={lift.prescription}
-            grip={reorderable}
-            onPress={() => onOpenLift?.(lift)}
-            testID={`${testID}-lift-${lift.id}`}
-          />
-        ))}
+        <ReorderableList
+          items={data.lifts}
+          keyExtractor={(lift) => lift.id}
+          enabled={reorderable}
+          onReorder={onReorder}
+          testID={`${testID}-lifts`}
+          renderItem={({ item: lift, isDragging, isDropTarget, dragHandleProps }) => (
+            <SessionRow
+              title={lift.name}
+              supporting={lift.note}
+              value={lift.prescription}
+              grip={reorderable}
+              selected={isDragging || isDropTarget}
+              dragHandleProps={dragHandleProps}
+              onPress={() => onOpenLift?.(lift)}
+              testID={`${testID}-lift-${lift.id}`}
+            />
+          )}
+        />
       </YStack>
     </TrainingScreen>
   )

@@ -233,7 +233,7 @@ export const SetEditNoWeight: Story = {
   render: () => <SetEditNoWeightStory />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(page.getByTestId('set-edit-load-value')).toHaveTextContent('0'), { timeout: 3000 })
+    await waitFor(() => expect(page.getByTestId('set-edit-load-value')).toHaveValue('0'), { timeout: 3000 })
     expect(page.getByTestId('set-edit-load-decrement')).toHaveAttribute('aria-disabled', 'true')
     assertNoBoard(canvasElement.ownerDocument.body)
   },

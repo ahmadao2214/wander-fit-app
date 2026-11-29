@@ -138,6 +138,10 @@ export interface SetEditData {
   loadUnit: string
   /** 1 to 10, or null to leave the RPE row out. */
   rpe: number | null
+  /** True when the set is currently logged as done. */
+  isLogged?: boolean
+  /** True when the set is currently marked skipped. */
+  isSkipped?: boolean
 }
 
 export interface FinishData {
@@ -540,13 +544,16 @@ export function setEditData(input: {
   const { exercise, sets, setIndex } = input
   const set = sets[setIndex]
   const reps = repsOf(exercise)
-  const logged = set?.completed && !set.skipped
+  const logged = Boolean(set?.completed && !set.skipped)
+  const skipped = Boolean(set?.skipped)
   return {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
-    reps: (logged ? set.repsCompleted ?? set.durationSeconds : undefined) ?? parseReps(reps),
-    load: (logged ? set.weight : plannedLoad(sets.slice(0, setIndex), exercise.targetWeight)) ?? 0,
+    reps: (logged ? set?.repsCompleted ?? set?.durationSeconds : undefined) ?? parseReps(reps),
+    load: (logged ? set?.weight : plannedLoad(sets.slice(0, setIndex), exercise.targetWeight)) ?? 0,
     loadUnit: LOAD_UNIT,
     rpe: set?.rpe ?? 7,
+    isLogged: logged,
+    isSkipped: skipped,
   }
 }
 
@@ -565,6 +572,24 @@ export function editedSet(
   }
 }
 
+/** Clear a previously logged or skipped set back to unlogged. */
+export function unloggedSet(previous: SetData | undefined): SetData {
+  return {
+    ...previous,
+    completed: false,
+    skipped: false,
+  }
+}
+
+/** Mark a set as skipped without logging reps or load. */
+export function skippedSet(previous: SetData | undefined): SetData {
+  return {
+    ...previous,
+    completed: false,
+    skipped: true,
+  }
+}
+
 export function finishData(input: {
   workoutName: string
   now: Date
@@ -578,7 +603,6 @@ export function finishData(input: {
   const completions = input.completions.filter((completion): completion is ExerciseCompletion => completion != null)
   const { setsLogged } = sessionTotals(completions)
   const planned = completions.reduce((total, completion) => total + completion.sets.length, 0)
-  const finished = completions.filter((completion) => completion.completed).length
   const topSet = Math.max(
     0,
     ...completions.flatMap((completion) =>
@@ -586,6 +610,18 @@ export function finishData(input: {
     ),
   )
   const ids = liftIds(exercises)
+  const logged = exercises.map((exercise, index) => {
+    const completion = input.completions[index]
+    const sets = completion?.sets ?? []
+    return {
+      id: ids[index],
+      name: nameOf(exercise),
+      detail: loggedSummary(sets, repsOf(exercise)),
+      done: sets.some((set) => set.completed && !set.skipped),
+    }
+  })
+  // Count matches the logged checkmarks so stat card and Logged list always agree.
+  const exercisesLogged = logged.filter((lift) => lift.done).length
 
   return {
     subtitle: `${input.workoutName} · ${shortDate(input.now)}`,
@@ -594,21 +630,12 @@ export function finishData(input: {
       { value: String(setsLogged), label: setsLogged === 1 ? 'set' : 'sets' },
       topSet > 0
         ? { value: `${topSet} ${LOAD_UNIT}`, label: 'top set' }
-        : { value: `${finished}/${exercises.length}`, label: 'exercises' },
+        : { value: `${exercisesLogged}/${exercises.length}`, label: 'exercises' },
     ],
     message:
       planned > 0 && setsLogged >= planned
         ? 'Every planned set logged.'
         : `${setsLogged} of ${plural(planned, 'planned set', 'planned sets')} logged.`,
-    logged: exercises.map((exercise, index) => {
-      const completion = input.completions[index]
-      const sets = completion?.sets ?? []
-      return {
-        id: ids[index],
-        name: nameOf(exercise),
-        detail: loggedSummary(sets, repsOf(exercise)),
-        done: sets.some((set) => set.completed && !set.skipped),
-      }
-    }),
+    logged,
   }
 }

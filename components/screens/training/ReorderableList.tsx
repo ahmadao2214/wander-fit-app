@@ -1,0 +1,251 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Platform, View } from 'react-native'
+import type { RenderItemParams } from 'react-native-draggable-flatlist'
+import { YStack } from 'tamagui'
+
+function loadNativeDraggable(): {
+  DraggableFlatList: typeof import('react-native-draggable-flatlist').default
+  ScaleDecorator: typeof import('react-native-draggable-flatlist').ScaleDecorator
+  GestureHandlerRootView: typeof import('react-native-gesture-handler').GestureHandlerRootView
+} | null {
+  if (Platform.OS === 'web' || process.env.JEST_WORKER_ID) return null
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const draggable = require('react-native-draggable-flatlist')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const gesture = require('react-native-gesture-handler')
+    return {
+      DraggableFlatList: draggable.default,
+      ScaleDecorator: draggable.ScaleDecorator,
+      GestureHandlerRootView: gesture.GestureHandlerRootView,
+    }
+  } catch {
+    return null
+  }
+}
+
+export interface ReorderableItemRenderParams<T> {
+  item: T
+  index: number
+  isDragging: boolean
+  isDropTarget: boolean
+  dragHandleProps: Record<string, unknown>
+}
+
+export interface ReorderableListProps<T> {
+  items: readonly T[]
+  keyExtractor: (item: T) => string
+  enabled: boolean
+  onReorder?: (fromIndex: number, toIndex: number) => void
+  renderItem: (params: ReorderableItemRenderParams<T>) => React.ReactNode
+  gap?: number
+  testID?: string
+}
+
+/**
+ * Cross-platform drag-to-reorder list:
+ * - Native (iOS / Android): `DraggableFlatList` + `ScaleDecorator` driven by the grip handle.
+ * - Web: pointer-event drag on the grip handle (plus HTML5 drag fallback) tracking row rects
+ *   live so dragging a grip handle onto another row genuinely reorders the list.
+ */
+export function ReorderableList<T>({
+  items,
+  keyExtractor,
+  enabled,
+  onReorder,
+  renderItem,
+  gap = 8,
+  testID,
+}: ReorderableListProps<T>) {
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null)
+  const rowRefs = useRef<Array<unknown>>([])
+  const draggingRef = useRef<number | null>(null)
+  const hoverRef = useRef<number | null>(null)
+
+  const commitReorder = useCallback(
+    (from: number, to: number) => {
+      if (from !== to && from >= 0 && to >= 0 && from < items.length && to < items.length) {
+        onReorder?.(from, to)
+      }
+    },
+    [items.length, onReorder],
+  )
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || draggingIndex === null) return
+
+    const resolveTargetIndex = (clientY: number): number => {
+      let target = draggingRef.current ?? 0
+      for (let i = 0; i < items.length; i++) {
+        const node = rowRefs.current[i]
+        if (node && typeof (node as HTMLElement).getBoundingClientRect === 'function') {
+          const rect = (node as HTMLElement).getBoundingClientRect()
+          const mid = rect.top + rect.height / 2
+          if (clientY >= rect.top && clientY <= rect.bottom) {
+            return i
+          }
+          if (clientY > mid) {
+            target = i
+          }
+        }
+      }
+      return target
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const nextTarget = resolveTargetIndex(event.clientY)
+      hoverRef.current = nextTarget
+      setHoverIndex(nextTarget)
+    }
+
+    const finishDrag = (event?: PointerEvent) => {
+      const from = draggingRef.current
+      const to = event ? resolveTargetIndex(event.clientY) : hoverRef.current
+      draggingRef.current = null
+      hoverRef.current = null
+      setDraggingIndex(null)
+      setHoverIndex(null)
+      if (from !== null && to !== null && from !== to) {
+        commitReorder(from, to)
+      }
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', finishDrag)
+    window.addEventListener('pointercancel', finishDrag)
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', finishDrag)
+      window.removeEventListener('pointercancel', finishDrag)
+    }
+  }, [draggingIndex, items.length, commitReorder])
+
+  if (!enabled || items.length < 2) {
+    return (
+      <YStack gap={gap} testID={testID}>
+        {items.map((item, index) => (
+          <React.Fragment key={keyExtractor(item)}>
+            {renderItem({
+              item,
+              index,
+              isDragging: false,
+              isDropTarget: false,
+              dragHandleProps: {},
+            })}
+          </React.Fragment>
+        ))}
+      </YStack>
+    )
+  }
+
+  const nativeDraggable = loadNativeDraggable()
+  if (nativeDraggable) {
+    const { DraggableFlatList, ScaleDecorator, GestureHandlerRootView } = nativeDraggable
+    return (
+      <GestureHandlerRootView>
+        <View testID={testID}>
+          <DraggableFlatList<T>
+            data={[...items]}
+            keyExtractor={keyExtractor}
+            scrollEnabled={false}
+            activationDistance={8}
+            onDragEnd={({ from, to }) => commitReorder(from, to)}
+            ItemSeparatorComponent={() => <View style={{ height: gap }} />}
+            renderItem={({ item, getIndex, drag, isActive }: RenderItemParams<T>) => {
+              const index = getIndex() ?? 0
+              return (
+                <ScaleDecorator activeScale={1.02}>
+                  {renderItem({
+                    item,
+                    index,
+                    isDragging: isActive,
+                    isDropTarget: false,
+                    dragHandleProps: {
+                      onLongPress: drag,
+                      onPressIn: drag,
+                      delayLongPress: 120,
+                    },
+                  })}
+                </ScaleDecorator>
+              )
+            }}
+          />
+        </View>
+      </GestureHandlerRootView>
+    )
+  }
+
+  return (
+    <YStack gap={gap} testID={testID}>
+      {items.map((item, index) => {
+        const isDragging = draggingIndex === index
+        const isDropTarget = draggingIndex !== null && hoverIndex === index && draggingIndex !== index
+        const webRowProps = {
+          onDragOver: (event: { preventDefault: () => void }) => {
+            event.preventDefault()
+            hoverRef.current = index
+            setHoverIndex(index)
+          },
+          onDrop: (event: { preventDefault: () => void }) => {
+            event.preventDefault()
+            const from = draggingRef.current
+            draggingRef.current = null
+            hoverRef.current = null
+            setDraggingIndex(null)
+            setHoverIndex(null)
+            if (from !== null && from !== index) {
+              commitReorder(from, index)
+            }
+          },
+        } as Record<string, unknown>
+
+        const dragHandleProps: Record<string, unknown> = {
+          draggable: true,
+          onPointerDown: (event: { preventDefault?: () => void; stopPropagation?: () => void }) => {
+            event.preventDefault?.()
+            event.stopPropagation?.()
+            draggingRef.current = index
+            hoverRef.current = index
+            setDraggingIndex(index)
+            setHoverIndex(index)
+          },
+          onDragStart: () => {
+            draggingRef.current = index
+            hoverRef.current = index
+            setDraggingIndex(index)
+            setHoverIndex(index)
+          },
+          onDragEnd: () => {
+            draggingRef.current = null
+            hoverRef.current = null
+            setDraggingIndex(null)
+            setHoverIndex(null)
+          },
+        }
+
+        return (
+          <View
+            key={keyExtractor(item)}
+            ref={(node) => {
+              rowRefs.current[index] = node
+            }}
+            {...webRowProps}
+            style={{
+              opacity: isDragging ? 0.6 : 1,
+              transform: isDragging ? [{ scale: 1.01 }] : undefined,
+            }}
+          >
+            {renderItem({
+              item,
+              index,
+              isDragging,
+              isDropTarget,
+              dragHandleProps,
+            })}
+          </View>
+        )
+      })}
+    </YStack>
+  )
+}
