@@ -113,7 +113,7 @@ function Stepper({
   }
 
   return (
-    <YStack flex={1} gap="$2" testID={testID}>
+    <YStack flex={1} minW={0} style={{ flexBasis: 0 }} gap="$2" testID={testID}>
       <ListCard>
         <YStack p="$3.5" gap="$1">
           <XStack items="baseline" gap="$1">
@@ -128,7 +128,8 @@ function Stepper({
                 selectTextOnFocus
                 accessibilityLabel={`${label}${unit ? ` in ${unit}` : ''}`}
                 style={{
-                  minWidth: 56,
+                  minWidth: 0,
+                  width: Platform.OS === 'web' ? 0 : undefined,
                   flex: 1,
                   padding: 0,
                   margin: 0,

@@ -33,9 +33,15 @@ export interface WarmupScreenProps {
 
 const PHASE_LABELS: Record<string, string> = {
   foam_roll: 'Roll & Release',
+  foam_rolling: 'Foam Rolling',
   mobility: 'Mobility',
   activation: 'Activation',
+  core_isometric: 'Core Isometric',
+  core_dynamic: 'Core Dynamic',
+  walking_drills: 'Walking Drills',
   dynamic: 'Dynamic Prep',
+  dynamic_stretching: 'Dynamic Stretching',
+  plyometric: 'Plyometric',
   cns: 'CNS Primer',
 }
 
