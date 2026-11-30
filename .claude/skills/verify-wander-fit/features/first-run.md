@@ -5,11 +5,15 @@ A signed-out athlete opens the app on the First Run (the redesign: `components/s
 ## Sub-features
 
 - `first-run-promise`: a cleared browser opens on the splash (`AsraFit`, `Let's build your plan for this season.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.
-- `first-run-intake`: `What sport are you training for?` (`1 of 5`); Basketball; `When is your first game?` and No set season; Mon/Wed/Fri preselected (`3 sessions a week`, `Mon / Wed / Fri`); `Tell us about your training`: Performance and New to training, then `See your play`.
-- `first-run-reveal`: `Basketball plan` (`5 of 5`), `Open season` for no set season, the phases as the words `Build`, `Train`, `Sharpen`, and `3 days / week`. It never states a season length or a price.
-- `first-run-save`: the sheet has no skip; it opens on Google, Apple (only with `EXPO_PUBLIC_APPLE_SIGN_IN=1`) and email. Email, then first name and password, then Clerk's code `424242` create the account and save the program.
+- `first-run-intake`: persistent 44pt Broadcast Scorebug (`1/5`..`4/5` -> `FINAL`) fills live across `What sport are you training for?`, `When is your first game?` (calendar + No set season), `Which days can you train?` (Mon/Wed/Fri preselected), and `Tell us about your training` (age group + experience), following device light/dark scheme.
+- `first-run-reveal`: `Basketball plan` (`FINAL`), `Open season` for no set season, the play board without the retired Lottie ball, the phases `Build`, `Train`, `Sharpen`, and `3 days / week`. It never states a fabricated season length or price.
+- `first-run-save`: the sheet has no skip; it offers Google, optional Apple, and email code (`Send code`, falling back to first name + password only if Clerk requires a password), then Clerk's 6-digit code `424242` creates the account and saves the program.
 - `first-run-program`: the save lands on the Program tab: `Up next · <day>` for Day 1 under the same phase bar, and no warm-up.
 - `first-run-inspect`: after Maestro passes, `persona inspect` must show `intakeCompleted`, `hasProgram`, GPP week 1 day 1 and `firstLaunchRecorded: true`.
+
+## How to get to it (user POV)
+
+Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, select age group and training experience, tap `See your play`, then tap `Save my plan` and complete Email code or Google sign-up.
 
 ## Driving it with Maestro
 

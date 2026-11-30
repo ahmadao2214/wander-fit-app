@@ -204,7 +204,7 @@ export function RatingFeedbackSheet({
             testID="rating-submit-button"
             size="$5"
             bg="$primary"
-            color="white"
+            color="$background"
             fontFamily="$body"
             fontWeight="700"
             rounded="$4"

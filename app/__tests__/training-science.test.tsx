@@ -1,5 +1,6 @@
 import React from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { BackHandler } from 'react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -132,6 +133,35 @@ describe('TrainingSciencePage', () => {
     const { getByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-numbers-row'))
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(/^Say your back squat 1RM is 135 lb\./)
+  })
+
+  it('handles Android hardware Back to close Understanding your numbers in place', () => {
+    const listeners: Array<() => boolean | null | undefined> = []
+    const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+      const fn = handler as unknown as () => boolean | null | undefined
+      listeners.push(fn)
+      return {
+        remove: () => {
+          const idx = listeners.indexOf(fn)
+          if (idx >= 0) listeners.splice(idx, 1)
+        },
+      }
+    })
+    try {
+      const { getByTestId, queryByTestId } = renderPage()
+      fireEvent.press(getByTestId('training-science-numbers-row'))
+      expect(queryByTestId('training-science')).toBeNull()
+      expect(listeners).toHaveLength(1)
+      let handled: boolean | null | undefined = false
+      act(() => {
+        handled = listeners[0]()
+      })
+      expect(handled).toBe(true)
+      expect(getByTestId('training-science')).toBeTruthy()
+      expect(mockBack).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('goes back to Profile', () => {

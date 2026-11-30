@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { BackHandler } from 'react-native'
 import { useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
 import { TrainingScienceScreen } from '../../../components/screens/record/TrainingScienceScreen'
@@ -14,6 +15,16 @@ export default function TrainingSciencePage() {
   const router = useRouter()
   const screen = useTrainingScienceScreen()
   const [showNumbers, setShowNumbers] = useState(false)
+
+  // Android hardware Back inside Understanding your numbers returns to Training Science.
+  useEffect(() => {
+    if (!showNumbers) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowNumbers(false)
+      return true
+    })
+    return () => sub.remove()
+  }, [showNumbers])
 
   if (screen.loading) {
     return <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="training-science-loading" />

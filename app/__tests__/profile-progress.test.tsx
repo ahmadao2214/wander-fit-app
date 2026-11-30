@@ -56,6 +56,27 @@ jest.mock('../../components/SignOutButton', () => ({
   useSignOutFollow: () => {},
 }))
 
+jest.mock('../../components/feedback/RatingFeedbackSheet', () => ({
+  RatingFeedbackSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="rating-sheet-open">Rating open</Text> : null
+  },
+}))
+
+jest.mock('../../components/feedback/BugReportSheet', () => ({
+  BugReportSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="bug-sheet-open">Bug open</Text> : null
+  },
+}))
+
+jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
+  FeatureRequestSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="feature-sheet-open">Feature open</Text> : null
+  },
+}))
+
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
@@ -155,11 +176,20 @@ describe('Profile', () => {
     expect(getByTestId('profile-max-trap_bar_deadlift-value')).toHaveTextContent('235')
   })
 
-  it('leaves Feedback and App settings off: this branch has no logic behind them', () => {
-    const { queryByText, queryByTestId } = renderProfile()
-    expect(queryByTestId('profile-feedback')).toBeNull()
-    expect(queryByTestId('profile-settings')).toBeNull()
-    expect(queryByText('App settings')).toBeNull()
+  it('opens App settings and each Feedback sheet from Profile', () => {
+    const { getByTestId, queryByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-app-settings'))
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/settings')
+
+    expect(queryByTestId('rating-sheet-open')).toBeNull()
+    fireEvent.press(getByTestId('profile-feedback-rate'))
+    expect(getByTestId('rating-sheet-open')).toBeTruthy()
+
+    fireEvent.press(getByTestId('profile-feedback-bug'))
+    expect(getByTestId('bug-sheet-open')).toBeTruthy()
+
+    fireEvent.press(getByTestId('profile-feedback-feature'))
+    expect(getByTestId('feature-sheet-open')).toBeTruthy()
   })
 
   it('opens Training Science', () => {

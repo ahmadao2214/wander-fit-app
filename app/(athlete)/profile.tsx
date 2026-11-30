@@ -1,23 +1,22 @@
+import { useState } from 'react'
 import { Platform } from 'react-native'
-import { useRouter } from 'expo-router'
+import { type Href, useRouter } from 'expo-router'
+import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
-import { ProfileScreen } from '../../components/screens/record/ProfileScreen'
+import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
 import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
 import { useProfileScreen } from '../../hooks/useProfileScreen'
 
 /**
  * Profile tab: the athlete's facts, the three core-lift maxes (each opens the
- * Max sheet), Training Science, and Sign out.
- *
- * Feedback and App settings are in the story but have no logic on this
- * branch, so ProfileScreen leaves those groups off (no handler passed).
- * `hostTabBar`: the tab layout still draws the tab bar until slice 3 swaps it.
+ * Max sheet), Training Science, Feedback & support, App settings, and Sign out.
  */
 export default function ProfilePage() {
   const router = useRouter()
   const screen = useProfileScreen()
   const signOut = useSignOut()
+  const [feedbackOpen, setFeedbackOpen] = useState<ProfileFeedback | null>(null)
   // The Maestro sign-in flow opens /profile#sign-out and needs the control in view
   useSignOutFollow(() =>
     Platform.OS === 'web' ? document.querySelector<HTMLElement>('[data-testid="profile-sign-out"]') : null,
@@ -38,25 +37,58 @@ export default function ProfilePage() {
       maxes={screen.maxes}
       onEditMax={screen.editMax}
       onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
+      onOpenFeedback={(which) => setFeedbackOpen(which)}
+      onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
       onSignOut={signOut}
       overlay={
-        sheet ? (
-          <MaxSheet
-            open={sheet.open}
-            onOpenChange={(open) => {
-              if (!open) screen.closeSheet()
-            }}
-            sport={screen.sport}
-            scheme={screen.scheme}
-            lift={sheet.lift}
-            value={sheet.value}
-            onChangeValue={screen.setDraft}
-            onSave={screen.saveMax}
-            lastTestedLabel={sheet.lastTestedLabel}
-            saving={sheet.saving}
-            error={sheet.error}
-          />
-        ) : null
+        <>
+          {sheet ? (
+            <MaxSheet
+              open={sheet.open}
+              onOpenChange={(open) => {
+                if (!open) screen.closeSheet()
+              }}
+              sport={screen.sport}
+              scheme={screen.scheme}
+              lift={sheet.lift}
+              value={sheet.value}
+              onChangeValue={screen.setDraft}
+              onSave={screen.saveMax}
+              lastTestedLabel={sheet.lastTestedLabel}
+              saving={sheet.saving}
+              error={sheet.error}
+            />
+          ) : null}
+          {feedbackOpen === 'rate' ? (
+            <RatingFeedbackSheet
+              open
+              onOpenChange={(open) => {
+                if (!open) setFeedbackOpen(null)
+              }}
+              trigger="profile_manual"
+              screenRoute="/(athlete)/profile"
+            />
+          ) : null}
+          {feedbackOpen === 'bug' ? (
+            <BugReportSheet
+              open
+              onOpenChange={(open) => {
+                if (!open) setFeedbackOpen(null)
+              }}
+              source="profile"
+              screenRoute="/(athlete)/profile"
+            />
+          ) : null}
+          {feedbackOpen === 'feature' ? (
+            <FeatureRequestSheet
+              open
+              onOpenChange={(open) => {
+                if (!open) setFeedbackOpen(null)
+              }}
+              screenRoute="/(athlete)/profile"
+            />
+          ) : null}
+        </>
       }
     />
   )

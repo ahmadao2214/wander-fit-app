@@ -81,19 +81,20 @@ url: ${VERIFY_URL}
 - tapOn:
     id: save-plan-email-input
 - inputText: ${PERSONA_EMAIL}
-- tapOn: "Continue with email"
-- extendedWaitUntil:
-    visible:
-      id: save-plan-name
-    timeout: 10000
-- tapOn:
-    id: save-plan-name
-- inputText: "Verify Athlete"
-- tapOn:
-    id: save-plan-password
-- inputText: ${PERSONA_PASSWORD}
-- takeScreenshot: 08-account
-- tapOn: "Create account"
+- tapOn: "Send code"
+- runFlow:
+    when:
+      visible:
+        id: save-plan-name
+    commands:
+      - tapOn:
+          id: save-plan-name
+      - inputText: "Verify Athlete"
+      - tapOn:
+          id: save-plan-password
+      - inputText: ${PERSONA_PASSWORD}
+      - takeScreenshot: 08-account
+      - tapOn: "Create account"
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000

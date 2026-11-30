@@ -42,7 +42,7 @@ const PHASE_LABELS: Record<string, string> = {
 function formatPhaseLabel(phase?: string): string | null {
   if (!phase) return null
   if (PHASE_LABELS[phase]) return PHASE_LABELS[phase]
-  return phase.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return phase.replace(/[_-]+/g, ' ')
 }
 
 function formatStepPrescription(step: Pick<WarmupStep, 'sets' | 'reps'>): string {

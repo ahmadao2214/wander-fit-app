@@ -1,27 +1,12 @@
 import React from 'react'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
-import { boardSpecFor } from '../../../lib/sportBoards'
-import { resolveSportSlug, sportTheme, type Scheme, type Sport, type SportSlug } from '../../../lib/sportTokens'
+import { seasonCellLabel, seasonCellValue, shortSportName } from '../../../lib/firstRunScorebug'
+import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { AgeGroup } from '../../../types'
 import { DIVIDER_OPACITY, MUTED_OPACITY, hexWithAlpha, useSystemRoles } from '../../system'
 
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
-const LAST_TWO_WEEKS_DAYS = 14
-const DAY_MS = 24 * 60 * 60 * 1000
-
-const SHORT_SPORT_LABELS: Partial<Record<SportSlug, string>> = {
-  'track-sprints-jumps': 'TRACK',
-  'track-distance': 'TRACK',
-  'cross-country': 'XC',
-  'field-hockey': 'F. HOCKEY',
-  'ice-hockey': 'HOCKEY',
-  'ultimate-frisbee': 'ULTIMATE',
-  'martial-arts': 'MARTIAL',
-  'general-fitness': 'FITNESS',
-  cheerleading: 'CHEER',
-  weightlifting: 'LIFTING',
-}
 
 export interface FirstRunScorebugSummary {
   /** Local ISO YYYY-MM-DD when a season date is picked, `null` for open season, `undefined` before Step 2. */
@@ -41,30 +26,6 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   totalSteps?: number
   testID?: string
   stepTestID?: string
-}
-
-function shortSportName(slug: SportSlug): string {
-  return SHORT_SPORT_LABELS[slug] ?? boardSpecFor(slug).name.toUpperCase()
-}
-
-function seasonCellLabel(slug: SportSlug): string {
-  if (slug === 'general-fitness') return 'FINISH'
-  const firstEvent = boardSpecFor(slug).firstEvent
-  return firstEvent.replace(/^First\s+/i, '1ST ').toUpperCase()
-}
-
-function seasonCellValue(seasonStart: string | null | undefined, step: number, now: Date): string {
-  if (typeof seasonStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(seasonStart)) {
-    const [y, m, d] = seasonStart.split('-').map(Number)
-    const targetUtc = Date.UTC(y, m - 1, d)
-    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-    const days = Math.max(1, Math.round((targetUtc - todayUtc) / DAY_MS))
-    if (days <= LAST_TWO_WEEKS_DAYS) return `${days} ${days === 1 ? 'DAY' : 'DAYS'}`
-    const weeks = Math.max(1, Math.round(days / 7))
-    return `${weeks} ${weeks === 1 ? 'WK' : 'WKS'}`
-  }
-  if (seasonStart === null && step >= 2) return 'OPEN'
-  return '—'
 }
 
 /**
@@ -193,9 +154,9 @@ export function FirstRunScorebug({
           <Text
             fontFamily="$display"
             fontWeight="700"
-            fontSize={11}
-            lineHeight={13}
-            letterSpacing={0.6}
+            fontSize={12}
+            lineHeight={14}
+            letterSpacing={0.5}
             color={cell.active ? roles.marker : roles.words}
             opacity={cell.active ? 1 : MUTED_OPACITY}
             numberOfLines={1}

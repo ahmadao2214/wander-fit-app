@@ -68,7 +68,13 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 
 function renderSession(session: any) {
   mockSession = session
-  return render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+  const result = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+  // A session with no main sets logged yet opens on Warm-up; skip past it to test execution order
+  const skipWarmup = result.queryByTestId('warmup-skip')
+  if (skipWarmup) {
+    fireEvent.press(skipWarmup)
+  }
+  return result
 }
 
 describe('Workout execution after reordering', () => {

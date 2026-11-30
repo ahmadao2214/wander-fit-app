@@ -1,25 +1,27 @@
 # Reassessment: the end-of-block check-in
 
-When a block's time runs out, `advanceToNextDay` sets `reassessmentPendingForPhase` and the athlete gets a check-in before the next block. The check-in tells the truth about the block (design audit F04, approved 2026-11-14): a block that ended is not the same as a block that was finished, and the athlete chooses what comes next.
+When a block's time runs out, `advanceToNextDay` sets `reassessmentPendingForPhase` and the athlete gets a check-in before the next block. The check-in tells the truth about the block (design audit F04): a block that ended is not the same as a block that was finished, and the athlete chooses what comes next.
 
-## Behavior
+## Sub-features
 
-Three steps, on the redesign screens in `components/screens/record/` (SPEC.md slice 6). `hooks/useReassessment.ts` turns the Convex data into their props; the mapping is `lib/reassessmentFlow.ts`. Every step sends the athlete to Today when no check-in is pending. The answers travel between steps as route params; a step opened without them goes back to step 1.
+- `reassessment-entry`: Today shows "Your Build block is over" (the phase as a word: Build, Train or Sharpen) with a **Check in** button while a check-in is pending; Today, Workout detail, and Execute all link to `/(reassessment)/celebration`.
+- `reassessment-check-in`: Step 1 (`/(reassessment)/celebration`, `CheckInScreen`, `check-in`) asks "How did Build feel?" with required effort (`check-in-effort-*`) and energy (`check-in-energy-*`) choices and optional notes.
+- `reassessment-maxes`: Step 2 (`/(reassessment)/maxes`, `ReassessmentMaxesScreen`, `reassessment-maxes`) shows the three core lifts ("No max yet" when empty); **Continue** saves only changed lifts via `setMultipleMaxes`, **Skip, keep current maxes** saves nothing.
+- `reassessment-results`: Step 3 (`/(reassessment)/results`, `ReassessmentScreen`, `reassessment`) states the truthful outcome ("Build complete" only if all planned sessions were completed; otherwise "Your Build block is over"), offers **Move on to Train** (`reassessment-next-move-on`) or **Repeat Build** (`reassessment-next-repeat`), saves via `completeReassessment`, draws the chosen leg on `<SportBoard variant="nextLeg" />`, and offers **Go to Today** (`reassessment-done`).
 
-- **Today** shows "Your Build block is over" (the phase as a word: Build, Train or Sharpen) with a **Check in** button while a check-in is pending. The prompt after the last workout of a block says the same, with no trophy. Today, the workout screen and Execute all link to `/(reassessment)/celebration`.
-- **Step 1, Check-in** (`/(reassessment)/celebration`, `CheckInScreen`, root testID `check-in`): "How did Build feel?", "Week 4 of 4 is done.", effort (`check-in-effort-<too-easy|just-right|challenging|too-hard>`) and energy (`check-in-energy-<low|moderate|high>`), both required, and optional notes. Saves nothing. The old recap screen is gone; its count moved to step 3.
-- **Step 2, Maxes** (`/(reassessment)/maxes`, `ReassessmentMaxesScreen`, root testID `reassessment-maxes`): the three core lifts filled with the athlete's current 1RM. A lift with no max reads "No max yet" and may stay empty. **Continue** saves only the lifts that changed (`setMultipleMaxes`); **Skip, keep current maxes** saves nothing. A failed save says so and stays.
-- **Step 3, Result and choice** (`/(reassessment)/results`, `ReassessmentScreen`, root testID `reassessment`): the result in words. Only a block with every planned session done is titled "Build complete" with "You finished Build"; otherwise "Your Build block is over". Then **Move on to Train** (`reassessment-next-move-on`, chosen to start) or **Repeat Build** (`reassessment-next-repeat`). The confirm button (`reassessment-confirm`) says what happens: "Confirm & start Train" or "Confirm & repeat Build". Confirming saves (`completeReassessment`), then draws the chosen leg on this screen's board (`SportBoard` variant `nextLeg`, read aloud as "moved to Train") and the button becomes **Go to Today** (`reassessment-done`). Nothing leaves on a timer. A failed save says "That didn't save." and the play stays still.
-- **Backend:** `completeReassessment` takes `decision` (`move_on` by default, for older app versions). Repeat keeps the phase, resets to week 1 day 1, starts a new block date, unlocks nothing and never raises the skill level. The check-in record stores `reassessmentDecision`. Session counts only include the current block, so a repeated block starts from zero.
+## How to get to it (user POV)
 
-## Web flow
+When a training block ends, tap **Check in** from the banner on Today (or from the end-of-block finish prompt), answer effort and energy, update or skip 1RM maxes, then confirm **Move on** or **Repeat** and tap **Go to Today**.
 
-`node scripts/verify/run.mjs all reassessment` runs `.maestro/web/reassessment.yaml` with a `phase-end` persona: a GPP block that ran its full length with no sessions logged and the check-in pending. It opens the check-in from Today, answers "Just right" and "Moderate", skips maxes, checks the result says "Your Build block is over" and "0 of …" with no congratulations, chooses Repeat Build, confirms, waits for Go to Today, and checks Today is back at Build W1 D1 with no check-in banner. Screenshots: `01-today-check-in`, `02-check-in`, `03-result`, `04-next-leg`, `05-today-repeated`.
+## Driving it with Maestro
 
-## Unit coverage
+Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and the E2E deployment runs current functions (`node scripts/verify/run.mjs deploy`).
 
-- `lib/__tests__/reassessmentFlow.test.ts`: answers to mutation values and route params, the pending block in phase words, the skill raise, the result wording, the choice copy and legs, and which maxes save.
-- `lib/__tests__/reassessment.test.ts`: the older recap wording helpers (no screen uses them now).
-- `convex/__tests__/reassessmentDecision.test.ts`: Move on and Repeat against the real mutation, the per-block session count, and the default for older clients.
-- `components/screens/record/__tests__/HistoryReassessment.test.tsx`: the three screens on both schemes, their real-data states (phase words, no max yet, saving, failed save, saved choice).
-- `app/__tests__/reassessment-screens.test.tsx`: the three routes through `hooks/useReassessment.ts` with mocked Convex: loading, redirects, saving only changed maxes, Move on and Repeat saves, the draw after the save, and a failed save.
+- `node scripts/verify/run.mjs all reassessment` runs `.maestro/web/reassessment.yaml` with a `phase-end` persona (a GPP block that ran its full length with no sessions logged and check-in pending).
+- It opens Check-in from Today, answers "Just right" and "Moderate", skips maxes, checks "Your Build block is over" and "0 of …" with no congratulations, chooses Repeat Build, confirms, waits for Go to Today, and checks Today is back at Build W1 D1 with no check-in banner.
+- Screenshots: `01-today-check-in`, `02-check-in`, `03-result`, `04-next-leg`, `05-today-repeated`.
+
+## Gotchas
+
+- `hooks/useReassessment.ts` gates the `notPending` redirect behind `useIsFocused()` so mounted background stack steps (`celebration`, `maxes`) never hijack navigation away from Step 3 while the next-leg board draws.
+- Unit coverage lives in `lib/__tests__/reassessmentFlow.test.ts`, `convex/__tests__/reassessmentDecision.test.ts`, `components/screens/record/__tests__/HistoryReassessment.test.tsx`, and `app/__tests__/reassessment-screens.test.tsx`.

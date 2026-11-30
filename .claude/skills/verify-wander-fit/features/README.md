@@ -27,13 +27,21 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 
 ## Features
 
+- [App settings](./app-settings.md) covers opening App settings from Profile, unit/theme/rest preferences, and verifying they persist.
+- [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
+- [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
+- [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
+- [History](./history.md) covers a persona with completed GPP sessions seeing them listed on the History tab with progress stats.
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator.
-- [Native workout reorder](./workout-reorder.md) covers changed ordered keys in the patched draggable list; authenticated runtime proof remains pending.
-- [Workout no auto-advance](./workout-no-auto-advance.md) covers finishing an exercise's last set without the screen moving on until Next; simulator run pending.
+- [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
+- [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
+- [Reassessment](./reassessment.md) covers the end-of-block 3-step check-in, max updates, and Move on / Repeat choice with the next-leg board draw.
+- [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week.
+- [Settings legal](./settings-legal.md) covers legal documents and account deletion controls in App settings.
+- [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.
+- [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.
+- [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the scorebug, the week schedule with Move on unlocked days, month selection, and the system tab bar.
 - [Workout exit and resume](./workout-exit-resume.md) covers X → Exit pausing the session so Today offers Resume with the logged sets intact, and Discard as its own confirmed choice.
-
-- [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in to Today, and signing out from Profile.
-- [First Run](./first-run.md) covers a signed-out athlete answering the intake, seeing the reveal, creating the account with the program, and starting Day 1's warm-up, checked with `persona inspect`.
-- [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the scorebug, the week schedule, and the system tab bar.
-- [History](./history.md) covers a persona with one completed GPP session seeing it listed on the History tab.
-- [Profile](./profile.md) covers the redesign Profile: the name, the three core maxes, the Max sheet, and Training Science with Understanding your numbers in place.
+- [Workout log and finish](./workout-log-finish.md) covers starting a workout, the redesigned warm-up screen, logging and editing sets, lift info cues, and finishing cleanly back to Today.
+- [Workout loop](./workout-loop.md) covers completing a full multi-exercise workout loop end to end (nightly suite).
+- [Workout no auto-advance](./workout-no-auto-advance.md) covers finishing an exercise's last set without the screen moving on until Next.

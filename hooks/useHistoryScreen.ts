@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { HistoryWeek } from '../components/screens/record/HistoryScreen'
@@ -22,8 +23,9 @@ export function useHistoryScreen() {
   // The athlete's local day, so weeks follow their calendar
   const today = useCurrentDate()
 
+  const progressArgs = useMemo(() => (user ? localDayArgs(today) : 'skip'), [user, today])
   const sessions = useQuery(api.gppWorkoutSessions.getHistory, user ? {} : 'skip')
-  const progress = useQuery(api.userPrograms.getProgressSummary, user ? localDayArgs(today) : 'skip')
+  const progress = useQuery(api.userPrograms.getProgressSummary, progressArgs)
 
   let state: HistoryScreenState
   if (authLoading || sessions === undefined || progress === undefined) {
