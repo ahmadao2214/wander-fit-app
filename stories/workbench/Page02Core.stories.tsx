@@ -13,6 +13,7 @@ import {
   SetEditScreen,
   TodayPausedScreen,
   TodayScreen,
+  WarmupScreen,
   WorkoutDetailScreen,
   WorkoutReviewScreen,
 } from '../../components/screens/training'
@@ -22,8 +23,12 @@ import * as workout from './fixtures/workout'
 import { useFrame } from './frame/StoryFrame'
 import {
   MONTH,
+  MONTH_MOVING,
+  MONTH_MOVING_NO_FREE_DAY,
   PROGRAM,
   PROGRAM_FIRST_WEEK,
+  PROGRAM_LOCKED_WEEK,
+  PROGRAM_LONGEST_NAMES,
   TODAY,
   TODAY_CHECK_IN,
   TODAY_DONE,
@@ -32,11 +37,14 @@ import {
   TODAY_PAUSED,
   TODAY_PAUSED_AT_START,
   TODAY_REST_DAY,
+  TODAY_WARMUP_SHEET,
+  TODAY_WITH_WARMUP,
   WEEK_SCHEDULE,
   WEEK_SCHEDULE_EMPTY,
   WEEK_SCHEDULE_MOVING,
 } from './fixtures/todayProgram'
 import type {
+  MonthScheduleData,
   ProgramData,
   TodayData,
   TodayPausedData,
@@ -97,6 +105,20 @@ function TodayStory({ data = TODAY }: { data?: TodayData }) {
   const { sport, scheme } = useFrame()
   return <TodayScreen sport={sport} scheme={scheme} {...data} />
 }
+/** Today with the warm-up row; the row opens the warm-up sheet over Today. */
+function TodayWarmupStory() {
+  const { sport, scheme } = useFrame()
+  const [open, setOpen] = useState(false)
+  return (
+    <TodayScreen
+      sport={sport}
+      scheme={scheme}
+      {...TODAY_WITH_WARMUP}
+      onOpenWarmup={() => setOpen(true)}
+      warmupSheet={{ open, data: TODAY_WARMUP_SHEET, onClose: () => setOpen(false) }}
+    />
+  )
+}
 function TodayPausedStory({
   data = TODAY_PAUSED,
   confirmingDiscard = false,
@@ -105,27 +127,52 @@ function TodayPausedStory({
   confirmingDiscard?: boolean
 }) {
   const { sport, scheme } = useFrame()
-  return <TodayPausedScreen sport={sport} scheme={scheme} {...data} confirmingDiscard={confirmingDiscard} />
+  return (
+    <TodayPausedScreen
+      sport={sport}
+      scheme={scheme}
+      {...data}
+      confirmingDiscard={confirmingDiscard}
+    />
+  )
 }
-function ProgramStory({ data = PROGRAM }: { data?: ProgramData }) {
+function ProgramStory({ data = PROGRAM, week }: { data?: ProgramData; week?: number }) {
   const { sport, scheme } = useFrame()
-  return <ProgramScreen sport={sport} scheme={scheme} {...data} />
+  // The slider's week is kept here, as the route keeps it.
+  const [shown, setShown] = useState(week ?? data.season.currentWeek)
+  return (
+    <ProgramScreen sport={sport} scheme={scheme} {...data} week={shown} onShowWeek={setShown} />
+  )
+}
+
+/** The season slider: role slider (react-native-web's adjustable), its spoken value in aria-valuetext. */
+function seasonSlider(canvasElement: HTMLElement): HTMLElement {
+  return within(canvasElement).getByRole('slider', { name: 'Season' })
 }
 function WeekScheduleStory({ data = WEEK_SCHEDULE }: { data?: WeekScheduleData }) {
   const { sport, scheme } = useFrame()
   return <ProgramWeekScheduleScreen sport={sport} scheme={scheme} {...data} />
 }
-function MonthStory() {
+function MonthStory({ data = MONTH }: { data?: MonthScheduleData }) {
   const { sport, scheme } = useFrame()
-  return <ProgramMonthScreen sport={sport} scheme={scheme} {...MONTH} />
+  return <ProgramMonthScreen sport={sport} scheme={scheme} {...data} />
 }
 function WorkoutDetailStory() {
   const { sport, scheme } = useFrame()
-  return <WorkoutDetailScreen sport={sport} scheme={scheme} data={workout.WORKOUT_DETAIL} reorderable />
+  return (
+    <WorkoutDetailScreen sport={sport} scheme={scheme} data={workout.WORKOUT_DETAIL} reorderable />
+  )
 }
 function WorkoutReviewStory() {
   const { sport, scheme } = useFrame()
-  return <WorkoutReviewScreen sport={sport} scheme={scheme} data={workout.WORKOUT_REVIEW} onDoAgain={() => {}} />
+  return (
+    <WorkoutReviewScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.WORKOUT_REVIEW}
+      onDoAgain={() => {}}
+    />
+  )
 }
 function ExerciseDetailStory() {
   const { sport, scheme } = useFrame()
@@ -133,11 +180,29 @@ function ExerciseDetailStory() {
 }
 function ExecuteStory() {
   const { sport, scheme } = useFrame()
-  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE} />
+  return (
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.EXECUTE}
+      clock={workout.EXECUTE_CLOCK}
+      onOpenQueue={() => {}}
+      onEditLoad={() => {}}
+      onEditSet={() => {}}
+    />
+  )
 }
 function ExecuteQueueStory() {
   const { sport, scheme } = useFrame()
-  return <ExecuteQueueScreen sport={sport} scheme={scheme} execute={workout.EXECUTE} data={workout.EXECUTE_QUEUE} reorderable />
+  return (
+    <ExecuteQueueScreen
+      sport={sport}
+      scheme={scheme}
+      execute={workout.EXECUTE}
+      data={workout.EXECUTE_QUEUE}
+      reorderable
+    />
+  )
 }
 function ExecutePauseStory() {
   const { sport, scheme } = useFrame()
@@ -154,6 +219,40 @@ function SetEditStory() {
       data={workout.SET_EDIT}
       open={open}
       onOpenChange={setOpen}
+    />
+  )
+}
+const WARMUP_STEPS = [
+  { exerciseId: 'w1', name: 'Foam Roll Quads', sets: 1, reps: '45s', warmupPhase: 'foam_rolling' },
+  {
+    exerciseId: 'w2',
+    name: 'Foam Roll Upper Back',
+    sets: 1,
+    reps: '45s',
+    warmupPhase: 'foam_rolling',
+  },
+  {
+    exerciseId: 'w3',
+    name: 'World Greatest Stretch',
+    sets: 1,
+    reps: '5 each side',
+    warmupPhase: 'mobility',
+  },
+  { exerciseId: 'w4', name: 'Hip Circles', sets: 1, reps: '8 each way', warmupPhase: 'mobility' },
+  { exerciseId: 'w5', name: 'Dead Bug', sets: 2, reps: '6 each side', warmupPhase: 'core_dynamic' },
+  { exerciseId: 'w6', name: 'A-Skip', sets: 2, reps: '10 yd', warmupPhase: 'walking_drills' },
+].map((step, orderIndex) => ({ ...step, restSeconds: 0, section: 'warmup' as const, orderIndex }))
+
+function WarmupStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <WarmupScreen
+      sport={sport}
+      scheme={scheme}
+      steps={WARMUP_STEPS}
+      minutes={8}
+      onBack={() => {}}
+      onComplete={() => {}}
     />
   )
 }
@@ -182,7 +281,6 @@ export const Today: Story = {
       'Today',
       'Wednesday, Nov 25',
       'Build 1/3',
-      '8 wks',
       'Lower Body Foundation',
       'Start Workout',
       'Upper Push/Pull',
@@ -233,23 +331,99 @@ export const Program: Story = {
     const theme = sportTheme(sport, scheme)
     assertCopy(canvasElement, [
       'Program',
-      'Week 1',
-      'Week 2',
-      'Week 3',
-      'Week 4',
-      'Current · 5 sessions',
-      'View week schedule',
       'Build 1/3',
-      '8 wks',
+      'This week · Nov 23 – Nov 29',
+      'Week schedule',
+      'Lower Body Foundation',
+      '45 min · 5 exercises · Done',
+      'Upper Push/Pull',
+      '40 min · 5 exercises · Today',
+      'Power & Conditioning',
+      '35 min · 4 exercises',
+      'BUILD',
+      'TRAIN',
+      'SHARPEN',
     ])
-    expect(canvasElement.textContent?.match(/Done/g)).toHaveLength(3)
+    // No court, no phase sheet, no list of later weeks, no way back from where it already is.
+    expect(canvas.queryByTestId('program-board')).toBeNull()
+    expect(canvas.queryByRole('button', { name: /Show phase/ })).toBeNull()
+    expect(canvas.queryByText(/^Week 5$/)).toBeNull()
+    expect(canvas.queryByText('Back to this week')).toBeNull()
+    expect(canvasElement.textContent).not.toMatch(/season/i)
     assertNoForbiddenCopy(canvasElement)
     assertGround(canvas.getByTestId('program'), theme.boardSurface.hex)
-    await expect(canvas.getByTestId('program-board')).toBeVisible()
     await expect(canvas.getByTestId('program-scorebug-week-value')).toHaveTextContent('4')
-    // Board screen: the one action is text; no filled button on the play.
+
+    const slider = seasonSlider(canvasElement)
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
+    expect(slider.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // The thumb ring is filled with the board, so the dashed line stops at it.
+    const thumb = canvas.getByTestId('program-season-thumb')
+    expect(window.getComputedStyle(thumb).backgroundColor).toBe(
+      hexToRgbString(theme.boardSurface.hex)
+    )
+    expect(window.getComputedStyle(thumb).borderTopColor).toBe(hexToRgbString(theme.marker.hex))
+    // Board screen: the one action is text; no filled button.
     expect(canvas.queryByTestId('program-primary')).toBeNull()
     await expect(canvas.getByTestId('tab-program')).toHaveAttribute('aria-selected', 'true')
+  },
+}
+
+/** Scrubbed to a Sharpen week before the Train check-in: the lock, one line, muted rows, a way home. */
+export const ProgramLockedWeek: Story = {
+  render: () => <ProgramStory week={PROGRAM_LOCKED_WEEK} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, [
+      'Week 9 · Dec 28 – Jan 3',
+      'Week schedule',
+      'Unlocks after your Train check-in.',
+      'Back to this week',
+      'Lower Body Foundation',
+    ])
+    expect(canvasElement.textContent).not.toContain('This week ·')
+    await expect(seasonSlider(canvasElement)).toHaveAttribute(
+      'aria-valuetext',
+      'Week 9, Sharpen, locked'
+    )
+    await expect(
+      canvas.getByRole('heading', { name: 'Week 9 · Dec 28 – Jan 3, locked' })
+    ).toBeTruthy()
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Mon, Dec 28, Lower Body Foundation, 45 min · 5 exercises, locked. Open workout.',
+      })
+    ).toBeTruthy()
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+/** The slider steps by keyboard (arrows, Home, End) and "Back to this week" brings it home. */
+export const ProgramSeasonSlider: Story = {
+  render: () => <ProgramStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const slider = seasonSlider(canvasElement)
+    slider.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Week 5, Train, locked')
+    await waitFor(() =>
+      assertCopy(canvasElement, ['Week 5 · Nov 30 – Dec 6', 'Unlocks after your Build check-in.'])
+    )
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Week 3, Build')
+    await waitFor(() =>
+      assertCopy(canvasElement, ['Week 3 · Nov 16 – Nov 22', '45 min · 5 exercises · Done'])
+    )
+    await userEvent.keyboard('{End}')
+    await expect(slider).toHaveAttribute('aria-valuenow', '12')
+    await userEvent.keyboard('{Home}')
+    await expect(slider).toHaveAttribute('aria-valuenow', '1')
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to this week' }))
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
+    await waitFor(() => assertCopy(canvasElement, ['This week · Nov 23 – Nov 29']))
+    expect(canvas.queryByRole('button', { name: 'Back to this week' })).toBeNull()
+    assertNoForbiddenCopy(canvasElement)
   },
 }
 
@@ -263,7 +437,7 @@ export const ProgramWeekSchedule: Story = {
       'Month',
       'Nov 22 – 28, 2026',
       'Week 4 of 4',
-      'Tap Move, then tap the day you want.',
+      'Tap Move, then a free day this week.',
       'SUN',
       'Rest',
       'Power & Conditioning',
@@ -280,10 +454,17 @@ export const ProgramWeekSchedule: Story = {
     }
     await expect(canvas.getByTestId('program-week-day-23-done')).toHaveTextContent('Done')
     await expect(canvas.getByTestId('program-week-day-24-done')).toHaveTextContent('Done')
-    await expect(canvas.getByTestId('program-week-view-week')).toHaveAttribute('aria-checked', 'true')
+    await expect(canvas.getByTestId('program-week-view-week')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
-    expect(canvas.queryAllByRole('button').filter((b) => window.getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)')).toEqual([])
+    expect(
+      canvas
+        .queryAllByRole('button')
+        .filter((b) => window.getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)')
+    ).toEqual([])
   },
 }
 
@@ -292,7 +473,14 @@ export const ProgramMonthView: Story = {
   render: () => <MonthStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, ['November 2026', 'Build phase', 'Week', 'Month', 'Lower Body Foundation', 'Reschedule'])
+    assertCopy(canvasElement, [
+      'November 2026',
+      'Build phase',
+      'Week',
+      'Month',
+      'Lower Body Foundation',
+      'Reschedule',
+    ])
     const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
     for (const [index, letter] of letters.entries()) {
       await expect(canvas.getByTestId(`program-month-weekday-${index}`)).toHaveTextContent(letter)
@@ -300,9 +488,26 @@ export const ProgramMonthView: Story = {
     for (let date = 1; date <= 30; date++) {
       await expect(canvas.getByTestId(`program-month-date-${date}`)).toHaveTextContent(String(date))
     }
-    await expect(canvas.getByTestId('program-month-view-month')).toHaveAttribute('aria-checked', 'true')
+    await expect(canvas.getByTestId('program-month-view-month')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
+  },
+}
+
+export const ProgramMonthMoving: Story = {
+  render: () => <MonthStory data={MONTH_MOVING} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Tap a free day this week (Sun–Sat) to move it.', 'Cancel'])
+  },
+}
+
+export const ProgramMonthMovingNoFreeDay: Story = {
+  render: () => <MonthStory data={MONTH_MOVING_NO_FREE_DAY} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['No free day this week in November.', 'Use the Week view', 'Cancel'])
   },
 }
 
@@ -311,11 +516,27 @@ export const TodayLongestName: Story = {
   play: async ({ canvasElement }) => {
     assertCopy(canvasElement, [
       'Total Body Power, Conditioning & Single-Leg Stability',
-      'Rear-Foot-Elevated Split Squat with Contralateral Dumbbell',
-      'Plan',
-      '1 of 9',
       'Start Workout',
     ])
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+/** Option C: the card lists no lifts. The warm-up row opens its sheet over Today. */
+export const TodayWarmupSheet: Story = {
+  render: () => <TodayWarmupStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, [
+      'Lower Body Foundation',
+      'Warm-up',
+      '~8 min · 6 exercises',
+      'Start Workout',
+    ])
+    expect(canvasElement.textContent).not.toContain('Back Squat')
+    await userEvent.click(canvas.getByTestId('today-warmup'))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Foam Roll Quads')).toBeTruthy()
     assertNoForbiddenCopy(canvasElement)
   },
 }
@@ -324,7 +545,13 @@ export const TodayRestDay: Story = {
   render: () => <TodayStory data={TODAY_REST_DAY} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, ['Today', 'Thursday, Nov 26', 'Rest day', 'Up next', 'Upper Push/Pull'])
+    assertCopy(canvasElement, [
+      'Today',
+      'Thursday, Nov 26',
+      'Rest day',
+      'Up next',
+      'Upper Push/Pull',
+    ])
     expect(canvas.queryByTestId('today-primary')).toBeNull()
     assertNoForbiddenCopy(canvasElement)
   },
@@ -381,17 +608,35 @@ export const TodayPausedDiscard: Story = {
   },
 }
 
+/** The first visit after the First Run: the welcome line, nothing done, a week that starts tomorrow and runs into December (named Week 1 until it starts). */
 export const ProgramFirstWeek: Story = {
   render: () => <ProgramStory data={PROGRAM_FIRST_WEEK} />,
   play: async ({ canvasElement }) => {
     assertCopy(canvasElement, [
       'Up next · Tomorrow · Lower Body Foundation',
-      'Build phase · Weeks 1–3',
-      'Current · 3 sessions',
-      'Week 2',
-      'Week 3',
+      'Week 1 · Nov 26 – Dec 2',
+      'Lower Body Foundation',
+      'Upper Push/Pull',
+      'Power & Conditioning',
     ])
     expect(canvasElement.textContent).not.toContain('Done')
+    // Today (Wed Nov 25) is before the week's first day, so it isn't "this week" yet.
+    expect(canvasElement.textContent).not.toContain('This week ·')
+    await expect(seasonSlider(canvasElement)).toHaveAttribute('aria-valuetext', 'Week 1, Build')
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+/** The longest names the templates carry wrap to two lines inside their rows. */
+export const ProgramLongestNames: Story = {
+  render: () => <ProgramStory data={PROGRAM_LONGEST_NAMES} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, [
+      'Total Body Power, Conditioning & Single-Leg Stability',
+      'Upper Body Push/Pull Strength & Anti-Rotation Core',
+    ])
+    const card = within(canvasElement).getByTestId('program-sessions')
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
     assertNoForbiddenCopy(canvasElement)
   },
 }
@@ -400,7 +645,7 @@ export const ProgramWeekScheduleMoving: Story = {
   render: () => <WeekScheduleStory data={WEEK_SCHEDULE_MOVING} />,
   play: async ({ canvasElement }) => {
     assertCopy(canvasElement, [
-      'Tap a free day to move this workout there.',
+      'Tap a free day this week to move it.',
       'Drop here to reschedule to Thu, Nov 26',
       'Cancel',
     ])
@@ -462,7 +707,13 @@ export const WorkoutDetailCompletedReview: Story = {
       '4/4 sets',
       'Do workout again',
     ])
-    for (const id of ['back-squat', 'trap-bar-deadlift', 'single-leg-rdl', 'walking-lunge', 'plank']) {
+    for (const id of [
+      'back-squat',
+      'trap-bar-deadlift',
+      'single-leg-rdl',
+      'walking-lunge',
+      'plank',
+    ]) {
       const status = canvas.getByTestId(`workout-review-lift-${id}-status`)
       await expect(status).toHaveTextContent('Done')
       // Done is a word in the words colour, never a green chip.
@@ -473,8 +724,14 @@ export const WorkoutDetailCompletedReview: Story = {
     assertNoBoard(canvasElement)
     // Figma uses a text action only here; no filled button.
     const buttonFace = hexToRgbString(theme.button.hex)
-    expect(canvas.queryAllByRole('button').filter((b) => window.getComputedStyle(b).backgroundColor === buttonFace)).toEqual([])
-    expect(window.getComputedStyle(canvas.getByTestId('workout-review-again')).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(
+      canvas
+        .queryAllByRole('button')
+        .filter((b) => window.getComputedStyle(b).backgroundColor === buttonFace)
+    ).toEqual([])
+    expect(
+      window.getComputedStyle(canvas.getByTestId('workout-review-again')).backgroundColor
+    ).toBe('rgba(0, 0, 0, 0)')
   },
 }
 
@@ -485,7 +742,9 @@ export const ExerciseDetail: Story = {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, ['Back Squat', 'Prescription', 'Coaching cues', 'Start Back Squat'])
-    await expect(canvas.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('4 × 6 @ 135 lb')
+    await expect(canvas.getByTestId('exercise-detail-prescription-value')).toHaveTextContent(
+      '4 × 6 @ 135 lb'
+    )
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     assertNeutralPrimaryCta(canvas.getByTestId('exercise-detail-primary'), sport, scheme)
@@ -499,7 +758,20 @@ export const Execute: Story = {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     const theme = sportTheme(sport, scheme)
-    assertCopy(canvasElement, ['Back Squat', 'Set 2 of 4', 'reps', 'lb', 'Log Set', 'Trap Bar Deadlift'])
+    assertCopy(canvasElement, [
+      'Back Squat',
+      'Set 2 of 4',
+      'reps',
+      'lb',
+      'Log Set',
+      'Trap Bar Deadlift',
+      '1/5',
+    ])
+    // The header is Exit and the workout clock: the drawer opens from the edge tab only
+    await expect(canvas.getByTestId('execute-clock')).toHaveTextContent('24:31')
+    await expect(canvas.getByLabelText('Workout time 24 minutes')).toBeVisible()
+    expect(canvas.queryByTestId('execute-queue')).toBeNull()
+    expect(canvas.queryByText(/1 of 5/)).toBeNull()
     await expect(canvas.getByTestId('execute-reps-value')).toHaveTextContent('6')
     await expect(canvas.getByTestId('execute-load-value')).toHaveTextContent('135')
     assertNoForbiddenCopy(canvasElement)
@@ -516,12 +788,12 @@ export const ExecuteExerciseQueueDrawer: Story = {
   play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
-    const drawer = canvas.getByRole('dialog', { name: 'Workout queue' })
+    const drawer = canvas.getByRole('dialog', { name: 'Exercises' })
     await expect(drawer).toBeVisible()
     assertCopy(drawer, [
-      'Workout queue',
+      'Exercises',
       '1 of 5 done',
-      'Warmup',
+      'Warm-up',
       'Back Squat',
       'Current · Set 2 of 4 · 4 × 6',
       'Trap Bar Deadlift',
@@ -555,9 +827,9 @@ export const ExecutePauseAndExitDialog: Story = {
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     assertNeutralPrimaryCta(canvas.getByTestId('execute-pause-primary'), sport, scheme)
-    expect(window.getComputedStyle(canvas.getByTestId('execute-pause-keep-going')).backgroundColor).toBe(
-      'rgba(0, 0, 0, 0)',
-    )
+    expect(
+      window.getComputedStyle(canvas.getByTestId('execute-pause-keep-going')).backgroundColor
+    ).toBe('rgba(0, 0, 0, 0)')
   },
 }
 
@@ -567,9 +839,12 @@ export const SetEdit: Story = {
   play: async ({ canvasElement, globals }) => {
     const { sport, scheme } = resolveGlobals(globals)
     const page = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(page.getByRole('dialog', { name: 'Set 2 · Back Squat' })).toBeVisible(), {
-      timeout: 3000,
-    })
+    await waitFor(
+      () => expect(page.getByRole('dialog', { name: 'Set 2 · Back Squat' })).toBeVisible(),
+      {
+        timeout: 3000,
+      }
+    )
     const dialog = page.getByRole('dialog', { name: 'Set 2 · Back Squat' })
     assertCopy(dialog, ['Set 2 · Back Squat', 'reps', 'load', 'lb', 'RPE', '3 reps left', 'Save'])
     expect(dialog.textContent ?? '').not.toMatch(/skip set/i)
@@ -621,5 +896,33 @@ export const FinishStrip: Story = {
     await expect(strip).toHaveAttribute('aria-label', expect.stringMatching(/first leg done/))
     expect(strip.getBoundingClientRect().height).toBeLessThan(200)
     assertNeutralPrimaryCta(canvas.getByTestId('finish-strip-primary'), sport, scheme)
+  },
+}
+
+export const Warmup: Story = {
+  render: () => <WarmupStory />,
+  play: async ({ canvasElement, globals }) => {
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    assertCopy(canvasElement, [
+      'Warm-up',
+      'Prep sequence',
+      '0 of 4 done',
+      'Foam Rolling',
+      'Mobility',
+      'Start Workout',
+    ])
+    assertNoForbiddenCopy(canvasElement)
+    assertNoBoard(canvasElement)
+    assertGround(canvas.getByTestId('warmup-screen'), theme.instrumentBackground.hex)
+    assertNeutralPrimaryCta(canvas.getByTestId('warmup-complete'), sport, scheme)
+
+    // Tick Mobility: it collapses to its name, and a second tap undoes it.
+    await userEvent.click(canvas.getByTestId('warmup-screen-phase-1-toggle'))
+    await waitFor(() => expect(canvas.getByText('1 of 4 done')).toBeVisible())
+    await expect(canvas.queryByText('Hip Circles')).toBeNull()
+    await userEvent.click(canvas.getByTestId('warmup-screen-phase-1-toggle'))
+    await waitFor(() => expect(canvas.getByText('Hip Circles')).toBeVisible())
   },
 }

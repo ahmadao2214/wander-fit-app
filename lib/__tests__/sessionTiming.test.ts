@@ -18,6 +18,22 @@ describe('activeSeconds', () => {
     ).toBe(300)
   })
 
+  // Founder, iPhone 17: a workout finished ~15 days after its start read about
+  // 21,000 minutes. Back from the warm-up left without pausing, so the clock
+  // ran the whole time away. Leaving pauses now; resuming adds the time away.
+  it('counts only the workout when the athlete left at the warm-up and came back days later', () => {
+    const DAY = 24 * 60 * MIN
+    const leftAt = start + 2 * MIN
+    const back = start + 15 * DAY
+    const resumed = {
+      startedAt: start,
+      pausedSeconds: pausedSecondsAfterResume({ startedAt: start, pausedAt: leftAt }, back),
+    }
+    expect(Math.round(activeSeconds(resumed, back + 40 * MIN) / 60)).toBe(42)
+    // The same session never paused: the bad duration
+    expect(Math.round(activeSeconds({ startedAt: start }, back + 40 * MIN) / 60)).toBe(21_640)
+  })
+
   it('never goes negative', () => {
     expect(activeSeconds({ startedAt: start, pausedSeconds: 999 }, start)).toBe(0)
   })

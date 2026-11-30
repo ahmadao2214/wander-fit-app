@@ -9,31 +9,24 @@
 import type { Phase } from '../types'
 import { normalizeExerciseOrder } from './executionOrder'
 import { PHASES } from './phase'
-import { phaseStep, phaseWord, programWeek, todaySeason } from './sportScreen'
+import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
 import { countMainExercises, todayHeading } from './today'
-import type { PhaseName, TodaySeason } from './todayScorebug'
+import type { PhaseName } from './todayScorebug'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONTRACT
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The three scorebug cells: week, phase with its position, and time. */
+/**
+ * The two scorebug cells: the plan week, and the phase with its position.
+ * No season cell: season length and the first-game date are undecided.
+ */
 export interface ScorebugData {
   readonly week: number
   readonly phase: PhaseName
   readonly phaseStep: number
   readonly phaseOf: number
-  readonly season: TodaySeason
-}
-
-/** One lift on the Today card: its name and its prescription ("4 × 6 · 135 lb"). */
-export interface LiftLine {
-  readonly id: string
-  readonly name: string
-  /** As in the "+3 more" line. */
-  readonly shortName: string
-  readonly prescription: string
 }
 
 /** Thin segments for the weeks of the phase. Decorative; the words carry the count. */
@@ -51,9 +44,10 @@ export interface TodayWorkoutData {
   readonly segments: SegmentsData
   readonly minutes: number | null
   readonly exerciseCount: number
-  readonly lifts: readonly LiftLine[]
   /** Already logged today. The one button then opens the workout. */
   readonly done: boolean
+  /** "~10 min · 15 exercises" for the warm-up row, or null when there is none. */
+  readonly warmup?: string | null
 }
 
 /** The next session after today's, as on the Up next row. */
@@ -107,21 +101,87 @@ export interface TodayPausedData {
   readonly lifts: readonly PausedLift[]
 }
 
-export type ProgramWeekStatus = 'done' | 'current' | 'upcoming'
+export type SeasonWeekStatus = 'done' | 'current' | 'upcoming'
 
-export interface ProgramWeekRow {
-  /** The week of the whole plan, as the scorebug counts it. */
-  readonly week: number
-  readonly status: ProgramWeekStatus
-  readonly sessions: number
+/** One session on Program's week card. */
+export interface SeasonSession {
+  readonly key: string
+  readonly templateId: string
+  /** "WED" */
+  readonly day: string
+  readonly date: number
+  /** "Wed, Nov 25", for the screen reader. */
+  readonly dateLabel: string
+  readonly name: string
+  /** "45 min · 5 exercises" */
+  readonly meta: string
+  /** Done or Today; nothing for the rest. */
+  readonly status: 'done' | 'today' | null
 }
 
-/** The Program board: the scorebug and the current phase's weeks, in words. */
+/** Build, Train or Sharpen on the season slider, in plan weeks. */
+export interface SeasonPhase {
+  readonly phase: Phase
+  readonly word: PhaseName
+  /** First and last plan week. */
+  readonly from: number
+  readonly to: number
+  /** The athlete's own phase. */
+  readonly current: boolean
+  /** Not unlocked yet: its check-in is still ahead. */
+  readonly locked: boolean
+  /** "Unlocks after your Build check-in.", when locked. */
+  readonly lockNote: string | null
+}
+
+/** One week of the plan: a step on the season slider and the card it shows. */
+export interface SeasonWeek {
+  /** The week of the whole plan, as the scorebug counts it. */
+  readonly week: number
+  readonly phase: Phase
+  readonly word: PhaseName
+  readonly status: SeasonWeekStatus
+  readonly locked: boolean
+  /** "Nov 29 – Dec 5", from its sessions' dates; null when no date is known. */
+  readonly range: string | null
+  /** Today falls inside `range`. */
+  readonly holdsToday: boolean
+  readonly sessions: readonly SeasonSession[]
+}
+
+/** Every week of the plan, for the season slider. No total is ever written out. */
+export interface SeasonData {
+  /** The athlete's own plan week (the scorebug's). */
+  readonly currentWeek: number
+  readonly phases: readonly SeasonPhase[]
+  readonly weeks: readonly SeasonWeek[]
+}
+
+/** The week card under the slider, for one plan week. */
+export interface SeasonWeekCard {
+  readonly week: number
+  /** The athlete's own week (its card offers no "Back to this week"). */
+  readonly thisWeek: boolean
+  /**
+   * "This week · Nov 29 – Dec 5" on the athlete's own week while today falls
+   * in its dates; "Week 7 · Jan 4 – Jan 10" on any other, and on the
+   * athlete's own week once the calendar has moved past it or not reached it.
+   */
+  readonly title: string
+  readonly word: PhaseName
+  readonly status: SeasonWeekStatus
+  readonly locked: boolean
+  /** "Unlocks after your Train check-in.", when locked. */
+  readonly lockNote: string | null
+  readonly sessions: readonly SeasonSession[]
+  /** The slider's spoken value: "Week 7, Sharpen, locked". */
+  readonly spoken: string
+}
+
+/** Program: the scorebug, the season's weeks for the slider and its week card. */
 export interface ProgramData {
   readonly scorebug: ScorebugData
-  /** "Build phase · Weeks 1–4" */
-  readonly phaseLabel: string
-  readonly weeks: readonly ProgramWeekRow[]
+  readonly season: SeasonData
   /** A one-off line under the scorebug, such as the welcome visit's "Up next". */
   readonly notice?: string | null
 }
@@ -148,11 +208,13 @@ export type ScheduleDay =
 export interface WeekScheduleData {
   /** "Nov 22 – 28, 2026" */
   readonly title: string
-  /** "Week 4 of 4" */
+  /** "Week 4 of 4": the plan week it was opened for, else its first workout's. */
   readonly supporting: string
   readonly days: readonly ScheduleDay[]
   /** True while a workout is picked up to move. */
   readonly moving?: boolean
+  /** A workout is picked up, but no day of this week from today on is free to take it. */
+  readonly noFreeDay?: boolean
 }
 
 export interface MonthSelectedDay {
@@ -162,6 +224,10 @@ export interface MonthSelectedDay {
   /** "45 min · 5 exercises" */
   readonly meta: string
   readonly templateId?: string
+  /** The plan slot, which the move mutation names. */
+  readonly slot?: { phase: Phase; week: number; day: number }
+  /** True when this workout can be rescheduled: not done, not locked, not past. */
+  readonly canMove?: boolean
 }
 
 /** One calendar month of the schedule. */
@@ -183,6 +249,14 @@ export interface MonthScheduleData {
   /** Selected date of the month (1..31), if any. */
   readonly selectedDate?: number | null
   readonly selected: MonthSelectedDay | null
+  /** True while the selected workout is picked up to reschedule. */
+  readonly moving?: boolean
+  /** While moving: the free dates from today on in the selected workout's week, by date, with their ISO date. */
+  readonly dropDates?: Readonly<Record<number, string>>
+  /** While moving: where the workout can go, or why it can't go anywhere on this month. */
+  readonly moveHint?: string | null
+  /** While moving: the week's free days fall in the month before or after, so the Week view can take the move. */
+  readonly moveInWeekView?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -251,15 +325,38 @@ export interface CalendarWorkoutInput {
 }
 
 /** `getFullProgramCalendar().calendarData`: ISO date → that day's workouts. */
-export type CalendarDataInput = Readonly<Record<string, { workouts: readonly CalendarWorkoutInput[] }>>
+export type CalendarDataInput = Readonly<
+  Record<string, { workouts: readonly CalendarWorkoutInput[] }>
+>
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DATES (by hand, so nothing depends on the device's Intl data)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const
 const MONTH_NAMES = [
   'January',
   'February',
@@ -303,7 +400,10 @@ export function weekRangeLabel(start: Date): string {
   if (start.getFullYear() !== end.getFullYear()) {
     return `${s}, ${start.getFullYear()} – ${MONTH_SHORT[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`
   }
-  const e = start.getMonth() === end.getMonth() ? `${end.getDate()}` : `${MONTH_SHORT[end.getMonth()]} ${end.getDate()}`
+  const e =
+    start.getMonth() === end.getMonth()
+      ? `${end.getDate()}`
+      : `${MONTH_SHORT[end.getMonth()]} ${end.getDate()}`
   return `${s} – ${e}, ${end.getFullYear()}`
 }
 
@@ -321,7 +421,13 @@ function plural(count: number, one: string, many: string): string {
 }
 
 /** "45 min · 5 exercises". A zero part is left out. */
-export function sessionMeta({ minutes, exerciseCount }: { minutes?: number | null; exerciseCount?: number }): string {
+export function sessionMeta({
+  minutes,
+  exerciseCount,
+}: {
+  minutes?: number | null
+  exerciseCount?: number
+}): string {
   const parts: string[] = []
   if (minutes && minutes > 0) parts.push(`${minutes} min`)
   if (exerciseCount && exerciseCount > 0) parts.push(plural(exerciseCount, 'exercise', 'exercises'))
@@ -356,21 +462,14 @@ function isMain(ex: { section?: string; notes?: string }): boolean {
 // SCOREBUG
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The scorebug from the program state: plan week, phase step of three, and the time cell. */
-export function scorebugFrom(state: ProgramStateInput, now: Date): ScorebugData {
+/** The scorebug from the program state: plan week and phase step of three. */
+export function scorebugFrom(state: ProgramStateInput): ScorebugData {
   const weeksPerPhase = weeksPerPhaseOf(state)
-  const week = programWeek(state.phase, state.week, weeksPerPhase)
   return {
-    week,
+    week: programWeek(state.phase, state.week, weeksPerPhase),
     phase: phaseWord(state.phase),
     phaseStep: phaseStep(state.phase),
     phaseOf: PHASES.length,
-    season: todaySeason({
-      seasonStartsAt: state.seasonStartsAt,
-      week,
-      programWeeks: weeksPerPhase * PHASES.length,
-      now,
-    }),
   }
 }
 
@@ -378,18 +477,44 @@ export function scorebugFrom(state: ProgramStateInput, now: Date): ScorebugData 
 // TODAY
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The main lifts of a template, in order, as Today's card lists them. */
-export function liftLines(exercises: readonly PrescriptionInput[]): LiftLine[] {
-  return exercises
-    .map((ex, index) => ({ ex, index }))
-    .filter(({ ex }) => isMain(ex))
-    .sort((a, b) => (a.ex.orderIndex ?? a.index) - (b.ex.orderIndex ?? b.index))
-    .map(({ ex, index }) => {
-      const name = ex.exercise?.name ?? 'Exercise'
-      const sets = ex.scaledSets ?? ex.sets
-      const reps = ex.scaledReps ?? ex.reps
-      return { id: `${ex.exerciseId}-${index}`, name, shortName: name, prescription: prescriptionLine(sets, reps) }
-    })
+/**
+ * Whether a workout's program slots are done, from the program calendar, the
+ * way the server decides it (`isWorkoutDone` in convex/blockCompletion.ts):
+ * every slot that holds it in the athlete's phase up to their week; a workout
+ * of a later week or another phase once its first slot is. Undefined when
+ * the calendar doesn't hold the workout (or hasn't loaded).
+ */
+export function workoutSlotsDone(
+  calendar: CalendarDataInput | null | undefined,
+  templateId: string,
+  state: Pick<ProgramStateInput, 'phase' | 'week'>
+): boolean | undefined {
+  if (!calendar) return undefined
+  const slots = Object.keys(calendar)
+    .sort()
+    .flatMap((iso) => calendar[iso].workouts.filter((w) => w.templateId === templateId))
+  if (slots.length === 0) return undefined
+  const due = slots.filter((w) => w.phase === state.phase && w.week <= state.week)
+  return (due.length > 0 ? due : [slots[0]]).every((w) => w.isCompleted)
+}
+
+/**
+ * Whether Today's workout is done. A session of it that is under way comes
+ * first. Otherwise it is done when its latest session is completed (the
+ * server only reports a completion that counts where the athlete is now), or
+ * when its program slots are, from the calendar. The latest session alone
+ * can't say: a redo the athlete discarded leaves an abandoned session on a
+ * workout that is done, and Start would begin another redo.
+ */
+export function todayWorkoutDone(
+  workout: Pick<TodayWorkoutInput, '_id'>,
+  state: Pick<ProgramStateInput, 'phase' | 'week'>,
+  session: { status: string } | null | undefined,
+  calendar?: CalendarDataInput | null
+): boolean {
+  if (session?.status === 'in_progress') return false
+  if (session?.status === 'completed') return true
+  return workoutSlotsDone(calendar, workout._id, state) === true
 }
 
 /** Today's card from the workout, the program state, and today's session for it. */
@@ -397,6 +522,7 @@ export function todayWorkoutFrom(
   workout: TodayWorkoutInput,
   state: ProgramStateInput,
   session: { status: string } | null | undefined,
+  calendar?: CalendarDataInput | null
 ): TodayWorkoutData {
   const weeksPerPhase = weeksPerPhaseOf(state)
   const week = Math.min(Math.max(1, state.week), weeksPerPhase)
@@ -407,8 +533,7 @@ export function todayWorkoutFrom(
     segments: { total: weeksPerPhase, filled: week - 1, current: week - 1 },
     minutes: minutes && minutes > 0 ? minutes : null,
     exerciseCount: countMainExercises(workout.exercises),
-    lifts: liftLines(workout.exercises),
-    done: session?.status === 'completed',
+    done: todayWorkoutDone(workout, state, session, calendar),
   }
 }
 
@@ -419,7 +544,7 @@ export function todayWorkoutFrom(
 export function upNextFrom(
   calendar: CalendarDataInput | null | undefined,
   today: Date,
-  excludeTemplateId?: string,
+  excludeTemplateId?: string
 ): UpNextData | null {
   if (!calendar) return null
   const todayISO = isoDate(today)
@@ -428,7 +553,7 @@ export function upNextFrom(
     .sort()
   for (const iso of dates) {
     const workout = calendar[iso].workouts.find(
-      (w) => !w.isCompleted && !w.isLocked && w.templateId !== excludeTemplateId,
+      (w) => !w.isCompleted && !w.isLocked && w.templateId !== excludeTemplateId
     )
     if (!workout) continue
     const date = fromISO(iso)
@@ -437,7 +562,10 @@ export function upNextFrom(
       dayName: DAY_NAMES[date.getDay()],
       date: date.getDate(),
       name: workout.name,
-      meta: sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount }),
+      meta: sessionMeta({
+        minutes: workout.estimatedDurationMinutes,
+        exerciseCount: workout.exerciseCount,
+      }),
       templateId: workout.templateId,
     }
   }
@@ -454,11 +582,18 @@ export function todayFrom(input: {
   checkInPhase?: Phase | string | null
 }): TodayData {
   const { now, state, workout } = input
-  if (!state) return { dateLabel: todayHeading(now), scorebug: null, workout: null, upNext: null, checkIn: null }
+  if (!state)
+    return {
+      dateLabel: todayHeading(now),
+      scorebug: null,
+      workout: null,
+      upNext: null,
+      checkIn: null,
+    }
   return {
     dateLabel: todayHeading(now),
-    scorebug: scorebugFrom(state, now),
-    workout: workout ? todayWorkoutFrom(workout, state, input.todaySession) : null,
+    scorebug: scorebugFrom(state),
+    workout: workout ? todayWorkoutFrom(workout, state, input.todaySession, input.calendar) : null,
     upNext: upNextFrom(input.calendar, now, workout?._id),
     checkIn: input.checkInPhase ? { phase: phaseWord(input.checkInPhase) } : null,
   }
@@ -505,7 +640,7 @@ export function todayPausedFrom(input: {
     template?.name ?? session.templateSnapshot?.name ?? session.template?.name ?? 'Your workout'
   return {
     dateLabel: todayHeading(now),
-    scorebug: state ? scorebugFrom(state, now) : null,
+    scorebug: state ? scorebugFrom(state) : null,
     workoutName,
     doneCount: lifts.filter((l) => l.status === 'done').length,
     total: lifts.length,
@@ -518,49 +653,165 @@ export function todayPausedFrom(input: {
 // PROGRAM
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** "Build phase · Weeks 1–4", in plan weeks. */
-export function phaseWeeksLabel(phase: Phase | string, weeksPerPhase: number): string {
-  const first = (phaseStep(phase) - 1) * weeksPerPhase + 1
-  const last = first + weeksPerPhase - 1
-  const weeks = first === last ? `Week ${first}` : `Weeks ${first}–${last}`
-  return `${phaseWord(phase)} phase · ${weeks}`
+/**
+ * The phases the athlete can train in. Without the server's list, every phase
+ * up to the athlete's own is open and the later ones are locked.
+ */
+export function unlockedPhasesOf(
+  state: ProgramStateInput,
+  unlockedPhases?: readonly (Phase | string)[] | null
+): Phase[] {
+  if (unlockedPhases) return PHASES.filter((phase) => unlockedPhases.map(String).includes(phase))
+  return PHASES.filter((phase) => phaseStep(phase) <= phaseStep(state.phase))
+}
+
+/** "Unlocks after your Build check-in.": a locked phase opens after the check-in that ends the phase before it. */
+export function phaseUnlockNote(phase: Phase | string): string {
+  const step = phaseStep(phase)
+  const before = PHASES[Math.max(0, step - 2)]
+  return `Unlocks after your ${phaseWord(before)} check-in.`
 }
 
 /**
- * The current phase's weeks: the ones before the current week are done, then
- * the current week, then the rest. Sessions per week are counted from the
- * calendar; without it, from the training days.
+ * Every week of the plan, Build to Sharpen, for Program's season slider and
+ * its week card. A week's sessions are its program slots wherever the
+ * calendar put them (a moved session stays in its plan week). Its dates run
+ * from its first session for seven days, longer when a session was moved
+ * later. A week with nothing on the calendar takes its dates from the
+ * nearest week that has some. Weeks before the athlete's own are done; a
+ * phase not unlocked yet locks its weeks.
  */
-export function programWeeksFrom(
-  state: ProgramStateInput,
-  calendar: CalendarDataInput | null | undefined,
-  trainingDaysPerWeek?: number,
-): ProgramWeekRow[] {
-  const weeksPerPhase = weeksPerPhaseOf(state)
-  const current = Math.min(Math.max(1, state.week), weeksPerPhase)
-  const phase = String(state.phase)
-  const counts = new Map<number, number>()
-  if (calendar) {
-    const seen = new Set<string>()
-    for (const { workouts } of Object.values(calendar)) {
-      for (const w of workouts) {
-        if (String(w.phase) !== phase) continue
-        const key = `${w.week}-${w.day}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        counts.set(w.week, (counts.get(w.week) ?? 0) + 1)
-      }
-    }
-  }
-  return Array.from({ length: weeksPerPhase }, (_, i) => {
-    const phaseWeek = i + 1
-    const status: ProgramWeekStatus = phaseWeek < current ? 'done' : phaseWeek === current ? 'current' : 'upcoming'
+export function seasonFrom(input: {
+  today: Date
+  state: ProgramStateInput
+  calendar: CalendarDataInput | null | undefined
+  /** From the program calendar; without it, phases after the athlete's own read as locked. */
+  unlockedPhases?: readonly (Phase | string)[] | null
+  /**
+   * The calendar's weeks per phase, so the slider and the Week schedule
+   * count the same weeks; the program state's when absent.
+   */
+  weeksPerPhase?: number
+}): SeasonData {
+  const weeksPerPhase =
+    input.weeksPerPhase && input.weeksPerPhase > 0
+      ? input.weeksPerPhase
+      : weeksPerPhaseOf(input.state)
+  const currentWeek = programWeek(input.state.phase, input.state.week, weeksPerPhase)
+  const own = toPhase(input.state.phase)
+  const open = unlockedPhasesOf(input.state, input.unlockedPhases)
+  const todayISO = isoDate(input.today)
+
+  const phases: SeasonPhase[] = PHASES.map((phase) => {
+    const locked = !open.includes(phase)
+    const from = (phaseStep(phase) - 1) * weeksPerPhase + 1
     return {
-      week: programWeek(state.phase, phaseWeek, weeksPerPhase),
-      status,
-      sessions: counts.get(phaseWeek) ?? trainingDaysPerWeek ?? 0,
+      phase,
+      word: phaseWord(phase),
+      from,
+      to: from + weeksPerPhase - 1,
+      current: phase === own,
+      locked,
+      lockNote: locked ? phaseUnlockNote(phase) : null,
     }
   })
+
+  // Each plan week's sessions, in date order; a slot counts once.
+  const byWeek = new Map<number, { sessions: SeasonSession[]; first: Date; last: Date }>()
+  const seen = new Set<string>()
+  const calendar = input.calendar ?? {}
+  for (const iso of Object.keys(calendar).sort()) {
+    const date = fromISO(iso)
+    for (const w of calendar[iso].workouts) {
+      const phase = toPhase(w.phase)
+      const slot = `${phase}-${w.week}-${w.day}`
+      if (seen.has(slot) || w.week < 1 || w.week > weeksPerPhase) continue
+      seen.add(slot)
+      const week = programWeek(phase, w.week, weeksPerPhase)
+      // A locked session is never today's: Today can't offer it.
+      const locked = !!w.isLocked || !open.includes(phase)
+      const entry = byWeek.get(week) ?? { sessions: [], first: date, last: date }
+      entry.last = date
+      entry.sessions.push({
+        key: `${iso}-${week}-${w.day}`,
+        templateId: w.templateId,
+        day: DAY_SHORT[date.getDay()].toUpperCase(),
+        date: date.getDate(),
+        dateLabel: shortDateLabel(date),
+        name: w.name,
+        meta: sessionMeta({ minutes: w.estimatedDurationMinutes, exerciseCount: w.exerciseCount }),
+        status: w.isCompleted ? 'done' : iso === todayISO && !locked ? 'today' : null,
+      })
+      byWeek.set(week, entry)
+    }
+  }
+  const dated = [...byWeek.keys()].sort((a, b) => a - b)
+
+  const lastWeek = PHASES.length * weeksPerPhase
+  const weeks: SeasonWeek[] = Array.from({ length: lastWeek }, (_, i) => {
+    const week = i + 1
+    const phase = phases[Math.floor(i / weeksPerPhase)]
+    const entry = byWeek.get(week)
+    let span: { start: Date; end: Date } | null = null
+    if (entry) {
+      const end = addDays(entry.first, 6)
+      span = { start: entry.first, end: entry.last > end ? entry.last : end }
+    } else if (dated.length > 0) {
+      const near = dated.reduce((a, b) => (Math.abs(b - week) < Math.abs(a - week) ? b : a))
+      const start = addDays(byWeek.get(near)!.first, 7 * (week - near))
+      span = { start, end: addDays(start, 6) }
+    }
+    const range = span ? seasonRangeLabel(span.start, span.end) : null
+    const holdsToday = span
+      ? isoDate(span.start) <= todayISO && todayISO <= isoDate(span.end)
+      : false
+    return {
+      week,
+      phase: phase.phase,
+      word: phase.word,
+      status: week < currentWeek ? 'done' : week === currentWeek ? 'current' : 'upcoming',
+      locked: phase.locked,
+      range,
+      holdsToday,
+      sessions: entry?.sessions ?? [],
+    }
+  })
+
+  return { currentWeek, phases, weeks }
+}
+
+/** "Nov 29 – Dec 5", "Jan 4 – Jan 10": both months written, no year. */
+export function seasonRangeLabel(start: Date, end: Date): string {
+  return `${MONTH_SHORT[start.getMonth()]} ${start.getDate()} – ${MONTH_SHORT[end.getMonth()]} ${end.getDate()}`
+}
+
+/**
+ * The week card for one plan week (clamped to the season): "This week · …"
+ * on the athlete's own week while today falls in its dates, "Week 7 · …" on
+ * any other. An athlete behind the calendar (or ahead of it) sees their own
+ * week by number, like any other week: the card never says "behind".
+ */
+export function seasonWeekCard(season: SeasonData, week: number): SeasonWeekCard {
+  const last = season.weeks.length
+  const n = Math.min(Math.max(1, week), Math.max(1, last))
+  const row = season.weeks[n - 1]
+  const phase = season.phases.find((p) => p.phase === row?.phase) ?? season.phases[0]
+  const thisWeek = n === season.currentWeek
+  // With no dates at all there is nothing to disagree with.
+  const calledThisWeek = thisWeek && (!row?.range || row.holdsToday)
+  const lead = calledThisWeek ? 'This week' : `Week ${n}`
+  const locked = row?.locked ?? false
+  return {
+    week: n,
+    thisWeek,
+    title: row?.range ? `${lead} · ${row.range}` : lead,
+    word: phase.word,
+    status: row?.status ?? 'upcoming',
+    locked,
+    lockNote: locked ? phase.lockNote : null,
+    sessions: row?.sessions ?? [],
+    spoken: `Week ${n}, ${phase.word}${locked ? ', locked' : ''}${calledThisWeek ? ', this week' : ''}`,
+  }
 }
 
 /**
@@ -579,21 +830,106 @@ export function programNotice(input: {
   return input.upNextName ? `${when} · ${input.upNextName}` : null
 }
 
-/** The Program board. */
+/** Program: the athlete's scorebug and the season the slider steps through. */
 export function programFrom(input: {
   now: Date
   state: ProgramStateInput
   calendar: CalendarDataInput | null | undefined
-  trainingDaysPerWeek?: number
   notice?: string | null
+  /** From the program calendar; without it, phases after the athlete's own read as locked. */
+  unlockedPhases?: readonly (Phase | string)[] | null
+  /** The calendar's weeks per phase; the one number the Week schedule counts with too. */
+  weeksPerPhase?: number
 }): ProgramData {
-  const weeksPerPhase = weeksPerPhaseOf(input.state)
   return {
-    scorebug: scorebugFrom(input.state, input.now),
-    phaseLabel: phaseWeeksLabel(input.state.phase, weeksPerPhase),
-    weeks: programWeeksFrom(input.state, input.calendar, input.trainingDaysPerWeek),
+    scorebug: scorebugFrom(input.state),
+    season: seasonFrom({
+      today: input.now,
+      state: input.state,
+      calendar: input.calendar,
+      unlockedPhases: input.unlockedPhases,
+      weeksPerPhase: input.weeksPerPhase,
+    }),
     notice: input.notice ?? null,
   }
+}
+
+/** A plan week (of the whole plan) as its phase counts it: plan week 5 is Train's week 1 at four a phase. */
+export function phaseWeekOf(
+  planWeek: number,
+  phase: Phase | string,
+  weeksPerPhase: number
+): number {
+  return planWeek - (phaseStep(phase) - 1) * weeksPerPhase
+}
+
+/**
+ * How many calendar weeks from today's week a plan week's schedule opens on:
+ * the calendar week of its first session not done yet, or of its first
+ * session when every one is done. A plan week can straddle two calendar
+ * weeks (a program started midweek), so this is the calendar week where its
+ * next session to train is. Null when the calendar has none of that week.
+ */
+export function weekOffsetFor(input: {
+  calendar: CalendarDataInput | null | undefined
+  phase: Phase | string
+  /** The week of the whole plan, as the board lists it. */
+  planWeek: number
+  weeksPerPhase: number
+  today: Date
+}): number | null {
+  const calendar = input.calendar
+  if (!calendar) return null
+  const phaseWeek = phaseWeekOf(input.planWeek, input.phase, input.weeksPerPhase)
+  let first: string | null = null
+  let firstOpen: string | null = null
+  for (const iso of Object.keys(calendar).sort()) {
+    for (const w of calendar[iso]?.workouts ?? []) {
+      if (String(w.phase) !== String(input.phase) || w.week !== phaseWeek) continue
+      first ??= iso
+      if (!w.isCompleted) firstOpen ??= iso
+    }
+    if (firstOpen) break
+  }
+  const date = firstOpen ?? first
+  return date ? calendarWeekOffset(input.today, fromISO(date)) : null
+}
+
+/**
+ * Where Program's "Week schedule" opens for a plan week, the athlete's own
+ * included: the calendar week of its first session not done yet (see
+ * `weekOffsetFor`), labelled with that plan week as its phase counts it. A
+ * week with nothing on the calendar yet opens as many weeks from today's as
+ * it is from the athlete's own.
+ */
+export function planWeekSchedule(input: {
+  season: SeasonData
+  planWeek: number
+  calendar: CalendarDataInput | null | undefined
+  weeksPerPhase: number
+  today: Date
+}): { offset: number; phaseWeek: number | null } {
+  const phase = input.season.weeks[input.planWeek - 1]?.phase
+  const offset = phase
+    ? weekOffsetFor({
+        calendar: input.calendar,
+        phase,
+        planWeek: input.planWeek,
+        weeksPerPhase: input.weeksPerPhase,
+        today: input.today,
+      })
+    : null
+  return {
+    offset: offset ?? input.planWeek - input.season.currentWeek,
+    phaseWeek: phase ? phaseWeekOf(input.planWeek, phase, input.weeksPerPhase) : null,
+  }
+}
+
+/** How many Sunday-to-Saturday weeks `date` falls after today's week (negative before it). */
+export function calendarWeekOffset(today: Date, date: Date): number {
+  const from = weekStart(today).getTime()
+  const to = weekStart(date).getTime()
+  return Math.round((to - from) / (7 * 24 * 60 * 60 * 1000))
 }
 
 /**
@@ -607,6 +943,12 @@ export function weekScheduleFrom(input: {
   today: Date
   weeksPerPhase: number
   moving?: boolean
+  /**
+   * The week of its phase it was opened for, from Program's week card. A
+   * plan week can straddle two calendar weeks, so the label names the week
+   * the athlete asked for, not whichever week's workout comes first.
+   */
+  phaseWeek?: number | null
 }): WeekScheduleData {
   const start = weekStart(input.anchor)
   const todayISO = isoDate(input.today)
@@ -635,7 +977,8 @@ export function weekScheduleFrom(input: {
     for (let idx = 0; idx < workouts.length; idx++) {
       const workout = workouts[idx]
       if (!planWeek) planWeek = { phase: String(workout.phase), week: workout.week }
-      const isToday = iso === todayISO && !workout.isCompleted
+      // A locked workout is never today's: Today can't offer it.
+      const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
       const canMove = !workout.isCompleted && !workout.isLocked && iso >= todayISO
       days.push({
         kind: 'session',
@@ -644,7 +987,10 @@ export function weekScheduleFrom(input: {
         date: date.getDate(),
         name: workout.name,
         meta: isToday
-          ? sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount })
+          ? sessionMeta({
+              minutes: workout.estimatedDurationMinutes,
+              exerciseCount: workout.exerciseCount,
+            })
           : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
         status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
         canMove,
@@ -654,13 +1000,24 @@ export function weekScheduleFrom(input: {
     }
   }
   const found = planWeek as { phase: string; week: number } | null
+  const labelWeek = input.phaseWeek ?? found?.week
   return {
     title: weekRangeLabel(start),
-    supporting: found ? `Week ${found.week} of ${input.weeksPerPhase}` : 'No sessions this week',
+    supporting:
+      labelWeek != null ? `Week ${labelWeek} of ${input.weeksPerPhase}` : 'No sessions this week',
     days,
     moving: !!input.moving,
+    noFreeDay: !!input.moving && !days.some((day) => day.kind === 'drop'),
   }
 }
+
+/** The month's line while a workout is picked up: the server moves it only within its own week. */
+export const MONTH_MOVE_HINT = 'Tap a free day this week (Sun–Sat) to move it.'
+/**
+ * The month's line when the workout's week has no free day left from today
+ * on. The Week view says the same when a picked-up workout has nowhere to go.
+ */
+export const MONTH_NO_FREE_DAY = 'No free day left this week.'
 
 /**
  * One calendar month. Done dates carry a check, today is ringed, later
@@ -673,6 +1030,8 @@ export function monthScheduleFrom(input: {
   today: Date
   phase: Phase | string
   selectedDate?: number | null
+  /** The selected workout is picked up: free dates from today on become drop targets. */
+  moving?: boolean
 }): MonthScheduleData {
   const year = input.anchor.getFullYear()
   const month = input.anchor.getMonth()
@@ -682,6 +1041,7 @@ export function monthScheduleFrom(input: {
   const inMonth = input.today.getFullYear() === year && input.today.getMonth() === month
   const done: number[] = []
   const upcoming: Record<number, string> = {}
+  const freeDates: Record<number, string> = {}
   let defaultSelected: { date: number; detail: MonthSelectedDay } | null = null
   let explicitSelected: { date: number; detail: MonthSelectedDay } | null = null
   let fallbackDone: { date: number; detail: MonthSelectedDay } | null = null
@@ -691,7 +1051,10 @@ export function monthScheduleFrom(input: {
     const d = new Date(year, month, date)
     const iso = isoDate(d)
     const workouts = input.calendar[iso]?.workouts ?? []
-    if (workouts.length === 0) continue
+    if (workouts.length === 0) {
+      if (input.moving && iso >= todayISO) freeDates[date] = iso
+      continue
+    }
     if (!monthPhase) monthPhase = String(workouts[0].phase)
     const workout = workouts.find((w) => !w.isCompleted) ?? workouts[0]
     if (workouts.every((w) => w.isCompleted)) done.push(date)
@@ -700,8 +1063,13 @@ export function monthScheduleFrom(input: {
     const detail: MonthSelectedDay = {
       label: `${shortDateLabel(d)}${isTodayISO ? ' · Today' : workout.isCompleted ? ' · Done' : ''}`,
       name: workout.name,
-      meta: sessionMeta({ minutes: workout.estimatedDurationMinutes, exerciseCount: workout.exerciseCount }),
+      meta: sessionMeta({
+        minutes: workout.estimatedDurationMinutes,
+        exerciseCount: workout.exerciseCount,
+      }),
       templateId: workout.templateId,
+      slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
+      canMove: !workout.isCompleted && !workout.isLocked && iso >= todayISO,
     }
     if (input.selectedDate === date) {
       explicitSelected = { date, detail }
@@ -716,6 +1084,36 @@ export function monthScheduleFrom(input: {
   }
 
   const chosen = explicitSelected ?? defaultSelected ?? fallbackDone
+  // The server moves a workout only within its own Sunday-to-Saturday week,
+  // so only the free dates in that week are drop targets.
+  const dropDates: Record<number, string> = {}
+  let moveHint: string | null = null
+  let moveInWeekView = false
+  if (input.moving && chosen?.detail.canMove) {
+    const chosenStart = weekStart(new Date(year, month, chosen.date))
+    const chosenWeek = isoDate(chosenStart)
+    for (const [date, iso] of Object.entries(freeDates)) {
+      if (isoDate(weekStart(new Date(year, month, Number(date)))) === chosenWeek) {
+        dropDates[Number(date)] = iso
+      }
+    }
+    if (Object.keys(dropDates).length > 0) {
+      moveHint = MONTH_MOVE_HINT
+    } else {
+      // The week's free days may sit in the month before or after this one;
+      // the Week view shows the whole week.
+      const freeElsewhere = Array.from({ length: 7 }, (_, i) => addDays(chosenStart, i)).some(
+        (d) =>
+          d.getMonth() !== month &&
+          isoDate(d) >= todayISO &&
+          (input.calendar[isoDate(d)]?.workouts.length ?? 0) === 0
+      )
+      moveHint = freeElsewhere
+        ? `No free day this week in ${MONTH_NAMES[month]}.`
+        : MONTH_NO_FREE_DAY
+      moveInWeekView = freeElsewhere
+    }
+  }
   const phase = inMonth || !monthPhase ? String(input.phase) : monthPhase
   return {
     label: `${MONTH_NAMES[month]} ${year}`,
@@ -728,5 +1126,9 @@ export function monthScheduleFrom(input: {
     upcoming,
     selectedDate: chosen?.date ?? null,
     selected: chosen?.detail ?? null,
+    moving: Boolean(input.moving && chosen?.detail.canMove),
+    dropDates,
+    moveHint,
+    moveInWeekView,
   }
 }

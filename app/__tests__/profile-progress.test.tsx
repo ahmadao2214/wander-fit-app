@@ -168,11 +168,13 @@ describe('Profile', () => {
     expect(queryByTestId('profile-supporting')).toBeNull()
   })
 
-  it('shows the three core maxes in order, with Not set for a missing one', () => {
+  it('shows the three core maxes in order, with Add max for a missing one', () => {
     const { getByTestId } = renderProfile()
     expect(getByTestId('profile-max-back_squat-label')).toHaveTextContent('Back squat')
     expect(getByTestId('profile-max-back_squat-value')).toHaveTextContent('135')
-    expect(getByTestId('profile-max-bench_press-value')).toHaveTextContent('Not set')
+    expect(getByTestId('profile-max-bench_press-value')).toHaveTextContent('Add max')
+    expect(getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe('Add Bench press max')
+    expect(getByTestId('profile-max-back_squat').props.accessibilityLabel).toBe('Edit Back squat max, 135 pounds')
     expect(getByTestId('profile-max-trap_bar_deadlift-value')).toHaveTextContent('235')
   })
 

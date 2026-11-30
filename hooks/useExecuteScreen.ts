@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Platform, Vibration } from 'react-native'
+import { Alert, Platform, Vibration } from 'react-native'
 import { shouldRestAfter } from '../lib/restTimer'
 import { phaseWord } from '../lib/sportScreen'
 import { nextSetIndex } from '../lib/workout'
@@ -11,6 +11,7 @@ import {
   executeQueueData,
   exerciseDetailData,
   finishData,
+  plannedSets,
   quickLog,
   setEditData,
   skippedSet,
@@ -20,10 +21,30 @@ import {
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 
+export const PAUSE_FAILED_TITLE = "Couldn't pause"
+export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
+
 /** Where the Execute route can send the athlete. The route owns the router. */
 export interface ExecuteNavigation {
   toToday: () => void
   toCheckIn: () => void
+  /** Back to the detail of the workout this session is for. */
+  toWorkout: (templateId: string) => void
+}
+
+/**
+ * Say the pause didn't save. `Alert.alert` does nothing on react-native-web,
+ * so the web says it with the browser's alert, as a failed start does
+ * (`useStartWorkout`).
+ */
+function alertPauseFailed() {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      window.alert(`${PAUSE_FAILED_TITLE}\n\n${PAUSE_FAILED_MESSAGE}`)
+    }
+    return
+  }
+  Alert.alert(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
 }
 
 function tap() {
@@ -37,7 +58,16 @@ function tap() {
  */
 export function useExecuteScreen(sessionId: string | undefined, navigation: ExecuteNavigation) {
   const execution = useWorkoutExecution(sessionId)
-  const { session, template, queue, warmup, completionAt, updateSet, elapsedSecondsNow, cancelPendingSave } = execution
+  const {
+    session,
+    template,
+    queue,
+    warmup,
+    completionAt,
+    updateSet,
+    elapsedSecondsNow,
+    cancelPendingSave,
+  } = execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
 
@@ -56,9 +86,11 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
 
   const exercises = queue.exercises as SessionExercise[]
   const exercise = execution.currentExercise as SessionExercise | undefined
-  const sets = useMemo<readonly SetData[]>(() => execution.currentCompletion?.sets ?? [], [execution.currentCompletion])
+  const sets = useMemo<readonly SetData[]>(
+    () => execution.currentCompletion?.sets ?? [],
+    [execution.currentCompletion]
+  )
   const hasWarmup = warmup.steps.length > 0
-  const phase = template?.phase ? phaseWord(template.phase) : null
 
   const closeOverlay = useCallback(() => setOverlay(null), [])
 
@@ -69,7 +101,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       if (seconds && shouldRestAfter(setsAfter, seconds)) startRest(seconds)
       else endRest()
     },
-    [exercise, startRest, endRest],
+    [exercise, startRest, endRest]
   )
 
   const showSummary = useCallback(() => {
@@ -82,7 +114,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
         elapsedSeconds: elapsedSecondsNow(),
         exercises,
         completions: exercises.map((_, position) => completionAt(position)),
-      }),
+      })
     )
   }, [template, cancelPendingSave, elapsedSecondsNow, exercises, completionAt])
 
@@ -130,16 +162,21 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     (edit: { reps: number; load: number; rpe: number | null }) => {
       const setIndex = lastEditedSetRef.current
       const previous = sets[setIndex]
-      const data = editedSet(previous, edit)
-      updateSet(setIndex, data)
-      // Saving a set that wasn't logged yet logs it, so the rest starts
-      if (!previous?.completed) {
-        tap()
-        restAfter(sets.map((set, index) => (index === setIndex ? data : set)))
+      if (previous?.completed && !previous.skipped) {
+        // A logged set: Save corrects what was logged
+        updateSet(setIndex, editedSet(previous, edit))
+      } else {
+        // A set not logged yet: Save plans it (and the sets after it planned
+        // at the same load) without logging it or starting the rest. Log Set
+        // logs it.
+        const planned = plannedSets(sets, setIndex, edit, exercise?.targetWeight)
+        planned.forEach((set, index) => {
+          if (set !== sets[index]) updateSet(index, set)
+        })
       }
       setEditingSet(null)
     },
-    [sets, updateSet, restAfter],
+    [sets, updateSet, exercise]
   )
 
   const unlogEdit = useCallback(() => {
@@ -164,7 +201,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
         completions: exercises.map((_, position) => completionAt(position)),
         hasWarmup,
       }),
-    [exercises, queue.position, completionAt, hasWarmup],
+    [exercises, queue.position, completionAt, hasWarmup]
   )
 
   const { goTo, reorder: reorderQueue } = queue
@@ -177,25 +214,62 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       endRest()
       goTo(position)
     },
-    [queueData, hasWarmup, queue.position, endRest, goTo],
+    [queueData, hasWarmup, queue.position, endRest, goTo]
   )
+
+  /** The finger drag on Execute: one lift back or on, without logging what is left. */
+  const { stepBack, stepForward } = queue
+  const onPreviousLift = useCallback(() => {
+    if (moving || !stepBack()) return
+    tap()
+    endRest()
+  }, [moving, stepBack, endRest])
+  const onNextLift = useCallback(() => {
+    if (moving || !stepForward()) return
+    tap()
+    endRest()
+  }, [moving, stepForward, endRest])
 
   const onReorderUpcoming = useCallback(
     (fromUpcomingIndex: number, toUpcomingIndex: number) => {
       const base = queue.position + 1
       reorderQueue(base + fromUpcomingIndex, base + toUpcomingIndex)
     },
-    [queue.position, reorderQueue],
+    [queue.position, reorderQueue]
   )
 
   /** Exit pauses: the logged sets are saved and Today offers Resume. */
   const { pauseAndExit } = execution
+  /**
+   * The pause didn't save, so leaving would lose the sets not yet saved. Stay
+   * on the workout and say so; saving has started again.
+   */
+  const stayAfterFailedPause = useCallback(() => {
+    setPausing(false)
+    setOverlay(null)
+    alertPauseFailed()
+  }, [])
   const onPauseAndExit = useCallback(async () => {
     if (pausing) return
     setPausing(true)
-    await pauseAndExit()
+    if (!(await pauseAndExit())) return stayAfterFailedPause()
     navigation.toToday()
-  }, [pausing, pauseAndExit, navigation])
+  }, [pausing, pauseAndExit, navigation, stayAfterFailedPause])
+
+  /**
+   * Back before the first lift (the warm-up, or a workout with no lifts):
+   * pause, so the clock stops while the athlete is away, then back to the
+   * workout. Leaving without the pause kept the session running, and its
+   * duration counted every day until it was finished.
+   */
+  const templateId = session?.templateId
+  const onLeaveToWorkout = useCallback(async () => {
+    if (pausing) return
+    setPausing(true)
+    if (!(await pauseAndExit({ track: false }))) return stayAfterFailedPause()
+    if (templateId) navigation.toWorkout(String(templateId))
+    else navigation.toToday()
+  }, [pausing, pauseAndExit, templateId, navigation, stayAfterFailedPause])
 
   /** Done on the summary completes the session. */
   const { complete } = execution
@@ -229,7 +303,11 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const upcomingCount = Math.max(0, exercises.length - queue.position - 1)
   const blockWord = phaseWord(checkInPhase)
 
-  /** Android hardware Back: dismiss overlays/sheets first; on Execute open Pause instead of leaving unpaused. */
+  /**
+   * Android hardware Back: dismiss overlays/sheets first; on Execute open
+   * Pause, and before the first lift pause and go back to the workout, so the
+   * route is never left with the clock running. The summary stays until Done.
+   */
   const handleHardwareBack = useCallback((): boolean => {
     if (editingSet !== null) {
       setEditingSet(null)
@@ -243,14 +321,21 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       setOverlay('pause')
       return true
     }
+    if (status === 'warmup' || status === 'empty') {
+      void onLeaveToWorkout()
+      return true
+    }
+    if (status === 'finished') return true
     return false
-  }, [editingSet, overlay, status])
+  }, [editingSet, overlay, status, onLeaveToWorkout])
 
   return {
     status,
     handleHardwareBack,
     /** The warm-up before the first lift. */
     warmup,
+    /** Back from the warm-up or the empty state: pauses, then back to the workout. */
+    onLeave: () => void onLeaveToWorkout(),
     /** Form cues & details for the active lift when tapped from Execute. */
     info:
       template && exercise
@@ -266,10 +351,26 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
-          data: executeData({ exercises, position: queue.position, sets, phaseWord: phase, rest: rest.reading }),
+          data: executeData({
+            exercises,
+            position: queue.position,
+            sets,
+            rest: rest.reading,
+          }),
+          // Active workout time in the header. Its tick lives in a leaf
+          // component, so only the readout re-renders each second.
+          clock: session
+            ? {
+                startedAt: session.startedAt,
+                pausedAt: session.pausedAt,
+                pausedSeconds: session.pausedSeconds,
+              }
+            : undefined,
           busy: moving,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
+          onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
+          onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
           onOpenLiftInfo: () => setOverlay('info'),
           onEditLoad,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
@@ -286,7 +387,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
                   onJump,
                 }
               : null,
-          pause: overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
+          pause:
+            overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
           setEdit: {
             open: editingSet !== null,
             data: setEditData({ exercise, sets, setIndex: editingSet ?? lastEditedSetRef.current }),

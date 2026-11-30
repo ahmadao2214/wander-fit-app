@@ -14,8 +14,7 @@ import {
   TextAction,
   Title,
 } from '../../system'
-import { ListCard, TrainingScreen } from './TrainingParts'
-import { DetailTopBar } from './WorkoutDetailScreen'
+import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
 
 export interface ExerciseDetailScreenProps {
   sport?: Sport | string
@@ -27,6 +26,37 @@ export interface ExerciseDetailScreenProps {
   onWatchDemo?: () => void
   onStartLift?: () => void
   testID?: string
+}
+
+/** The prescription and the coaching cues: shared by Exercise detail and the lift sheet. */
+export function ExerciseDetailCards({ data, testID }: { data: ExerciseDetailData; testID: string }) {
+  return (
+    <>
+      <ListCard testID={`${testID}-prescription`}>
+        <YStack p="$4" gap="$1">
+          <Overline>Prescription</Overline>
+          <Title numeric testID={`${testID}-prescription-value`} accessibilityLabel={data.prescriptionLabel}>
+            {data.prescription}
+          </Title>
+          {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
+        </YStack>
+      </ListCard>
+
+      {data.cues.length > 0 ? (
+        <ListCard testID={`${testID}-cues`}>
+          <YStack p="$4" gap="$1.5">
+            <Overline>Coaching cues</Overline>
+            {data.cues.map((cue, index) => (
+              <XStack key={`${index}-${cue}`} gap="$2" items="flex-start">
+                <Body aria-hidden>·</Body>
+                <Body flex={1}>{cue}</Body>
+              </XStack>
+            ))}
+          </YStack>
+        </ListCard>
+      ) : null}
+    </>
+  )
 }
 
 function ExerciseDetailInner({
@@ -80,29 +110,7 @@ function ExerciseDetailInner({
         </ListCard>
       ) : null}
 
-      <ListCard testID={`${testID}-prescription`}>
-        <YStack p="$4" gap="$1">
-          <Overline>Prescription</Overline>
-          <Title numeric testID={`${testID}-prescription-value`} accessibilityLabel={data.prescriptionLabel}>
-            {data.prescription}
-          </Title>
-          {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
-        </YStack>
-      </ListCard>
-
-      {data.cues.length > 0 ? (
-        <ListCard testID={`${testID}-cues`}>
-          <YStack p="$4" gap="$1.5">
-            <Overline>Coaching cues</Overline>
-            {data.cues.map((cue, index) => (
-              <XStack key={`${index}-${cue}`} gap="$2" items="flex-start">
-                <Body aria-hidden>·</Body>
-                <Body flex={1}>{cue}</Body>
-              </XStack>
-            ))}
-          </YStack>
-        </ListCard>
-      ) : null}
+      <ExerciseDetailCards data={data} testID={testID} />
     </TrainingScreen>
   )
 }

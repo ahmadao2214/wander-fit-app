@@ -49,17 +49,27 @@ export function AthleteTabBar({ state, navigateToTab }: Pick<BottomTabBarProps, 
  * in the navigator with no tab of their own; Workout detail screens are a Stack
  * in app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
  * stacks inside tabs.
+ *
+ * Tabs keep no back history (`backBehavior="none"`): switching tabs never
+ * leaves Today under Program. A screen opened from a tab goes back to it by
+ * name (the workout's `from` param), and the workout stack pops to its top
+ * when the athlete leaves it, so no finished session's screen stays under
+ * the next one.
  */
 export default function AthleteLayout() {
   return (
     <AthleteOnlyRoute>
-      <Tabs tabBar={(props) => <AthleteTabBar {...props} />} screenOptions={{ headerShown: false }}>
+      <Tabs
+        tabBar={(props) => <AthleteTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+        backBehavior="none"
+      >
         <Tabs.Screen name="index" options={{ title: 'Today' }} />
         <Tabs.Screen name="program" options={{ title: 'Program' }} />
         <Tabs.Screen name="history" options={{ title: 'History' }} />
         <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
         {/* Workout stack is nested - has its own _layout.tsx */}
-        <Tabs.Screen name="workout" options={{ title: 'Workout' }} />
+        <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
         {/* Training Science Stack - accessed via Profile, not a tab */}
         <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
         {/* App Settings - opened from Profile, not a tab. */}

@@ -46,15 +46,19 @@ export function useSetLog<TId extends string>({
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   /** Seed the log from a saved session. */
-  const load = useCallback((saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
-    warmupRef.current = warmup
-    setCompletions(saved)
-  }, [])
+  const load = useCallback(
+    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
+      warmupRef.current = warmup
+      setCompletions(saved)
+    },
+    []
+  )
 
   /** The full exercises array (warmup + main) a save sends. */
   const payload = useCallback(
-    (main: readonly ExerciseCompletion<TId>[]) => withWarmupRecords(templateExercises, warmupRef.current, main),
-    [templateExercises],
+    (main: readonly ExerciseCompletion<TId>[]) =>
+      withWarmupRecords(templateExercises, warmupRef.current, main),
+    [templateExercises]
   )
 
   const cancelPendingSave = useCallback(() => {
@@ -93,6 +97,30 @@ export function useSetLog<TId extends string>({
 
   useEffect(() => cancelPendingSave, [cancelPendingSave])
 
+  /**
+   * The warm-up is done (finished or skipped): from now on saves write its
+   * records done, and this saves at once, so leaving before the first set
+   * still opens on the first lift next time.
+   */
+  const finishWarmup = useCallback(async () => {
+    const warmup = warmupRef.current
+    if (!warmup || warmup.done) return
+    warmupRef.current = { ...warmup, done: true }
+    if (endedRef.current || completions.length === 0) return
+    cancelPendingSave()
+    try {
+      await save({
+        exercises: payload(completions),
+        exerciseOrder: order.length > 0 ? [...order] : undefined,
+      })
+    } catch (error) {
+      if (!String(error).includes('completed or abandoned')) {
+        console.error('Failed to save the warm-up:', error)
+      }
+      // The next set or pause saves it with everything else
+    }
+  }, [endedRef, completions, cancelPendingSave, save, payload, order])
+
   /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
   const logSet = useCallback((slot: number | undefined, setIndex: number, data: SetData) => {
     setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
@@ -103,8 +131,11 @@ export function useSetLog<TId extends string>({
     completions,
     load,
     logSet,
+    finishWarmup,
     /** The exercises array to send for the log as it stands. */
     currentPayload: useCallback(() => payload(completions), [payload, completions]),
     cancelPendingSave,
+    /** Arm the debounced save again, e.g. after a pause that didn't save. */
+    scheduleSave: autosave,
   }
 }

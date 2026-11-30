@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useRouter } from 'expo-router'
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
@@ -9,11 +10,24 @@ import { useHistoryScreen } from '../../hooks/useHistoryScreen'
  * the play already drawn (History empty); after, an instrument screen listing
  * sessions by week, with progress and weeks on plan under the title.
  *
+ * A finished session opens its review; one not finished opens its workout's
+ * detail, where Resume Workout or Start Workout picks it back up. Both carry
+ * `from=history`, so Back returns here.
+ *
  * `hostTabBar`: the tab layout still draws the tab bar until slice 3 swaps it.
  */
 export default function HistoryPage() {
   const router = useRouter()
-  const { sport, scheme, state } = useHistoryScreen()
+  const navigation = useMemo(
+    () => ({
+      toReview: (sessionId: string) =>
+        router.push({ pathname: '/(athlete)/workout/review/[id]', params: { id: sessionId, from: 'history' } }),
+      toWorkout: (templateId: string) =>
+        router.push({ pathname: '/(athlete)/workout/[id]', params: { id: templateId, from: 'history' } }),
+    }),
+    [router],
+  )
+  const { sport, scheme, state, onOpenSession } = useHistoryScreen(navigation)
 
   if (state.kind === 'loading') {
     return <RecordLoadingScreen sport={sport} scheme={scheme} testID="history-loading" />
@@ -30,5 +44,14 @@ export default function HistoryPage() {
     )
   }
 
-  return <HistoryScreen sport={sport} scheme={scheme} hostTabBar weeks={state.weeks} summary={state.summary} />
+  return (
+    <HistoryScreen
+      sport={sport}
+      scheme={scheme}
+      hostTabBar
+      weeks={state.weeks}
+      summary={state.summary}
+      onOpenSession={onOpenSession}
+    />
+  )
 }

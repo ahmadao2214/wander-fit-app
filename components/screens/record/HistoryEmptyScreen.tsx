@@ -42,8 +42,6 @@ export function HistoryEmptyScreen({
       sport={sport}
       scheme={scheme}
       ground="board"
-      title="History"
-      supporting="Your completed training sessions"
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}

@@ -102,8 +102,10 @@ async function submitEmail(email = 'a@b.co') {
   await press('save-plan-submit')
 }
 
-async function signUpWithEmailCode(email = 'a@b.co') {
+async function signUpWithEmailCode(email = 'a@b.co', name = 'Jordan') {
   await submitEmail(email)
+  await type('save-plan-name', name)
+  await press('save-plan-name-continue')
   await type('save-plan-code', '424242')
   await act(async () => {})
 }
@@ -149,7 +151,7 @@ describe('Save your plan', () => {
     expect(mockCreateUser).toHaveBeenCalledWith({
       clerkId: 'user_1',
       email: 'a@b.co',
-      name: 'Sam',
+      name: 'Jordan',
       role: 'client',
       termsAcceptance: { termsVersion: TERMS_VERSION, ageGroup: '14-17' },
     })
@@ -214,10 +216,21 @@ describe('Save your plan', () => {
     expect(mockCompleteIntake).toHaveBeenCalled()
   })
 
-  it('goes back to fix a mistyped email after the code is sent', async () => {
+  it('asks for a first name before the passwordless code, and will not send the code without one', async () => {
+    await show()
+    await submitEmail()
+    expect(screen.getByText('What should we call you?')).toBeTruthy()
+    expect(mockSignUp.prepareEmailAddressVerification).not.toHaveBeenCalled()
+    await press('save-plan-name-continue')
+    expect(screen.getByText('Enter your first name.')).toBeTruthy()
+    expect(mockSignUp.prepareEmailAddressVerification).not.toHaveBeenCalled()
+  })
+
+  it('goes back to fix a mistyped email before the code is sent', async () => {
     await show()
     await submitEmail('a@b.cm')
-    expect(screen.getByText('Check your email')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-name')).toBeTruthy()
+    expect(screen.queryByText('Check your email')).toBeNull()
     await press('save-plan-change-email')
     await submitEmail('a@b.co')
     expect(mockSignUp.create).toHaveBeenLastCalledWith({ emailAddress: 'a@b.co' })
@@ -233,6 +246,8 @@ describe('Save your plan', () => {
     )
     await show()
     await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await press('save-plan-name-continue')
     await type('save-plan-code', '424242')
     expect(screen.queryByTestId('save-plan-change-email')).toBeNull()
     await act(async () => finishVerify())

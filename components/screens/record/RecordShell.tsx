@@ -18,8 +18,11 @@ export interface RecordShellProps {
   scheme: Scheme
   /** `instrument` (default) paints `instrumentBackground`; `board` paints `boardSurface`. */
   ground?: 'instrument' | 'board'
-  /** The one Display title on the screen, in sentence case. */
-  title: string
+  /**
+   * The one Display title on the screen, in sentence case. A tab's own screen
+   * (History) leaves it off: the tab bar already names it.
+   */
+  title?: string
   /** One muted line under the title. */
   supporting?: string
   /** Renders a flush-left Back text action above the title. */
@@ -101,16 +104,16 @@ function RecordShellInner({
               </XStack>
             ) : null}
 
-            <YStack gap="$1">
-              <Display testID={`${testID}-title`}>
-                {title}
-              </Display>
-              {supporting ? (
-                <Supporting numeric testID={`${testID}-supporting`}>
-                  {supporting}
-                </Supporting>
-              ) : null}
-            </YStack>
+            {title || supporting ? (
+              <YStack gap="$1">
+                {title ? <Display testID={`${testID}-title`}>{title}</Display> : null}
+                {supporting ? (
+                  <Supporting numeric testID={`${testID}-supporting`}>
+                    {supporting}
+                  </Supporting>
+                ) : null}
+              </YStack>
+            ) : null}
 
             {children}
           </YStack>

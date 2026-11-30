@@ -33,6 +33,7 @@ export function useDerivedValue<T>(fn: () => T) {
   return { value: fn() }
 }
 export const withTiming = <T,>(to: T) => to
+export const withSpring = <T,>(to: T) => to
 export const withDelay = <T,>(_ms: number, to: T) => to
 export const withRepeat = <T,>(to: T) => to
 export const withSequence = <T,>(...steps: T[]) => steps[steps.length - 1]

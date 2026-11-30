@@ -7,7 +7,12 @@
  * build them by hand in `stories/workbench/fixtures/workout.ts`.
  */
 import { nextSetIndex, parseReps, visibleEquipment } from './workout'
-import { formatClock, sessionTotals, type ExerciseCompletion, type SetData } from './workoutExecution'
+import {
+  formatClock,
+  sessionTotals,
+  type ExerciseCompletion,
+  type SetData,
+} from './workoutExecution'
 import type { RestReading } from './restTimer'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -80,7 +85,10 @@ export interface ExerciseDetailData {
   prescription: string
   /** Read aloud for the prescription. */
   prescriptionLabel: string
-  /** "Rest 2:00 · Tempo 3-1-1-0 · 75% of 1RM", or null. */
+  /**
+   * "Rest 2:00 · Tempo 3-1-1-0", or null. No share of the max: the reps and
+   * the load are the prescription.
+   */
   detail: string | null
   cues: string[]
   /** "Start Back Squat"; null when the workout can't be started. */
@@ -101,12 +109,20 @@ export interface ExecuteSetRow {
 
 export interface ExecuteData {
   liftName: string
-  /** "1 of 5 · Build". */
-  position: string
   /** "Set 2 of 4", or "All 4 sets logged". */
   setLabel: string
   reps: { value: string; label: string }
-  load: { value: string; unit: string | null; label: string }
+  /**
+   * The load card. With `add` there is no load yet: the card reads "+ Add
+   * load" in the marker over its label ("Bodyweight", or "Load").
+   */
+  load: {
+    value: string
+    unit: string | null
+    label: string
+    add?: boolean
+    accessibilityLabel?: string
+  }
   sets: ExecuteSetRow[]
   /** Null when the athlete isn't resting. */
   rest: { elapsed: string; total: string; fraction: number } | null
@@ -114,6 +130,8 @@ export interface ExecuteData {
   next: { name: string; prescription: string | null } | null
   /** "Log Set", then "Next Exercise" or "Finish Workout" once every set is logged. */
   primaryLabel: string
+  /** The edge tab that opens the exercise list: "2/5", and what it reads aloud. */
+  queueTab: { value: string; accessibilityLabel: string }
 }
 
 export interface QueueEntry {
@@ -245,7 +263,20 @@ export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
 /** "Wed, Nov 25". Built by hand so it doesn't depend on the device's Intl data. */
 export function shortDate(date: Date): string {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ]
   return `${days[date.getDay()]}, ${months[date.getMonth()]} ${date.getDate()}`
 }
 
@@ -270,7 +301,9 @@ export function workoutDetailData(input: {
 }): WorkoutDetailData {
   const { exercises } = input
   const equipment = [
-    ...new Set(exercises.flatMap((exercise) => visibleEquipment(exercise.exercise?.equipment)).map(words)),
+    ...new Set(
+      exercises.flatMap((exercise) => visibleEquipment(exercise.exercise?.equipment)).map(words)
+    ),
   ]
   const meta = [
     input.minutes && input.minutes > 0 ? `${input.minutes} min` : null,
@@ -307,7 +340,9 @@ export function loggedSummary(sets: readonly SetData[], prescribedReps: string):
   const oneLoad = loads.every((load) => load === loads[0])
   const line = oneLoad
     ? `${loads[0] ? `${loads[0]} × ` : ''}${done.map(count).join(', ')}`
-    : done.map((set, index) => (loads[index] ? `${loads[index]} × ${count(set)}` : count(set))).join(', ')
+    : done
+        .map((set, index) => (loads[index] ? `${loads[index]} × ${count(set)}` : count(set)))
+        .join(', ')
 
   const rpe = Math.max(0, ...done.map((set) => set.rpe ?? 0))
   return rpe > 0 ? `${line} · RPE ${rpe}` : line
@@ -323,6 +358,12 @@ export interface CompletedExercise {
 
 export function workoutReviewData(input: {
   name: string
+  /**
+   * When the session started: the review is dated by it, as its History row
+   * is, so a session left open overnight reads the same day in both.
+   */
+  startedAt?: number
+  /** Used for the date only when the start isn't known. */
   completedAt?: number
   totalDurationSeconds?: number
   /** The completed session's main exercises, as logged. */
@@ -343,14 +384,19 @@ export function workoutReviewData(input: {
     }
   })
   const setsLogged = input.exercises.reduce(
-    (total, exercise) => total + (exercise.sets ?? []).filter((set) => set.completed && !set.skipped).length,
-    0,
+    (total, exercise) =>
+      total + (exercise.sets ?? []).filter((set) => set.completed && !set.skipped).length,
+    0
   )
   const minutes = Math.round((input.totalDurationSeconds ?? 0) / 60)
-  const meta = [minutes > 0 ? `${minutes} min` : null, `${plural(setsLogged, 'set', 'sets')} logged`].filter(Boolean)
+  const reviewDate = input.startedAt ?? input.completedAt
+  const meta = [
+    minutes > 0 ? `${minutes} min` : null,
+    `${plural(setsLogged, 'set', 'sets')} logged`,
+  ].filter(Boolean)
 
   return {
-    context: input.completedAt ? `${shortDate(new Date(input.completedAt))} · Done` : 'Done',
+    context: reviewDate ? `${shortDate(new Date(reviewDate))} · Done` : 'Done',
     name: input.name,
     meta: meta.join(' · '),
     lifts,
@@ -361,8 +407,15 @@ export function workoutReviewData(input: {
 /** Instructions as short lines: one per line of the text, or one per sentence. */
 export function coachingCues(instructions: string | undefined, limit = 6): string[] {
   if (!instructions) return []
-  const lines = (instructions.includes('\n') ? instructions.split(/\n+/) : instructions.split(/(?<=[.!?])\s+/))
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').replace(/\*\*/g, '').trim())
+  const lines = (
+    instructions.includes('\n') ? instructions.split(/\n+/) : instructions.split(/(?<=[.!?])\s+/)
+  )
+    .map((line) =>
+      line
+        .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
+        .replace(/\*\*/g, '')
+        .trim()
+    )
     .filter(Boolean)
   return lines.slice(0, limit)
 }
@@ -383,7 +436,6 @@ export function exerciseDetailData(input: {
   const detail = [
     rest && rest > 0 ? `Rest ${formatClock(rest)}` : null,
     exercise.tempo ? `Tempo ${exercise.tempo}` : null,
-    exercise.percentOf1RM ? `${exercise.percentOf1RM}% of 1RM` : null,
   ].filter(Boolean)
   const timed = isTimedReps(reps)
 
@@ -409,7 +461,10 @@ export function exerciseDetailData(input: {
  * athlete logged for this exercise, or the prescribed one. Undefined when
  * neither is known.
  */
-export function plannedLoad(sets: readonly SetData[], targetWeight: number | undefined): number | undefined {
+export function plannedLoad(
+  sets: readonly SetData[],
+  targetWeight: number | undefined
+): number | undefined {
   for (let index = sets.length - 1; index >= 0; index--) {
     const set = sets[index]
     if (set.completed && !set.skipped && set.weight != null && set.weight > 0) return set.weight
@@ -417,18 +472,48 @@ export function plannedLoad(sets: readonly SetData[], targetWeight: number | und
   return targetWeight != null && targetWeight > 0 ? targetWeight : undefined
 }
 
-/** What Log Set writes for the next set: the prescribed reps at the planned load. */
-export function quickLog(sets: readonly SetData[], exercise: PrescribedExercise): { setIndex: number; data: SetData } | null {
+/**
+ * A set that isn't logged yet can carry its own plan, saved from Set edit:
+ * the load (0 for none), reps and RPE it will be logged at. They sit in the
+ * set's own fields, which count as logged data only once the set is done.
+ */
+function isLoggedSet(set: SetData | undefined): boolean {
+  return Boolean(set?.completed && !set.skipped)
+}
+
+/**
+ * The load the set at `setIndex` will be logged at, while it isn't logged:
+ * its own planned load, else `plannedLoad`. Undefined when there is none.
+ */
+export function setPlannedLoad(
+  sets: readonly SetData[],
+  setIndex: number,
+  targetWeight: number | undefined
+): number | undefined {
+  const set = sets[setIndex]
+  if (set && !isLoggedSet(set) && set.weight != null) return set.weight > 0 ? set.weight : undefined
+  return plannedLoad(sets, targetWeight)
+}
+
+/** The reps an unlogged set will be logged at: its own plan, else the prescription. */
+function setPlannedReps(set: SetData | undefined, prescribedReps: string): number {
+  return (!isLoggedSet(set) ? set?.repsCompleted : undefined) ?? parseReps(prescribedReps)
+}
+
+/** What Log Set writes for the next set: its planned reps at its planned load. */
+export function quickLog(
+  sets: readonly SetData[],
+  exercise: PrescribedExercise
+): { setIndex: number; data: SetData } | null {
   const setIndex = nextSetIndex(sets)
   if (setIndex === -1) return null
-  const reps = repsOf(exercise)
   return {
     setIndex,
     data: {
       ...sets[setIndex],
       // A hold's seconds are logged as its count, as they always have been
-      repsCompleted: parseReps(reps),
-      weight: plannedLoad(sets, exercise.targetWeight),
+      repsCompleted: setPlannedReps(sets[setIndex], repsOf(exercise)),
+      weight: setPlannedLoad(sets, setIndex, exercise.targetWeight),
       completed: true,
       skipped: false,
     },
@@ -441,14 +526,15 @@ function setLabelOf(sets: readonly SetData[]): string {
   return sets.length === 1 ? 'Set logged' : `All ${sets.length} sets logged`
 }
 
+/** The load card's action when there is no load yet. */
+export const ADD_LOAD = 'Add load'
+
 export function executeData(input: {
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
   position: number
   /** The set log of the exercise in hand. */
   sets: readonly SetData[]
-  /** "Build", "Train" or "Sharpen"; left out when unknown. */
-  phaseWord?: string | null
   rest: RestReading | null
 }): ExecuteData {
   const { exercises, position, sets } = input
@@ -456,34 +542,49 @@ export function executeData(input: {
   const reps = repsOf(exercise)
   const timed = isTimedReps(reps)
   const current = nextSetIndex(sets)
-  const planned = plannedLoad(sets, exercise.targetWeight)
+  // The load card shows the set in hand; once all are logged, the last load
+  const planned =
+    current === -1
+      ? plannedLoad(sets, exercise.targetWeight)
+      : setPlannedLoad(sets, current, exercise.targetWeight)
   const noLoad = exercise.isBodyweight ? 'Bodyweight' : NO_LOAD
   const isLast = position === exercises.length - 1
   const nextExercise = exercises[position + 1]
+  // Reps planned for the set in hand in Set edit, shown in place of the prescription
+  const currentReps = current !== -1 ? sets[current]?.repsCompleted : undefined
 
   const rows = sets.map((set, index): ExecuteSetRow => {
     const done = set.completed && !set.skipped
     const count = timed
-      ? `${(done ? set.repsCompleted ?? set.durationSeconds : undefined) ?? parseReps(reps)}s`
-      : `${done && set.repsCompleted != null ? set.repsCompleted : reps} reps`
+      ? `${(done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ?? parseReps(reps)}s`
+      : `${set.repsCompleted ?? reps} reps`
     return {
       number: index + 1,
       reps: count,
-      load: (done ? formatLoad(set.weight) : formatLoad(planned)) ?? noLoad,
+      load:
+        formatLoad(done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)) ??
+        noLoad,
       state: done ? 'done' : set.skipped ? 'skipped' : index === current ? 'current' : 'upcoming',
     }
   })
 
   return {
     liftName: nameOf(exercise),
-    position: `${position + 1} of ${exercises.length}${input.phaseWord ? ` · ${input.phaseWord}` : ''}`,
     setLabel: setLabelOf(sets),
-    reps: timed ? { value: String(parseReps(reps)), label: 'seconds' } : { value: reps, label: 'reps' },
+    reps: timed
+      ? { value: String(currentReps ?? parseReps(reps)), label: 'seconds' }
+      : { value: currentReps != null ? String(currentReps) : reps, label: 'reps' },
     load: planned
       ? { value: String(planned), unit: LOAD_UNIT, label: 'load · tap to edit' }
       : exercise.isBodyweight
-        ? { value: 'BW', unit: null, label: 'bodyweight · tap to add load' }
-        : { value: NO_LOAD, unit: null, label: 'load · tap to add' },
+        ? {
+            value: ADD_LOAD,
+            unit: null,
+            label: 'Bodyweight',
+            add: true,
+            accessibilityLabel: `${ADD_LOAD}, bodyweight`,
+          }
+        : { value: ADD_LOAD, unit: null, label: 'Load', add: true, accessibilityLabel: ADD_LOAD },
     sets: rows,
     rest: input.rest
       ? {
@@ -496,6 +597,10 @@ export function executeData(input: {
       ? { name: nameOf(nextExercise), prescription: prescriptionWithLoad(nextExercise) }
       : { name: 'Finish workout', prescription: null },
     primaryLabel: current !== -1 ? 'Log Set' : isLast ? 'Finish Workout' : 'Next Exercise',
+    queueTab: {
+      value: `${position + 1}/${exercises.length}`,
+      accessibilityLabel: `Exercises, ${position + 1} of ${exercises.length}. Open list to reorder.`,
+    },
   }
 }
 
@@ -524,14 +629,19 @@ export function executeQueueData(input: {
     }
     return completion?.completed
       ? { id: ids[index], name: nameOf(exercise), meta: 'Done', state: 'done' }
-      : { id: ids[index], name: nameOf(exercise), meta: prescriptionWithLoad(exercise), state: 'upcoming' }
+      : {
+          id: ids[index],
+          name: nameOf(exercise),
+          meta: prescriptionWithLoad(exercise),
+          state: 'upcoming',
+        }
   })
   const done = completions.filter((completion) => completion?.completed).length
 
   return {
     summary: `${done} of ${exercises.length} done`,
     entries: input.hasWarmup
-      ? [{ id: WARMUP_QUEUE_ID, name: 'Warmup', meta: 'Done', state: 'done' }, ...entries]
+      ? [{ id: WARMUP_QUEUE_ID, name: 'Warm-up', meta: 'Done', state: 'done' }, ...entries]
       : entries,
   }
 }
@@ -544,14 +654,16 @@ export function setEditData(input: {
   const { exercise, sets, setIndex } = input
   const set = sets[setIndex]
   const reps = repsOf(exercise)
-  const logged = Boolean(set?.completed && !set.skipped)
+  const logged = isLoggedSet(set)
   const skipped = Boolean(set?.skipped)
   return {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
-    reps: (logged ? set?.repsCompleted ?? set?.durationSeconds : undefined) ?? parseReps(reps),
-    load: (logged ? set?.weight : plannedLoad(sets.slice(0, setIndex), exercise.targetWeight)) ?? 0,
+    reps: logged
+      ? (set?.repsCompleted ?? set?.durationSeconds ?? parseReps(reps))
+      : setPlannedReps(set, reps),
+    load: (logged ? set?.weight : setPlannedLoad(sets, setIndex, exercise.targetWeight)) ?? 0,
     loadUnit: LOAD_UNIT,
-    rpe: set?.rpe ?? 7,
+    rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
     isLogged: logged,
     isSkipped: skipped,
   }
@@ -560,7 +672,7 @@ export function setEditData(input: {
 /** What Save in Set edit writes. A load of 0 is no load. */
 export function editedSet(
   previous: SetData | undefined,
-  edit: { reps: number; load: number; rpe: number | null },
+  edit: { reps: number; load: number; rpe: number | null }
 ): SetData {
   return {
     ...previous,
@@ -570,6 +682,54 @@ export function editedSet(
     completed: true,
     skipped: false,
   }
+}
+
+/**
+ * What Save in Set edit writes for a set that isn't logged: the reps, load and
+ * RPE become its plan, and it isn't logged (Log Set does that). Later unlogged
+ * sets that were planned at the same load take the new load too, so adding a
+ * load to the set in hand carries through the lift. A load of 0 is no load.
+ */
+/** The RPE the set edit sheet shows when a set has none. */
+export const SET_EDIT_DEFAULT_RPE = 7
+
+function plannedRpe(saved: number | undefined, edited: number | null): number | undefined {
+  if (edited == null) return undefined
+  if (saved == null && edited === SET_EDIT_DEFAULT_RPE) return undefined
+  return edited
+}
+
+export function plannedSets(
+  sets: readonly SetData[],
+  setIndex: number,
+  edit: { reps: number; load: number; rpe: number | null },
+  targetWeight: number | undefined
+): SetData[] {
+  const before = setPlannedLoad(sets, setIndex, targetWeight)
+  return sets.map((set, index) => {
+    if (index === setIndex) {
+      return {
+        ...set,
+        repsCompleted: edit.reps,
+        weight: edit.load,
+        // The sheet shows RPE 7 when none was chosen. Planning a set keeps an
+        // RPE only when the athlete set one, so Log Set never records an
+        // effort they didn't pick.
+        rpe: plannedRpe(set.rpe, edit.rpe),
+        completed: false,
+        skipped: false,
+      }
+    }
+    if (
+      index > setIndex &&
+      !set.completed &&
+      !set.skipped &&
+      setPlannedLoad(sets, index, targetWeight) === before
+    ) {
+      return { ...set, weight: edit.load }
+    }
+    return set
+  })
 }
 
 /** Clear a previously logged or skipped set back to unlogged. */
@@ -600,14 +760,16 @@ export function finishData(input: {
   completions: readonly (ExerciseCompletion | undefined)[]
 }): FinishData {
   const { exercises } = input
-  const completions = input.completions.filter((completion): completion is ExerciseCompletion => completion != null)
+  const completions = input.completions.filter(
+    (completion): completion is ExerciseCompletion => completion != null
+  )
   const { setsLogged } = sessionTotals(completions)
   const planned = completions.reduce((total, completion) => total + completion.sets.length, 0)
   const topSet = Math.max(
     0,
     ...completions.flatMap((completion) =>
-      completion.sets.filter((set) => set.completed && !set.skipped).map((set) => set.weight ?? 0),
-    ),
+      completion.sets.filter((set) => set.completed && !set.skipped).map((set) => set.weight ?? 0)
+    )
   )
   const ids = liftIds(exercises)
   const logged = exercises.map((exercise, index) => {

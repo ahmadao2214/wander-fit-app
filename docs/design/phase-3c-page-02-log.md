@@ -89,7 +89,7 @@ Also run: `bun run typecheck` exit 0, and `bun run test:ci` with 139 suites and 
 - **Workout detail reordering.** Figma shows Trap Bar Deadlift lifted. Here every row rests; the grip glyph and "Hold grip to reorder" stay.
 - **Program board crop.** Figma shows a 370×360 crop of the stage-3 board. `variant="program"` draws the whole board, letterboxed at 296pt tall, so Week 4 stays above the tab bar.
 - **Finish strip label.** At this crop, `SportBoard`'s finishStrip puts the DONE label's halo against the X. That rendering is in `components/board` and `lib/sportBoards`, which are out of scope, so it was left as is.
-- **Execute queue pull tab.** Figma's right-edge pull tab is decorative and was left out; "Queue" opens the drawer.
+- **Execute queue pull tab.** Figma's right-edge pull tab is decorative and was left out; "Queue" opens the drawer. *Superseded 2026-11-30:* the right-edge tab is back and is now the only way into the exercise drawer; Execute's header holds Exit and the workout clock.
 - **Status bar and home indicator.** Not drawn. StoryFrame's safe-area insets stand in for them.
 
 ## Notes for review

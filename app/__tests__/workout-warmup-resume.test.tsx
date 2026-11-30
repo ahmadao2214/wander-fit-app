@@ -49,6 +49,8 @@ const mockPause = jest.fn().mockResolvedValue({ success: true })
 const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
+const mockBack = jest.fn()
+let mockParams: { id: string; from?: string; entry?: string } = { id: 'session_1' }
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
@@ -73,8 +75,10 @@ jest.mock('../../convex/_generated/api', () => ({
 }))
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
-  useLocalSearchParams: () => ({ id: 'session_1' }),
+  useRouter: () => ({ back: mockBack, push: jest.fn(), replace: mockReplace }),
+  useLocalSearchParams: () => mockParams,
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -82,6 +86,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -92,6 +97,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 function renderSession(overrides: Record<string, unknown> = {}) {
   mockSession = {
     _id: 'session_1',
+    templateId: 'template_1',
     startedAt: Date.now(),
     status: 'in_progress',
     template,
@@ -140,5 +146,84 @@ describe('Resuming a workout with a warmup', () => {
       ],
     })
     expect(queryByTestId('warmup-skip')).toBeTruthy()
+  })
+})
+
+// Founder, iPhone 17: Back from the warm-up opened a finished session's
+// summary, and a workout finished days later read about 21,000 minutes. The
+// warm-up's Back popped the route without pausing, so the session kept its
+// clock running (activeSeconds counts wall time since startedAt, less pauses).
+describe('Back from the warm-up', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockParams = { id: 'session_1' }
+  })
+
+  async function pressBack(rendered: ReturnType<typeof renderSession>) {
+    await act(async () => {
+      fireEvent.press(rendered.getByTestId('warmup-screen-back'))
+    })
+  }
+
+  it('pauses the session, so the time away is not workout time', async () => {
+    const rendered = renderSession()
+    await pressBack(rendered)
+    expect(mockPause).toHaveBeenCalledTimes(1)
+    expect(mockPause.mock.calls[0][0].sessionId).toBe('session_1')
+    expect(mockAbandon).not.toHaveBeenCalled()
+  })
+
+  it.each(['program', 'today'])(
+    'goes back to the workout detail that opened it (detail opened from %s)',
+    async (from) => {
+      mockParams = { id: 'session_1', from }
+      const rendered = renderSession()
+      await pressBack(rendered)
+      expect(mockPause).toHaveBeenCalledTimes(1)
+      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(mockReplace).not.toHaveBeenCalled()
+    }
+  )
+
+  // Today's Start Workout opens Execute with no detail under it. The workout
+  // stack holds only this screen and tabs keep no history, so a plain back()
+  // was declined and stranded the athlete on a paused warm-up.
+  it("pauses, then goes to Today when Today's card started it directly", async () => {
+    mockParams = { id: 'session_1', entry: 'direct' }
+    const order: string[] = []
+    mockPause.mockImplementationOnce(async () => {
+      order.push('pause')
+      return { success: true }
+    })
+    mockReplace.mockImplementationOnce(() => order.push('navigate'))
+    const rendered = renderSession()
+    await pressBack(rendered)
+    expect(order).toEqual(['pause', 'navigate'])
+    expect(mockBack).not.toHaveBeenCalled()
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it("opens the workout's detail in its place when Today's Resume opened it", async () => {
+    // Nothing of this workout is under the screen; a plain back could land
+    // on an older session's finished summary
+    const rendered = renderSession()
+    await pressBack(rendered)
+    expect(mockBack).not.toHaveBeenCalled()
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/[id]',
+      params: { id: 'template_1' },
+    })
+  })
+
+  it('pauses before it navigates', async () => {
+    const order: string[] = []
+    mockPause.mockImplementationOnce(async () => {
+      order.push('pause')
+      return { success: true }
+    })
+    mockReplace.mockImplementationOnce(() => order.push('navigate'))
+    const rendered = renderSession()
+    await pressBack(rendered)
+    expect(order).toEqual(['pause', 'navigate'])
   })
 })

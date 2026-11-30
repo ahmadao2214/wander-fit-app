@@ -2,7 +2,11 @@ import { useCallback } from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
-import { ProgramMonthScreen, ProgramScreen, ProgramWeekScheduleScreen } from '../../components/screens/training'
+import {
+  ProgramMonthScreen,
+  ProgramScreen,
+  ProgramWeekScheduleScreen,
+} from '../../components/screens/training'
 import { useProgramScreen } from '../../hooks/useProgramScreen'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
@@ -11,7 +15,15 @@ import { DEFAULT_SPORT } from '../../lib/sportTokens'
 function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-program' }) {
   const roles = useSystemRoles()
   return (
-    <YStack flex={1} bg={roles.boardSurface} items="center" justify="center" gap="$4" px="$4" testID="program-status">
+    <YStack
+      flex={1}
+      bg={roles.boardSurface}
+      items="center"
+      justify="center"
+      gap="$4"
+      px="$4"
+      testID="program-status"
+    >
       {status === 'loading' ? (
         <>
           <Spinner size="large" color={roles.words} />
@@ -30,7 +42,7 @@ function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-prog
 }
 
 /**
- * Program tab. The play already drawn with the phase's weeks in words
+ * Program tab. The scorebug, the season slider and its week card
  * (ProgramScreen), and from it the week schedule and the month, all fed by
  * useProgramScreen.
  */
@@ -38,14 +50,18 @@ export default function ProgramRoute() {
   const scheme = useSportScheme()
   const router = useRouter()
   // Set once, by the First Run's save: the first visit to the saved plan.
-  const { welcome, kept, next } = useLocalSearchParams<{ welcome?: string; kept?: string; next?: string }>()
+  const { welcome, kept, next } = useLocalSearchParams<{
+    welcome?: string
+    kept?: string
+    next?: string
+  }>()
   // One visit only: leaving the tab clears them, so a later visit never keeps
   // the first day's line.
   useFocusEffect(
     useCallback(() => {
       if (!welcome) return
       return () => router.setParams({ welcome: undefined, kept: undefined, next: undefined })
-    }, [welcome, router]),
+    }, [welcome, router])
   )
   const model = useProgramScreen({ welcome: welcome === '1', kept: kept === '1', next })
 
@@ -89,6 +105,8 @@ export default function ProgramRoute() {
         onSelectDate={actions.onSelectMonthDate}
         onOpenWorkout={actions.onOpenMonthWorkout}
         onReschedule={actions.onReschedule}
+        onDropOnDate={actions.onDropOnMonthDate}
+        onCancelMove={actions.onCancelMonthMove}
         onSelectTab={actions.onSelectTab}
       />
     )
@@ -98,8 +116,10 @@ export default function ProgramRoute() {
       sport={sport}
       scheme={scheme}
       {...model.board}
-      onViewWeekSchedule={actions.onViewWeekSchedule}
-      onOpenCurrentWeek={actions.onOpenCurrentWeek}
+      week={model.shownWeek}
+      onShowWeek={actions.onShowWeek}
+      onOpenWeekSchedule={actions.onOpenWeekSchedule}
+      onOpenSession={actions.onOpenSession}
       onSelectTab={actions.onSelectTab}
     />
   )

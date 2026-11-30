@@ -59,7 +59,7 @@ function QueueRow({
             testID={`${testID}-grip-${entry.id}`}
             accessibilityRole="button"
             accessibilityLabel={`Reorder ${entry.name}`}
-            accessibilityHint="Drag to reorder"
+            accessibilityHint="Drag to reorder, or move up and down"
             {...dragHandleProps}
             style={{
               minWidth: 40,
@@ -148,7 +148,7 @@ function QueueDrawer({
       testID={`${testID}-drawer`}
       role="dialog"
       aria-modal
-      aria-label="Workout queue"
+      aria-label="Exercises"
       accessibilityViewIsModal
       position="absolute"
       t={0}
@@ -164,10 +164,10 @@ function QueueDrawer({
     >
       <XStack items="flex-start" justify="space-between" gap="$3">
         <YStack flex={1} gap="$0.5" pt="$2">
-          <SectionTitle testID={`${testID}-drawer-title`}>Workout queue</SectionTitle>
+          <SectionTitle testID={`${testID}-drawer-title`}>Exercises</SectionTitle>
           <Supporting numeric>{data.summary}</Supporting>
         </YStack>
-        <TextAction label="Close" accessibilityLabel="Close queue" onPress={onClose} testID={`${testID}-close`} />
+        <TextAction label="Close" accessibilityLabel="Close exercises" onPress={onClose} testID={`${testID}-close`} />
       </XStack>
       <Caption>{reorderable ? 'Tap to jump · Drag a handle to reorder what is next' : 'Tap to jump'}</Caption>
 

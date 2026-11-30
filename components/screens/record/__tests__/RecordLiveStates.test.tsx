@@ -65,7 +65,7 @@ describe('History, with real-data states', () => {
 })
 
 describe('Profile, with real-data states', () => {
-  it('for a new athlete: a long name, no program rows, and Not set on every max', () => {
+  it('for a new athlete: a long name, no program rows, and Add max on every max', () => {
     const { getByTestId, queryByTestId } = renderIt(
       <ProfileScreen
         sport="basketball"
@@ -81,8 +81,9 @@ describe('Profile, with real-data states', () => {
     expect(queryByTestId('profile-category')).toBeNull()
     expect(getByTestId('profile-email-supporting')).toHaveTextContent(SAMPLE_PROFILE_NEW_ATHLETE.email ?? '')
     for (const max of SAMPLE_UNSET_MAXES) {
-      expect(getByTestId(`profile-max-${max.slug}-value`)).toHaveTextContent('Not set')
-      expect(getByTestId(`profile-max-${max.slug}`).props.accessibilityLabel).toBe(`Set ${max.name} max, not set`)
+      expect(getByTestId(`profile-max-${max.slug}-value`)).toHaveTextContent('Add max')
+      expect(getByTestId(`profile-max-${max.slug}-add`)).toBeTruthy()
+      expect(getByTestId(`profile-max-${max.slug}`).props.accessibilityLabel).toBe(`Add ${max.name} max`)
     }
   })
 

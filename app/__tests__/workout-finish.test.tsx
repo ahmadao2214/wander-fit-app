@@ -19,7 +19,10 @@ const template = {
   _id: 'template_1',
   name: 'Lower Body Foundation',
   phase: 'GPP',
-  exercises: [exercise('goblet_squat', 'Goblet Squat', 2), exercise('romanian_deadlift', 'Romanian Deadlift', 1)],
+  exercises: [
+    exercise('goblet_squat', 'Goblet Squat', 2),
+    exercise('romanian_deadlift', 'Romanian Deadlift', 1),
+  ],
 }
 
 const logged = { completed: true, skipped: false, repsCompleted: 10, weight: 35 }
@@ -34,8 +37,11 @@ const mockReplace = jest.fn()
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
-    ({ completeSession: mockComplete, advanceToNextDay: mockAdvance, updateProgress: mockUpdateProgress })[name] ??
-    jest.fn().mockResolvedValue(undefined),
+    ({
+      completeSession: mockComplete,
+      advanceToNextDay: mockAdvance,
+      updateProgress: mockUpdateProgress,
+    })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -55,6 +61,8 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => ({ id: 'session_1' }),
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -117,7 +125,7 @@ describe('Finishing a workout', () => {
     // The strip is the summary's one drawing
     expect(getAllByRole('image')).toHaveLength(1)
     expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
-      'Basketball training play with the first leg done.',
+      'Basketball training play with the first leg done.'
     )
     // Nothing is completed until Done
     expect(mockComplete).not.toHaveBeenCalled()
@@ -176,7 +184,10 @@ describe('Finishing a workout', () => {
   })
 
   it('says so when the workout has no exercises', () => {
-    const { getByText } = renderLastLift({ template: { ...template, exercises: [] }, exercises: [] })
+    const { getByText } = renderLastLift({
+      template: { ...template, exercises: [] },
+      exercises: [],
+    })
     expect(getByText('No exercises found in this workout')).toBeTruthy()
   })
 

@@ -1,19 +1,20 @@
 import { useCallback, useMemo } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ExerciseDetailScreen } from '../../../components/screens/training/ExerciseDetailScreen'
 import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../components/screens/training/WorkoutStatusScreen'
 import { useSportScheme } from '../../../hooks/useSportScheme'
 import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
+import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
+import { leaveProgramWorkout, returnToProgram } from '../../../lib/programReturn'
 import { DEFAULT_SPORT } from '../../../lib/sportTokens'
 
 /**
  * Workout detail.
  *
  * An instrument screen: the session's lifts, and one filled button to start
- * or resume. A lift opens into Exercise detail; a completed workout opens as
- * its review. Any workout in an unlocked phase can be started; a locked one
+ * or resume. A lift or the warm-up opens in a sheet over the detail; a
+ * completed workout opens as its review. Any workout in an unlocked phase can be started; a locked one
  * can be read but not started.
  *
  * The data comes from `useWorkoutDetailScreen`; this file reads the route,
@@ -22,43 +23,66 @@ import { DEFAULT_SPORT } from '../../../lib/sportTokens'
 export default function WorkoutDetailRoute() {
   const router = useRouter()
   const scheme = useSportScheme()
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, from, sheet } = useLocalSearchParams<{ id: string; from?: string; sheet?: string }>()
+  // The tab the workout was opened from: Program passes `from=program`
+  const origin = workoutOriginTab(from)
 
-  // Back goes where the athlete came from
+  // Back goes to the tab the athlete came from, by name. Not router.back():
+  // tabs keep no history (app/(athlete)/_layout.tsx), and a plain back could
+  // land on whatever older screen the workout stack still holds.
   const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back()
-    } else if (router.canDismiss()) {
-      router.dismiss()
-    } else {
-      router.replace('/(athlete)')
-    }
-  }, [router])
+    // Program keeps its scrubbed week for this return only
+    if (origin === 'program') returnToProgram()
+    router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
+  }, [router, origin])
 
   const navigation = useMemo(
     () => ({
-      toExecute: (sessionId: string) =>
-        router.push({ pathname: '/(athlete)/workout/execute/[id]', params: { id: sessionId } }),
+      toExecute: (sessionId: string) => {
+        // Started: Program's next visit opens on the athlete's own week
+        leaveProgramWorkout()
+        router.push({
+          pathname: '/(athlete)/workout/execute/[id]',
+          params: { id: sessionId, from: origin },
+        })
+      },
       toCheckIn: () => router.push('/(reassessment)/celebration' as never),
     }),
-    [router],
+    [router, origin]
   )
-  const screen = useWorkoutDetailScreen(id, navigation)
+  const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup' })
 
   if (screen.status === 'signed-out') {
-    return <WorkoutStatusScreen sport={DEFAULT_SPORT} scheme={scheme} message="Please log in to view workouts" />
+    return (
+      <WorkoutStatusScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        message="Please log in to view workouts"
+      />
+    )
   }
 
   if (screen.status === 'loading') {
-    return <WorkoutStatusScreen sport={DEFAULT_SPORT} scheme={scheme} loading message="Loading workout..." testID="workout-loading" />
-  }
-
-  if (screen.status === 'exercise' && screen.exercise) {
-    return <ExerciseDetailScreen sport={DEFAULT_SPORT} scheme={scheme} {...screen.exercise} />
+    return (
+      <WorkoutStatusScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        loading
+        message="Loading workout..."
+        testID="workout-loading"
+      />
+    )
   }
 
   if (screen.status === 'review' && screen.review) {
-    return <WorkoutReviewScreen sport={DEFAULT_SPORT} scheme={scheme} onBack={handleBack} {...screen.review} />
+    return (
+      <WorkoutReviewScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        onBack={handleBack}
+        {...screen.review}
+      />
+    )
   }
 
   if (!screen.detail) {
@@ -74,5 +98,12 @@ export default function WorkoutDetailRoute() {
     )
   }
 
-  return <WorkoutDetailScreen sport={DEFAULT_SPORT} scheme={scheme} onBack={handleBack} {...screen.detail} />
+  return (
+    <WorkoutDetailScreen
+      sport={DEFAULT_SPORT}
+      scheme={scheme}
+      onBack={handleBack}
+      {...screen.detail}
+    />
+  )
 }

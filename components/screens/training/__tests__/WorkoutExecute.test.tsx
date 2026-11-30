@@ -1,5 +1,13 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  PanResponder,
+  StyleSheet,
+  type GestureResponderEvent,
+  type PanResponderGestureState,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -30,7 +38,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
@@ -51,63 +60,86 @@ function expectNeutralButton(node: { props: { style?: unknown } }, scheme: Schem
 }
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
-const LIFT_IDS = ['back-squat', 'trap-bar-deadlift', 'single-leg-rdl', 'walking-lunge', 'plank'] as const
+const LIFT_IDS = [
+  'back-squat',
+  'trap-bar-deadlift',
+  'single-leg-rdl',
+  'walking-lunge',
+  'plank',
+] as const
 
 beforeEach(() => {
   mockReduced.value = false
 })
 
 describe('WorkoutDetailScreen', () => {
-  it.each(SCHEMES)('lists the five lifts with tabular prescriptions and one Start Workout on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onOpenLift = jest.fn()
-    const onStartWorkout = jest.fn()
-    const rendered = render(
-      <WorkoutDetailScreen
-        sport="basketball"
-        scheme={scheme}
-        data={workout.WORKOUT_DETAIL}
-        reorderable
-        onOpenLift={onOpenLift}
-        onStartWorkout={onStartWorkout}
-      />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'lists the five lifts with tabular prescriptions and one Start Workout on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onOpenLift = jest.fn()
+      const onStartWorkout = jest.fn()
+      const rendered = render(
+        <WorkoutDetailScreen
+          sport="basketball"
+          scheme={scheme}
+          data={workout.WORKOUT_DETAIL}
+          reorderable
+          onOpenLift={onOpenLift}
+          onStartWorkout={onStartWorkout}
+        />,
+        { wrapper: AllTheProviders }
+      )
 
-    expect(flatStyle(rendered.getByTestId('workout-detail')).backgroundColor).toBe(theme.instrumentBackground.hex)
-    const expected: Record<string, string> = {
-      'back-squat': '4 × 6',
-      'trap-bar-deadlift': '3 × 5',
-      'single-leg-rdl': '3 × 8',
-      'walking-lunge': '3 × 10',
-      plank: '3 × 30s',
-    }
-    for (const id of LIFT_IDS) {
-      const value = rendered.getByTestId(`workout-detail-lift-${id}-value`)
-      expect(value).toHaveTextContent(expected[id])
-      expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
-    }
-    for (const load of ['135 lb', '185 lb', '30 lb · each side', '25 lb · each side', 'Bodyweight']) {
-      expect(rendered.getByText(load)).toBeTruthy()
-    }
+      expect(flatStyle(rendered.getByTestId('workout-detail')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      const expected: Record<string, string> = {
+        'back-squat': '4 × 6',
+        'trap-bar-deadlift': '3 × 5',
+        'single-leg-rdl': '3 × 8',
+        'walking-lunge': '3 × 10',
+        plank: '3 × 30s',
+      }
+      for (const id of LIFT_IDS) {
+        const value = rendered.getByTestId(`workout-detail-lift-${id}-value`)
+        expect(value).toHaveTextContent(expected[id])
+        expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
+      }
+      for (const load of [
+        '135 lb',
+        '185 lb',
+        '30 lb · each side',
+        '25 lb · each side',
+        'Bodyweight',
+      ]) {
+        expect(rendered.getByText(load)).toBeTruthy()
+      }
 
-    fireEvent.press(rendered.getByTestId('workout-detail-lift-back-squat'))
-    expect(onOpenLift).toHaveBeenCalledWith(expect.objectContaining({ id: 'back-squat' }))
+      fireEvent.press(rendered.getByTestId('workout-detail-lift-back-squat'))
+      expect(onOpenLift).toHaveBeenCalledWith(expect.objectContaining({ id: 'back-squat' }))
 
-    expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
-    expectNeutralButton(rendered.getByTestId('workout-detail-primary'), scheme)
-    fireEvent.press(rendered.getByTestId('workout-detail-primary'))
-    expect(onStartWorkout).toHaveBeenCalledTimes(1)
-    expectNoForbiddenCopy(rendered)
-  })
+      expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
+      expectNeutralButton(rendered.getByTestId('workout-detail-primary'), scheme)
+      fireEvent.press(rendered.getByTestId('workout-detail-primary'))
+      expect(onStartWorkout).toHaveBeenCalledTimes(1)
+      expectNoForbiddenCopy(rendered)
+    }
+  )
 })
 
 describe('WorkoutReviewScreen', () => {
   it('reads Done in the words colour with no filled button', () => {
     const theme = sportTheme('basketball', 'whiteboard')
     const onDoAgain = jest.fn()
-    const rendered = render(<WorkoutReviewScreen sport="basketball" scheme="whiteboard" data={workout.WORKOUT_REVIEW} onDoAgain={onDoAgain} />,
-      { wrapper: AllTheProviders },
+    const rendered = render(
+      <WorkoutReviewScreen
+        sport="basketball"
+        scheme="whiteboard"
+        data={workout.WORKOUT_REVIEW}
+        onDoAgain={onDoAgain}
+      />,
+      { wrapper: AllTheProviders }
     )
 
     for (const id of LIFT_IDS) {
@@ -124,7 +156,9 @@ describe('WorkoutReviewScreen', () => {
     expect(flatStyle(review).backgroundColor).toBe('transparent')
     expect(flatStyle(review).borderColor).toBe(theme.marker.hex)
     fireEvent.press(rendered.getByTestId('workout-review-tabs-preview'))
-    expect(rendered.getByTestId('workout-review-tabs-preview').props.accessibilityState).toMatchObject({
+    expect(
+      rendered.getByTestId('workout-review-tabs-preview').props.accessibilityState
+    ).toMatchObject({
       selected: true,
     })
 
@@ -136,9 +170,16 @@ describe('WorkoutReviewScreen', () => {
 
 describe('ExerciseDetailScreen', () => {
   it('shows one lift with sets, reps, and load and no board', () => {
-    const rendered = render(<ExerciseDetailScreen sport="basketball" scheme="chalkboard" data={workout.EXERCISE_DETAIL} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(
+      <ExerciseDetailScreen
+        sport="basketball"
+        scheme="chalkboard"
+        data={workout.EXERCISE_DETAIL}
+      />,
+      {
+        wrapper: AllTheProviders,
+      }
+    )
     expect(rendered.getByText('Back Squat')).toBeTruthy()
     const prescription = rendered.getByTestId('exercise-detail-prescription-value')
     expect(prescription).toHaveTextContent('4 × 6 @ 135 lb')
@@ -150,40 +191,52 @@ describe('ExerciseDetailScreen', () => {
 })
 
 describe('ExecuteScreen', () => {
-  it.each(SCHEMES)('shows Back Squat set 2 of 4, 6 reps, 135 lb, no court, and Log Set on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onLogSet = jest.fn()
-    const rendered = render(<ExecuteScreen sport="basketball" scheme={scheme} data={workout.EXECUTE} onPrimary={onLogSet} />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'shows Back Squat set 2 of 4, 6 reps, 135 lb, no court, and Log Set on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onLogSet = jest.fn()
+      const rendered = render(
+        <ExecuteScreen
+          sport="basketball"
+          scheme={scheme}
+          data={workout.EXECUTE}
+          onPrimary={onLogSet}
+        />,
+        { wrapper: AllTheProviders }
+      )
 
-    expect(flatStyle(rendered.getByTestId('execute')).backgroundColor).toBe(theme.instrumentBackground.hex)
-    expect(rendered.getByText('Back Squat')).toBeTruthy()
-    expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 2 of 4')
-    expect(rendered.getByTestId('execute-reps-value')).toHaveTextContent('6')
-    expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('135')
-    for (const id of ['execute-set', 'execute-reps-value', 'execute-load-value']) {
-      expect(flatStyle(rendered.getByTestId(id)).fontVariant).toEqual(['tabular-nums'])
+      expect(flatStyle(rendered.getByTestId('execute')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      expect(rendered.getByText('Back Squat')).toBeTruthy()
+      expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 2 of 4')
+      expect(rendered.getByTestId('execute-reps-value')).toHaveTextContent('6')
+      expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('135')
+      for (const id of ['execute-set', 'execute-reps-value', 'execute-load-value']) {
+        expect(flatStyle(rendered.getByTestId(id)).fontVariant).toEqual(['tabular-nums'])
+      }
+      expect(rendered.queryByRole('image')).toBeNull()
+
+      // The current set is the chosen item: a marker stroke, no fill.
+      const current = flatStyle(rendered.getByTestId('execute-set-2'))
+      expect(current.borderColor ?? current.borderTopColor).toBe(theme.marker.hex)
+      expect(current.backgroundColor).toBeUndefined()
+
+      expectNeutralButton(rendered.getByTestId('execute-primary'), scheme)
+      fireEvent.press(rendered.getByTestId('execute-primary'))
+      expect(onLogSet).toHaveBeenCalledTimes(1)
+      expectNoForbiddenCopy(rendered)
     }
-    expect(rendered.queryByRole('image')).toBeNull()
-
-    // The current set is the chosen item: a marker stroke, no fill.
-    const current = flatStyle(rendered.getByTestId('execute-set-2'))
-    expect(current.borderColor ?? current.borderTopColor).toBe(theme.marker.hex)
-    expect(current.backgroundColor).toBeUndefined()
-
-    expectNeutralButton(rendered.getByTestId('execute-primary'), scheme)
-    fireEvent.press(rendered.getByTestId('execute-primary'))
-    expect(onLogSet).toHaveBeenCalledTimes(1)
-    expectNoForbiddenCopy(rendered)
-  })
+  )
 })
 
 describe('ExecuteQueueScreen', () => {
   it('opens the queue drawer over a scrim with Execute hidden beneath', () => {
     const onClose = jest.fn()
     const onJump = jest.fn()
-    const rendered = render(<ExecuteQueueScreen
+    const rendered = render(
+      <ExecuteQueueScreen
         sport="basketball"
         scheme="chalkboard"
         execute={workout.EXECUTE}
@@ -192,14 +245,16 @@ describe('ExecuteQueueScreen', () => {
         onClose={onClose}
         onJump={onJump}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(rendered.getByTestId('execute-queue-drawer').props.accessibilityViewIsModal).toBe(true)
-    expect(rendered.getByText('Workout queue')).toBeTruthy()
+    expect(rendered.getByTestId('execute-queue-drawer-title')).toHaveTextContent('Exercises')
     expect(rendered.getByText('1 of 5 done')).toBeTruthy()
     expect(rendered.getByText('Current · Set 2 of 4 · 4 × 6')).toBeTruthy()
-    expect(rendered.getByTestId('execute-queue-scrim', { includeHiddenElements: true })).toBeTruthy()
+    expect(
+      rendered.getByTestId('execute-queue-scrim', { includeHiddenElements: true })
+    ).toBeTruthy()
     // Execute beneath is hidden from assistive tech while the drawer is open.
     expect(rendered.queryByText('Log Set')).toBeNull()
     expect(rendered.getByText('Log Set', { includeHiddenElements: true })).toBeTruthy()
@@ -224,12 +279,14 @@ describe('ExecutePauseScreen', () => {
         onKeepGoing={onKeepGoing}
         onPauseAndExit={onPauseAndExit}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(rendered.getByText('Pause this workout?')).toBeTruthy()
     expectNeutralButton(rendered.getByTestId('execute-pause-primary'), 'whiteboard')
-    expect(flatStyle(rendered.getByTestId('execute-pause-keep-going')).backgroundColor).toBe('transparent')
+    expect(flatStyle(rendered.getByTestId('execute-pause-keep-going')).backgroundColor).toBe(
+      'transparent'
+    )
 
     fireEvent.press(rendered.getByTestId('execute-pause-primary'))
     expect(onPauseAndExit).toHaveBeenCalledTimes(1)
@@ -241,14 +298,15 @@ describe('ExecutePauseScreen', () => {
 describe('SetEditScreen', () => {
   it('steps reps and load, saves, and has no Skip Set', () => {
     const onSave = jest.fn()
-    const rendered = render(<SetEditScreen
+    const rendered = render(
+      <SetEditScreen
         sport="basketball"
         scheme="chalkboard"
         execute={workout.EXECUTE}
         data={workout.SET_EDIT}
         onSave={onSave}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(rendered.getByText('Set 2 · Back Squat')).toBeTruthy()
@@ -289,7 +347,7 @@ describe('SetEditScreen', () => {
         onUnlog={onUnlog}
         onSkip={onSkip}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     // Decrementing from 3 lb clamps cleanly to 0 lb instead of getting stuck at 3.
@@ -308,13 +366,14 @@ describe('SetEditScreen', () => {
   })
 
   it('stops reps at 1', () => {
-    const rendered = render(<SetEditScreen
+    const rendered = render(
+      <SetEditScreen
         sport="basketball"
         scheme="chalkboard"
         execute={workout.EXECUTE}
         data={{ ...workout.SET_EDIT, reps: 1 }}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     const decrement = rendered.getByTestId('set-edit-reps-decrement')
     expect(decrement.props.accessibilityState).toMatchObject({ disabled: true })
@@ -324,26 +383,41 @@ describe('SetEditScreen', () => {
 })
 
 describe('FinishStripScreen', () => {
-  it.each(SCHEMES)('puts a finishStrip board on the instrument summary with Done on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onDone = jest.fn()
-    const rendered = render(<FinishStripScreen sport="basketball" scheme={scheme} data={workout.FINISH} onDone={onDone} />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'puts a finishStrip board on the instrument summary with Done on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onDone = jest.fn()
+      const rendered = render(
+        <FinishStripScreen
+          sport="basketball"
+          scheme={scheme}
+          data={workout.FINISH}
+          onDone={onDone}
+        />,
+        { wrapper: AllTheProviders }
+      )
 
-    expect(flatStyle(rendered.getByTestId('finish-strip')).backgroundColor).toBe(theme.instrumentBackground.hex)
-    const strip = rendered.getByTestId('finish-strip-strip')
-    expect(strip.props.accessibilityLabel).toBe('Basketball training play with the first leg done.')
-    expect(flatStyle(strip).backgroundColor).toBe(theme.boardSurface.hex)
-    expect(rendered.getAllByRole('image')).toHaveLength(1)
+      expect(flatStyle(rendered.getByTestId('finish-strip')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      const strip = rendered.getByTestId('finish-strip-strip')
+      expect(strip.props.accessibilityLabel).toBe(
+        'Basketball training play with the first leg done.'
+      )
+      expect(flatStyle(strip).backgroundColor).toBe(theme.boardSurface.hex)
+      expect(rendered.getAllByRole('image')).toHaveLength(1)
 
-    expect(rendered.getByText('Session complete')).toBeTruthy()
-    expect(rendered.getByText('Every planned set logged. Next up: Power & Conditioning on Fri.')).toBeTruthy()
-    expectNeutralButton(rendered.getByTestId('finish-strip-primary'), scheme)
-    fireEvent.press(rendered.getByTestId('finish-strip-primary'))
-    expect(onDone).toHaveBeenCalledTimes(1)
-    expectNoForbiddenCopy(rendered)
-  })
+      expect(rendered.getByText('Session complete')).toBeTruthy()
+      expect(
+        rendered.getByText('Every planned set logged. Next up: Power & Conditioning on Fri.')
+      ).toBeTruthy()
+      expectNeutralButton(rendered.getByTestId('finish-strip-primary'), scheme)
+      fireEvent.press(rendered.getByTestId('finish-strip-primary'))
+      expect(onDone).toHaveBeenCalledTimes(1)
+      expectNoForbiddenCopy(rendered)
+    }
+  )
 })
 
 // The contract with data a story never shows by default: the worst cases in
@@ -354,7 +428,7 @@ describe('Workout screens with real-shaped data', () => {
   it('shows a locked workout with its notice and no filled button', () => {
     const onNoticeAction = jest.fn()
     const rendered = renderIn(
-      <WorkoutDetailScreen data={workout.WORKOUT_DETAIL_LOCKED} onNoticeAction={onNoticeAction} />,
+      <WorkoutDetailScreen data={workout.WORKOUT_DETAIL_LOCKED} onNoticeAction={onNoticeAction} />
     )
     expect(rendered.getByText('Complete your check-in to unlock Sharpen workouts.')).toBeTruthy()
     expect(rendered.queryByTestId('workout-detail-primary')).toBeNull()
@@ -392,16 +466,166 @@ describe('Workout screens with real-shaped data', () => {
     const rendered = renderIn(<ExerciseDetailScreen data={workout.EXERCISE_DETAIL_WORST} />)
     expect(rendered.queryByTestId('exercise-detail-demo')).toBeNull()
     expect(rendered.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('3 × 8-10')
-    expect(rendered.getByText('Rest 1:30 · Tempo 2-0-1-0 · 70% of 1RM')).toBeTruthy()
+    expect(rendered.getByText('Rest 1:30 · Tempo 2-0-1-0')).toBeTruthy()
+    expect(rendered.queryByText(/of 1RM/)).toBeNull()
     expect(rendered.getByText('Lower under control.')).toBeTruthy()
   })
 
-  it('shows a set with no weight as a dash and hides the rest card when not resting', () => {
-    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_NO_WEIGHT} />)
-    expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('—')
-    expect(rendered.getByText('load · tap to add')).toBeTruthy()
+  it('offers "+ Add load" for a set with no weight and hides the rest card when not resting', () => {
+    const onEditLoad = jest.fn()
+    const rendered = renderIn(
+      <ExecuteScreen data={workout.EXECUTE_NO_WEIGHT} onEditLoad={onEditLoad} />
+    )
+    expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('Add load')
+    expect(rendered.getByTestId('execute-load-add')).toBeTruthy()
+    expect(rendered.getByTestId('execute-load-label')).toHaveTextContent('Load')
+    fireEvent.press(rendered.getByRole('button', { name: 'Add load' }))
+    expect(onEditLoad).toHaveBeenCalledTimes(1)
     expect(rendered.getByTestId('execute-title')).toHaveTextContent(workout.LONGEST_NAME)
     expect(rendered.queryByTestId('execute-rest')).toBeNull()
+  })
+
+  it.each(SCHEMES)(
+    'makes a bodyweight load an add action in the marker, the whole card the button, on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onEditLoad = jest.fn()
+      const rendered = renderIn(
+        <ExecuteScreen
+          sport="basketball"
+          scheme={scheme}
+          data={workout.EXECUTE_BODYWEIGHT}
+          onEditLoad={onEditLoad}
+        />
+      )
+      // "Bodyweight" stays the label; the value line is the action
+      expect(rendered.getByTestId('execute-load-label')).toHaveTextContent('Bodyweight')
+      expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('Add load')
+      expect(flatStyle(rendered.getByTestId('execute-load-value')).color).toBe(theme.marker.hex)
+      expect(rendered.queryByText(/tap to add/)).toBeNull()
+
+      const button = rendered.getByRole('button', { name: 'Add load, bodyweight' })
+      // The card is the button, at least 44pt tall (its content is 96pt)
+      expect(button).toBeTruthy()
+      fireEvent.press(button)
+      expect(onEditLoad).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the header to Exit and the workout clock: no Exercises action, no position line', () => {
+    const onOpenQueue = jest.fn()
+    const startedAt = Date.now() - (12 * 60 + 4) * 1000
+    const rendered = renderIn(
+      <ExecuteScreen data={workout.EXECUTE} clock={{ startedAt }} onOpenQueue={onOpenQueue} />
+    )
+    expect(rendered.getByTestId('execute-exit')).toBeTruthy()
+    expect(rendered.getByTestId('execute-clock')).toHaveTextContent('12:04')
+    expect(rendered.queryByTestId('execute-queue')).toBeNull()
+    expect(rendered.queryByTestId('execute-position')).toBeNull()
+    expect(rendered.queryByRole('button', { name: 'Open the exercises in this workout' })).toBeNull()
+    expect(rendered.queryByText(/1 of 5/)).toBeNull()
+  })
+
+  it('draws no clock when the session clock is left out', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} />)
+    expect(rendered.queryByTestId('execute-clock')).toBeNull()
+  })
+
+  it('draws the exercise tab on the right edge with the position, and a tap opens the drawer', () => {
+    const onOpenQueue = jest.fn()
+    const data = { ...workout.EXECUTE_NO_WEIGHT }
+    const rendered = renderIn(<ExecuteScreen data={data} onOpenQueue={onOpenQueue} />)
+    const tab = rendered.getByRole('button', { name: 'Exercises, 1 of 3. Open list to reorder.' })
+    expect(rendered.getByTestId('execute-queue-tab-value')).toHaveTextContent('1/3')
+    // Pinned to the right edge, vertically centred, with a 44pt-wide hit area
+    const style = flatStyle(tab)
+    expect(style).toMatchObject({ position: 'absolute', right: 0, top: '50%', width: 44 })
+    expect(style.height).toBeGreaterThanOrEqual(44)
+    fireEvent.press(tab)
+    expect(onOpenQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the exercise tab out while a drawer or the Set edit sheet is open, or with no drawer', () => {
+    const queue = renderIn(
+      <ExecuteScreen
+        data={workout.EXECUTE}
+        onOpenQueue={jest.fn()}
+        queue={{ data: workout.EXECUTE_QUEUE, onClose: jest.fn(), onJump: jest.fn() }}
+      />
+    )
+    expect(queue.queryByTestId('execute-queue-tab', { includeHiddenElements: true })).toBeNull()
+    queue.unmount()
+
+    const pause = renderIn(
+      <ExecuteScreen
+        data={workout.EXECUTE}
+        onOpenQueue={jest.fn()}
+        pause={{ onKeepGoing: jest.fn(), onPauseAndExit: jest.fn() }}
+      />
+    )
+    expect(pause.queryByTestId('execute-queue-tab', { includeHiddenElements: true })).toBeNull()
+    pause.unmount()
+
+    const none = renderIn(<ExecuteScreen data={workout.EXECUTE} />)
+    expect(none.queryByTestId('execute-queue-tab')).toBeNull()
+  })
+
+  it('marks the current set as editable and tells assistive tech what a set opens', () => {
+    const onEditSet = jest.fn()
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} onEditSet={onEditSet} />)
+    // Set 2 is in hand: it carries the edit cue, the others don't
+    expect(
+      rendered.getByTestId('execute-set-2-edit-cue', { includeHiddenElements: true })
+    ).toBeTruthy()
+    expect(
+      rendered.queryByTestId('execute-set-1-edit-cue', { includeHiddenElements: true })
+    ).toBeNull()
+    expect(
+      rendered.queryByTestId('execute-set-3-edit-cue', { includeHiddenElements: true })
+    ).toBeNull()
+    const row = rendered.getByTestId('execute-set-2-edit')
+    expect(row.props.accessibilityHint).toBe('Double tap to edit reps and load')
+    fireEvent.press(row)
+    expect(onEditSet).toHaveBeenCalledWith(2)
+
+    // Plain text rows (no editing) carry no cue
+    const plain = renderIn(<ExecuteScreen data={workout.EXECUTE} />)
+    expect(
+      plain.queryByTestId('execute-set-2-edit-cue', { includeHiddenElements: true })
+    ).toBeNull()
+  })
+
+  it('goes to the previous lift on a swipe right, the next on a swipe left, and claims the drag from the left edge', () => {
+    // Capture the lift swipe's responder config: the test renderer has no touch history to drive it
+    const create = jest.spyOn(PanResponder, 'create')
+    const onPreviousLift = jest.fn()
+    const onNextLift = jest.fn()
+    try {
+      renderIn(
+        <ExecuteScreen
+          data={workout.EXECUTE}
+          onPreviousLift={onPreviousLift}
+          onNextLift={onNextLift}
+        />
+      )
+      const config = create.mock.calls.at(-1)![0]
+      const gesture = (dx: number, vx: number) =>
+        ({ dx, dy: 4, vx, vy: 0 }) as PanResponderGestureState
+      const event = {} as GestureResponderEvent
+
+      // A drag that starts at the very left edge (where iOS's back swipe used
+      // to win) is claimed once it is clearly sideways
+      expect(config.onMoveShouldSetPanResponderCapture?.(event, gesture(30, 0.3))).toBe(true)
+
+      config.onPanResponderRelease?.(event, gesture(120, 0.3))
+      expect(onPreviousLift).toHaveBeenCalledTimes(1)
+      expect(onNextLift).not.toHaveBeenCalled()
+
+      config.onPanResponderRelease?.(event, gesture(-120, -0.3))
+      expect(onNextLift).toHaveBeenCalledTimes(1)
+    } finally {
+      create.mockRestore()
+    }
   })
 
   it('shows a one-set exercise as set 1 of 1', () => {
@@ -421,7 +645,7 @@ describe('Workout screens with real-shaped data', () => {
     const onPrimary = jest.fn()
     const onNext = jest.fn()
     const rendered = renderIn(
-      <ExecuteScreen data={workout.EXECUTE_LAST_LIFT_DONE} onPrimary={onPrimary} onNext={onNext} />,
+      <ExecuteScreen data={workout.EXECUTE_LAST_LIFT_DONE} onPrimary={onPrimary} onNext={onNext} />
     )
     expect(rendered.getAllByRole('button', { name: 'Finish Workout' })).toHaveLength(1)
     expect(rendered.getByTestId('execute-set')).toHaveTextContent('All 2 sets logged')
@@ -434,7 +658,9 @@ describe('Workout screens with real-shaped data', () => {
   it('opens Set edit from the load card and from a set row', () => {
     const onEditLoad = jest.fn()
     const onEditSet = jest.fn()
-    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} onEditLoad={onEditLoad} onEditSet={onEditSet} />)
+    const rendered = renderIn(
+      <ExecuteScreen data={workout.EXECUTE} onEditLoad={onEditLoad} onEditSet={onEditSet} />
+    )
     fireEvent.press(rendered.getByLabelText('135 lb load · tap to edit'))
     expect(onEditLoad).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByTestId('execute-set-1-edit'))
@@ -444,7 +670,9 @@ describe('Workout screens with real-shaped data', () => {
   it('opens the queue, the pause dialog and Set edit over the one Execute screen', () => {
     const onJump = jest.fn()
     const onPauseAndExit = jest.fn()
-    const queue = renderIn(<ExecuteScreen data={workout.EXECUTE} queue={{ data: workout.EXECUTE_QUEUE_WORST, onJump }} />)
+    const queue = renderIn(
+      <ExecuteScreen data={workout.EXECUTE} queue={{ data: workout.EXECUTE_QUEUE_WORST, onJump }} />
+    )
     expect(queue.getByText('0 of 3 done')).toBeTruthy()
     // Not reorderable: no drag hint
     expect(queue.getByText('Tap to jump')).toBeTruthy()
@@ -459,10 +687,15 @@ describe('Workout screens with real-shaped data', () => {
     pause.unmount()
 
     const edit = renderIn(
-      <ExecuteScreen data={workout.EXECUTE} setEdit={{ open: true, data: workout.SET_EDIT_NO_WEIGHT }} />,
+      <ExecuteScreen
+        data={workout.EXECUTE}
+        setEdit={{ open: true, data: workout.SET_EDIT_NO_WEIGHT }}
+      />
     )
     expect(edit.getByTestId('execute-set-edit-load-value').props.value).toBe('0')
-    expect(edit.getByTestId('execute-set-edit-load-decrement').props.accessibilityState).toMatchObject({
+    expect(
+      edit.getByTestId('execute-set-edit-load-decrement').props.accessibilityState
+    ).toMatchObject({
       disabled: true,
     })
   })
@@ -470,7 +703,11 @@ describe('Workout screens with real-shaped data', () => {
   it('selects RPE inline and saves the chosen value', () => {
     const onSave = jest.fn()
     const rendered = renderIn(
-      <SetEditScreen execute={workout.EXECUTE} data={{ ...workout.SET_EDIT, rpe: 9 }} onSave={onSave} />,
+      <SetEditScreen
+        execute={workout.EXECUTE}
+        data={{ ...workout.SET_EDIT, rpe: 9 }}
+        onSave={onSave}
+      />
     )
     expect(rendered.getByText('1 rep left')).toBeTruthy()
     fireEvent.press(rendered.getByTestId('set-edit-rpe-10'))
@@ -489,9 +726,11 @@ describe('Workout screens with real-shaped data', () => {
       <FinishStripScreen
         data={workout.FINISH_PARTIAL}
         prompt={{ ...workout.FINISH_CHECK_IN_PROMPT, onPrimary, onSecondary }}
-      />,
+      />
     )
-    expect(rendered.getByText('4 of 6 planned sets logged.', { includeHiddenElements: true })).toBeTruthy()
+    expect(
+      rendered.getByText('4 of 6 planned sets logged.', { includeHiddenElements: true })
+    ).toBeTruthy()
     expect(rendered.getByText('Not logged', { includeHiddenElements: true })).toBeTruthy()
     expect(rendered.getByText('Your Build block is over')).toBeTruthy()
     // The summary beneath is hidden while the dialog is up

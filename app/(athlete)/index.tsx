@@ -10,7 +10,15 @@ import { DEFAULT_SPORT } from '../../lib/sportTokens'
 function TodayStatus({ signedOut }: { signedOut: boolean }) {
   const roles = useSystemRoles()
   return (
-    <YStack flex={1} bg={roles.instrumentBackground} items="center" justify="center" gap="$4" px="$4" testID="today-status">
+    <YStack
+      flex={1}
+      bg={roles.instrumentBackground}
+      items="center"
+      justify="center"
+      gap="$4"
+      px="$4"
+      testID="today-status"
+    >
       {signedOut ? (
         <>
           <Body>Error loading user data</Body>
@@ -55,5 +63,16 @@ export default function TodayRoute() {
     )
   }
 
-  return <TodayScreen sport={model.sport} scheme={scheme} {...model.data} {...model.actions} />
+  return (
+    <TodayScreen
+      sport={model.sport}
+      scheme={scheme}
+      {...model.data}
+      starting={model.starting}
+      startPending={model.startPending}
+      locked={model.locked}
+      warmupSheet={model.warmupSheet}
+      {...model.actions}
+    />
+  )
 }

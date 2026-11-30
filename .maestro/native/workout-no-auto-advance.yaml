@@ -7,9 +7,8 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
+# Start Workout on Today starts the session and opens it, warm-up first
 - tapOn: "Start Workout"
-- tapOn:
-    id: workout-detail-primary
 - runFlow:
     when:
       visible:

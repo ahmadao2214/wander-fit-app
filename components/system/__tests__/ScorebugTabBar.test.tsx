@@ -29,10 +29,10 @@ describe('Scorebug', () => {
     mockReducedMotion.value = false
   })
 
-  it('renders dated season (>14 days) in weeks with marker week and no phase fill', () => {
+  it('renders two cells, week in marker and the phase with no fill, and opens Program as one button', () => {
     const theme = sportTheme('basketball', 'chalkboard')
     const onPress = jest.fn()
-    const { getByText, getByTestId } = render(
+    const { getByText, getByTestId, queryByText } = render(
       <Scorebug
         sport="basketball"
         scheme="chalkboard"
@@ -40,19 +40,20 @@ describe('Scorebug', () => {
         phase="Build"
         phaseStep={1}
         phaseOf={3}
-        season={{ kind: 'dated', daysToGame: 56 }}
         onPress={onPress}
         testID="bug"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(getByText('WEEK')).toBeTruthy()
     expect(getByText('4')).toBeTruthy()
     expect(getByText('PHASE')).toBeTruthy()
     expect(getByText('Build 1/3')).toBeTruthy()
-    expect(getByText('1ST GAME')).toBeTruthy()
-    expect(getByText('8 wks')).toBeTruthy()
+    // No season slot: season length and the first-game date are undecided.
+    expect(queryByText('SEASON')).toBeNull()
+    expect(queryByText('1ST GAME')).toBeNull()
+    expect(queryByText('Open')).toBeNull()
 
     const weekStyle = flatStyle(getByTestId('bug-week-value'))
     expect(weekStyle.color).toBe(theme.marker.hex)
@@ -68,15 +69,13 @@ describe('Scorebug', () => {
 
     const pressable = getByTestId('bug')
     expect(pressable.props.accessibilityRole).toBe('button')
-    expect(pressable.props.accessibilityLabel).toBe(
-      'Week 4, Build 1 of 3, 1st game 8 wks. Open Program.',
-    )
+    expect(pressable.props.accessibilityLabel).toBe('Week 4, Build 1 of 3. Open Program.')
 
     fireEvent.press(pressable)
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('renders dated season (<=14 days) in days', () => {
+  it('reads as one summary when it does nothing', () => {
     const { getByText, getByTestId } = render(
       <Scorebug
         sport="basketball"
@@ -85,68 +84,17 @@ describe('Scorebug', () => {
         phase="Sharpen"
         phaseStep={3}
         phaseOf={3}
-        season={{ kind: 'dated', daysToGame: 10 }}
-        testID="bug-days"
+        testID="bug-summary"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(getByText('11')).toBeTruthy()
     expect(getByText('Sharpen 3/3')).toBeTruthy()
-    expect(getByText('1ST GAME')).toBeTruthy()
-    expect(getByText('10 days')).toBeTruthy()
 
-    const summary = getByTestId('bug-days')
+    const summary = getByTestId('bug-summary')
     expect(summary.props.accessibilityRole).toBe('summary')
-    expect(summary.props.accessibilityLabel).toBe('Week 11, Sharpen 3 of 3, 1st game 10 days.')
-  })
-
-  it('renders open season as plan progress', () => {
-    const { getByText, getByTestId } = render(
-      <Scorebug
-        sport="soccer"
-        scheme="chalkboard"
-        week={4}
-        phase="Train"
-        phaseStep={2}
-        phaseOf={3}
-        season={{ kind: 'open', done: 4, total: 12 }}
-        surface="board"
-        testID="bug-open"
-      />,
-      { wrapper: AllTheProviders },
-    )
-
-    const theme = sportTheme('soccer', 'chalkboard')
-    expect(getByText('SEASON')).toBeTruthy()
-    expect(getByText('Open')).toBeTruthy()
-    expect(getByText('Train 2/3')).toBeTruthy()
-    expect(flatStyle(getByTestId('bug-open')).backgroundColor).toBe(theme.boardSurface.hex)
-    expect(getByTestId('bug-open').props.accessibilityLabel).toBe(
-      'Week 4, Train 2 of 3, Season Open.',
-    )
-  })
-
-  it('renders in-season state', () => {
-    const { getByText, getByTestId } = render(
-      <Scorebug
-        sport="track"
-        scheme="whiteboard"
-        week={1}
-        phase="Build"
-        phaseStep={1}
-        phaseOf={3}
-        season={{ kind: 'in-season' }}
-        testID="bug-in-season"
-      />,
-      { wrapper: AllTheProviders },
-    )
-
-    expect(getByText('SEASON')).toBeTruthy()
-    expect(getByText('In season, week 1')).toBeTruthy()
-    expect(getByTestId('bug-in-season').props.accessibilityLabel).toBe(
-      'Week 1, Build 1 of 3, Season In season, week 1.',
-    )
+    expect(summary.props.accessibilityLabel).toBe('Week 11, Sharpen 3 of 3.')
   })
 })
 
@@ -160,7 +108,7 @@ describe('TabBar', () => {
     const theme = sportTheme('basketball', 'chalkboard')
     const { getByText, getByTestId } = render(
       <TabBar activeTab="today" onSelect={onSelect} sport="basketball" scheme="chalkboard" />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(getByText('Today')).toBeTruthy()
@@ -178,26 +126,28 @@ describe('TabBar', () => {
     const todayTab = getByTestId('tab-today')
     expect(todayTab.props.accessibilityRole).toBe('tab')
     expect(todayTab.props.accessibilityState).toEqual({ selected: true })
-    expect(todayTab.props['aria-selected'] ?? todayTab.props.accessibilityState?.selected).toBe(true)
+    expect(todayTab.props['aria-selected'] ?? todayTab.props.accessibilityState?.selected).toBe(
+      true
+    )
 
     const todayLabelStyle = flatStyle(getByTestId('tab-today-label'))
     expect(todayLabelStyle.color).toBe(theme.marker.hex)
     expect(
-      todayLabelStyle.fontWeight === '700' || todayLabelStyle.fontFamily === 'PlusJakartaSansBold',
+      todayLabelStyle.fontWeight === '700' || todayLabelStyle.fontFamily === 'PlusJakartaSansBold'
     ).toBe(true)
     expect(todayLabelStyle.opacity).toBe(1)
 
     const programTab = getByTestId('tab-program')
     expect(programTab.props.accessibilityState).toEqual({ selected: false })
-    expect(
-      programTab.props['aria-selected'] ?? programTab.props.accessibilityState?.selected,
-    ).toBe(false)
+    expect(programTab.props['aria-selected'] ?? programTab.props.accessibilityState?.selected).toBe(
+      false
+    )
 
     const programLabelStyle = flatStyle(getByTestId('tab-program-label'))
     expect(programLabelStyle.color).toBe(theme.chalk.hex)
     expect(
       programLabelStyle.fontWeight === '500' ||
-        programLabelStyle.fontFamily === 'PlusJakartaSansMedium',
+        programLabelStyle.fontFamily === 'PlusJakartaSansMedium'
     ).toBe(true)
     expect(programLabelStyle.opacity).toBe(MUTED_ALPHA)
 
@@ -210,7 +160,7 @@ describe('TabBar', () => {
     const theme = sportTheme('soccer', 'whiteboard')
     const { getByTestId } = render(
       <TabBar activeTab="history" onSelect={jest.fn()} sport="soccer" scheme="whiteboard" />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(flatStyle(getByTestId('tab-history-label')).color).toBe(theme.marker.hex)

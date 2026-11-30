@@ -50,7 +50,8 @@ export default function TrainingSciencePage() {
       categoryEmphasis={screen.category?.emphasis}
       categoryDescription={screen.category?.description}
       onOpenNumbers={() => setShowNumbers(true)}
-      onBack={() => (router.canDismiss() ? router.dismiss() : router.back())}
+      // Tabs keep no back history, so Back names Profile
+      onBack={() => (router.canDismiss() ? router.dismiss() : router.navigate('/(athlete)/profile'))}
     />
   )
 }

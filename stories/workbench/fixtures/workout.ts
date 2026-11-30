@@ -40,8 +40,18 @@ export const WORKOUT_DETAIL: WorkoutDetailData = {
   lifts: [
     { id: 'back-squat', name: 'Back Squat', prescription: '4 × 6', note: '135 lb' },
     { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', prescription: '3 × 5', note: '185 lb' },
-    { id: 'single-leg-rdl', name: 'Single-Leg Romanian Deadlift', prescription: '3 × 8', note: '30 lb · each side' },
-    { id: 'walking-lunge', name: 'Walking Lunge', prescription: '3 × 10', note: '25 lb · each side' },
+    {
+      id: 'single-leg-rdl',
+      name: 'Single-Leg Romanian Deadlift',
+      prescription: '3 × 8',
+      note: '30 lb · each side',
+    },
+    {
+      id: 'walking-lunge',
+      name: 'Walking Lunge',
+      prescription: '3 × 10',
+      note: '25 lb · each side',
+    },
     { id: 'plank', name: 'Plank', prescription: '3 × 30s', note: 'Bodyweight' },
   ],
   notice: null,
@@ -53,10 +63,34 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
   name: 'Lower Body Foundation',
   meta: '45 min · 16 sets logged',
   lifts: [
-    { id: 'back-squat', name: 'Back Squat', logged: '135 lb × 6, 6, 6, 6 · RPE 7', sets: '4/4 sets', status: 'Done' },
-    { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', logged: '185 lb × 5, 5, 5 · RPE 8', sets: '3/3 sets', status: 'Done' },
-    { id: 'single-leg-rdl', name: 'Single-Leg RDL', logged: '30 lb × 8, 8, 8', sets: '3/3 sets', status: 'Done' },
-    { id: 'walking-lunge', name: 'Walking Lunge', logged: '25 lb × 10, 10, 10', sets: '3/3 sets', status: 'Done' },
+    {
+      id: 'back-squat',
+      name: 'Back Squat',
+      logged: '135 lb × 6, 6, 6, 6 · RPE 7',
+      sets: '4/4 sets',
+      status: 'Done',
+    },
+    {
+      id: 'trap-bar-deadlift',
+      name: 'Trap Bar Deadlift',
+      logged: '185 lb × 5, 5, 5 · RPE 8',
+      sets: '3/3 sets',
+      status: 'Done',
+    },
+    {
+      id: 'single-leg-rdl',
+      name: 'Single-Leg RDL',
+      logged: '30 lb × 8, 8, 8',
+      sets: '3/3 sets',
+      status: 'Done',
+    },
+    {
+      id: 'walking-lunge',
+      name: 'Walking Lunge',
+      logged: '25 lb × 10, 10, 10',
+      sets: '3/3 sets',
+      status: 'Done',
+    },
     { id: 'plank', name: 'Plank', logged: '30s, 30s, 30s', sets: '3/3 sets', status: 'Done' },
   ],
   preview: WORKOUT_DETAIL.lifts,
@@ -74,10 +108,25 @@ export const EXERCISE_DETAIL: ExerciseDetailData = {
   primaryLabel: 'Start Back Squat',
 }
 
+/**
+ * Execute's header clock, held still so every capture reads the same: a
+ * clock stands still at `pausedAt`. 24:31 of active time.
+ */
+const CLOCK_START = Date.UTC(2026, 10, 30, 9)
+export const EXECUTE_CLOCK = {
+  startedAt: CLOCK_START,
+  pausedAt: CLOCK_START + (24 * 60 + 31) * 1000,
+}
+
+/** The clock past an hour, the widest it reads: 1:02:09. */
+export const EXECUTE_CLOCK_PAST_HOUR = {
+  startedAt: CLOCK_START,
+  pausedAt: CLOCK_START + (62 * 60 + 9) * 1000,
+}
+
 /** Set 2 of 4 of the Back Squat is the set in hand, 74 s into a 2:00 rest. */
 export const EXECUTE: ExecuteData = {
   liftName: 'Back Squat',
-  position: '1 of 5 · Build',
   setLabel: 'Set 2 of 4',
   reps: { value: '6', label: 'reps' },
   load: { value: '135', unit: 'lb', label: 'load · tap to edit' },
@@ -90,14 +139,25 @@ export const EXECUTE: ExecuteData = {
   rest: { elapsed: '1:14', total: '2:00', fraction: 74 / 120 },
   next: { name: 'Trap Bar Deadlift', prescription: '3 × 5 · 185 lb' },
   primaryLabel: 'Log Set',
+  queueTab: { value: '1/5', accessibilityLabel: 'Exercises, 1 of 5. Open list to reorder.' },
 }
 
 export const EXECUTE_QUEUE: ExecuteQueueData = {
   summary: '1 of 5 done',
   entries: [
-    { id: 'warmup', name: 'Warmup', meta: 'Done', state: 'done' },
-    { id: 'back-squat', name: 'Back Squat', meta: 'Current · Set 2 of 4 · 4 × 6', state: 'current' },
-    { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', meta: '3 × 5 · 185 lb', state: 'upcoming' },
+    { id: 'warmup', name: 'Warm-up', meta: 'Done', state: 'done' },
+    {
+      id: 'back-squat',
+      name: 'Back Squat',
+      meta: 'Current · Set 2 of 4 · 4 × 6',
+      state: 'current',
+    },
+    {
+      id: 'trap-bar-deadlift',
+      name: 'Trap Bar Deadlift',
+      meta: '3 × 5 · 185 lb',
+      state: 'upcoming',
+    },
     { id: 'single-leg-rdl', name: 'Single-Leg RDL', meta: '3 × 8 · 30 lb', state: 'upcoming' },
     { id: 'walking-lunge', name: 'Walking Lunge', meta: '3 × 10 · 25 lb', state: 'upcoming' },
     { id: 'plank', name: 'Plank', meta: '3 × 30s', state: 'upcoming' },
@@ -123,7 +183,12 @@ export const FINISH: FinishData = {
   logged: [
     { id: 'back-squat', name: 'Back Squat', detail: '4 × 6 · 135 lb', done: true },
     { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', detail: '3 × 5 · 185 lb', done: true },
-    { id: 'single-leg-rdl', name: 'Single-Leg Romanian Deadlift', detail: '3 × 8 · 30 lb', done: true },
+    {
+      id: 'single-leg-rdl',
+      name: 'Single-Leg Romanian Deadlift',
+      detail: '3 × 8 · 30 lb',
+      done: true,
+    },
     { id: 'walking-lunge', name: 'Walking Lunge', detail: '3 × 10 · 25 lb', done: true },
     { id: 'plank', name: 'Plank', detail: '3 × 30s', done: true },
   ],
@@ -197,7 +262,14 @@ export const EXECUTE_NO_WEIGHT: ExecuteData = executeData({
   exercises: WORST_EXERCISES,
   position: 0,
   sets: [open, open, open],
-  phaseWord: 'Sharpen',
+  rest: null,
+})
+
+/** A bodyweight lift with no load yet: the load card offers "+ Add load". */
+export const EXECUTE_BODYWEIGHT: ExecuteData = executeData({
+  exercises: WORST_EXERCISES,
+  position: 2,
+  sets: [open, open],
   rest: null,
 })
 
@@ -206,7 +278,6 @@ export const EXECUTE_ONE_SET: ExecuteData = executeData({
   exercises: WORST_EXERCISES,
   position: 1,
   sets: [open],
-  phaseWord: 'Sharpen',
   rest: null,
 })
 
@@ -215,12 +286,16 @@ export const EXECUTE_LAST_LIFT_DONE: ExecuteData = executeData({
   exercises: WORST_EXERCISES,
   position: 2,
   sets: [logged(30), logged(30)],
-  phaseWord: 'Sharpen',
   rest: null,
 })
 
 const WORST_COMPLETIONS: ExerciseCompletion[] = [
-  { exerciseId: 'landmine-press', completed: false, skipped: false, sets: [logged(10, 45, 8), logged(8, 50, 9), open] },
+  {
+    exerciseId: 'landmine-press',
+    completed: false,
+    skipped: false,
+    sets: [logged(10, 45, 8), logged(8, 50, 9), open],
+  },
   { exerciseId: 'trap-bar-deadlift', completed: false, skipped: false, sets: [open] },
   { exerciseId: 'copenhagen-plank', completed: false, skipped: false, sets: [open, open] },
 ]
@@ -230,7 +305,6 @@ export const EXECUTE_PAUSED_SESSION: ExecuteData = executeData({
   exercises: WORST_EXERCISES,
   position: 0,
   sets: WORST_COMPLETIONS[0].sets,
-  phaseWord: 'Sharpen',
   rest: null,
 })
 
@@ -267,7 +341,10 @@ export const WORKOUT_DETAIL_LOCKED: WorkoutDetailData = workoutDetailData({
   minutes: 35,
   exercises: WORST_EXERCISES,
   warmupSummary: '~8 min · 3 phases · 9 exercises',
-  notice: { text: 'Complete your check-in to unlock Sharpen workouts.', actionLabel: 'Take check-in' },
+  notice: {
+    text: 'Complete your check-in to unlock Sharpen workouts.',
+    actionLabel: 'Take check-in',
+  },
   primaryLabel: null,
 })
 
@@ -284,9 +361,17 @@ export const FINISH_PARTIAL: FinishData = finishData({
   elapsedSeconds: 31 * 60,
   exercises: WORST_EXERCISES,
   completions: [
-    { ...WORST_COMPLETIONS[0], sets: [logged(10, 45, 8), logged(8, 50, 9), logged(8, 50, 9)], completed: true },
+    {
+      ...WORST_COMPLETIONS[0],
+      sets: [logged(10, 45, 8), logged(8, 50, 9), logged(8, 50, 9)],
+      completed: true,
+    },
     WORST_COMPLETIONS[1],
-    { ...WORST_COMPLETIONS[2], sets: [logged(30), { completed: false, skipped: true }], completed: true },
+    {
+      ...WORST_COMPLETIONS[2],
+      sets: [logged(30), { completed: false, skipped: true }],
+      completed: true,
+    },
   ],
 })
 
@@ -303,7 +388,13 @@ export const WORKOUT_REVIEW_PARTIAL: WorkoutReviewData = workoutReviewData({
       prescribedReps: '8-10',
       sets: [logged(10, 45, 8), logged(8, 50, 9), logged(8, 50, 9)],
     },
-    { exerciseId: 'trap-bar-deadlift', exerciseName: 'Trap Bar Deadlift', prescribedSets: 1, prescribedReps: '5', sets: [open] },
+    {
+      exerciseId: 'trap-bar-deadlift',
+      exerciseName: 'Trap Bar Deadlift',
+      prescribedSets: 1,
+      prescribedReps: '5',
+      sets: [open],
+    },
     {
       exerciseId: 'copenhagen-plank',
       exerciseName: 'Copenhagen Plank',

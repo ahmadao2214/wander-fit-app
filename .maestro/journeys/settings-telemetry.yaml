@@ -21,7 +21,8 @@ url: ${VERIFY_URL}
 - tapOn:
     id: profile-app-settings
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - assertVisible: "Privacy"
 - assertVisible: "Use with Claude"
@@ -46,7 +47,8 @@ url: ${VERIFY_URL}
 - tapOn:
     id: profile-app-settings
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - extendedWaitUntil:
     visible: ".*send usage data from this account.*"

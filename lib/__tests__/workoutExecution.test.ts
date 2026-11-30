@@ -14,14 +14,24 @@ import {
 } from '../workoutExecution'
 
 const warmup = (id: string) => ({ exerciseId: id, sets: 1, reps: '10', notes: 'Warmup' })
-const main = (id: string, sets: number, scaledSets?: number) => ({ exerciseId: id, sets, reps: '10', scaledSets })
+const main = (id: string, sets: number, scaledSets?: number) => ({
+  exerciseId: id,
+  sets,
+  reps: '10',
+  scaledSets,
+})
 
 // Cat-Cow is the warm-up; Goblet Squat and Romanian Deadlift are the lifts
 const template = [warmup('cat_cow'), main('goblet_squat', 6), main('romanian_deadlift', 3)]
 
 const fresh = (n: number) => Array.from({ length: n }, () => ({ completed: false, skipped: false }))
-const done = (n: number) => Array.from({ length: n }, () => ({ completed: true, skipped: false, repsCompleted: 10 }))
-const record = (exerciseId: string, sets: ExerciseCompletion['sets'], completed = false): ExerciseCompletion => ({
+const done = (n: number) =>
+  Array.from({ length: n }, () => ({ completed: true, skipped: false, repsCompleted: 10 }))
+const record = (
+  exerciseId: string,
+  sets: ExerciseCompletion['sets'],
+  completed = false
+): ExerciseCompletion => ({
   exerciseId,
   completed,
   skipped: false,
@@ -32,20 +42,31 @@ describe('startExecution', () => {
   it('keeps one completion per main exercise in template order and sets the warm-up aside', () => {
     const start = startExecution(
       template,
-      [record('cat_cow', [{ completed: true, skipped: true }], true), record('goblet_squat', fresh(6)), record('romanian_deadlift', fresh(3))],
-      undefined,
+      [
+        record('cat_cow', [{ completed: true, skipped: true }], true),
+        record('goblet_squat', fresh(6)),
+        record('romanian_deadlift', fresh(3)),
+      ],
+      undefined
     )
-    expect(start.completions.map((c) => c.exerciseId)).toEqual(['goblet_squat', 'romanian_deadlift'])
+    expect(start.completions.map((c) => c.exerciseId)).toEqual([
+      'goblet_squat',
+      'romanian_deadlift',
+    ])
     expect(start.order).toEqual([1, 2])
     expect([...(start.warmup?.indices ?? [])]).toEqual([0])
     expect(start.position).toBe(0)
   })
 
-  it('opens at the first unfinished exercise in the athlete\'s order, not the template\'s', () => {
+  it("opens at the first unfinished exercise in the athlete's order, not the template's", () => {
     const start = startExecution(
       template,
-      [record('cat_cow', [{ completed: true, skipped: true }], true), record('goblet_squat', fresh(6)), record('romanian_deadlift', done(3), true)],
-      [2, 1],
+      [
+        record('cat_cow', [{ completed: true, skipped: true }], true),
+        record('goblet_squat', fresh(6)),
+        record('romanian_deadlift', done(3), true),
+      ],
+      [2, 1]
     )
     // Romanian Deadlift is first in the order and finished, so Goblet Squat (position 1) is next
     expect(start.position).toBe(1)
@@ -53,15 +74,23 @@ describe('startExecution', () => {
   })
 
   it('opens at the start when everything is finished', () => {
-    const start = startExecution(template, [record('goblet_squat', done(6), true), record('romanian_deadlift', done(3), true)], undefined)
+    const start = startExecution(
+      template,
+      [record('goblet_squat', done(6), true), record('romanian_deadlift', done(3), true)],
+      undefined
+    )
     expect(start.position).toBe(0)
   })
 
   it('matches saved completions back to their exercise by ID when a save was misaligned', () => {
     const start = startExecution(
       template,
-      [record('cat_cow', [{ completed: true, skipped: true }], true), record('romanian_deadlift', fresh(3)), record('goblet_squat', fresh(6))],
-      [2, 1],
+      [
+        record('cat_cow', [{ completed: true, skipped: true }], true),
+        record('romanian_deadlift', fresh(3)),
+        record('goblet_squat', fresh(6)),
+      ],
+      [2, 1]
     )
     expect(start.completions.map((c) => [c.exerciseId, c.sets.length])).toEqual([
       ['goblet_squat', 6],
@@ -71,7 +100,11 @@ describe('startExecution', () => {
 
   it('pads or trims the set log to the scaled prescription', () => {
     const scaled = [main('goblet_squat', 6, 4), main('romanian_deadlift', 3, 5)]
-    const start = startExecution(scaled, [record('goblet_squat', done(6)), record('romanian_deadlift', done(3))], undefined)
+    const start = startExecution(
+      scaled,
+      [record('goblet_squat', done(6)), record('romanian_deadlift', done(3))],
+      undefined
+    )
     expect(start.completions.map((c) => c.sets.length)).toEqual([4, 5])
     expect(start.completions[1].sets[4]).toEqual({ completed: false, skipped: false })
   })
@@ -80,13 +113,60 @@ describe('startExecution', () => {
     const start = startExecution(template, [], undefined)
     expect(start.completions.map((c) => c.sets.length)).toEqual([6, 3])
     expect(start.hasProgress).toBe(false)
-    // A warm-up with nothing saved is written completed and skipped
-    expect(start.warmup?.completions.get(0)).toEqual({
-      exerciseId: 'cat_cow',
-      completed: true,
-      skipped: true,
-      sets: [{ completed: true, skipped: true }],
-    })
+    // Nothing saved: the warm-up is still ahead
+    expect(start.warmup?.completions.has(0)).toBe(false)
+    expect(start.warmup?.done).toBe(false)
+    expect(start.warmupDone).toBe(false)
+  })
+
+  it('keeps the warm-up ahead while its records are open, as a new session saves them', () => {
+    const start = startExecution(
+      template,
+      [
+        record('cat_cow', fresh(1)),
+        record('goblet_squat', fresh(6)),
+        record('romanian_deadlift', fresh(3)),
+      ],
+      undefined
+    )
+    expect(start.warmupDone).toBe(false)
+    expect(start.warmup?.done).toBe(false)
+  })
+
+  it('puts the warm-up behind the athlete once the session is marked started', () => {
+    const saved = [
+      record('cat_cow', fresh(1)),
+      record('goblet_squat', fresh(6)),
+      record('romanian_deadlift', fresh(3)),
+    ]
+    const start = startExecution(template, saved, undefined, true)
+    expect(start.hasProgress).toBe(false)
+    expect(start.warmupDone).toBe(true)
+    expect(start.warmup?.done).toBe(true)
+  })
+
+  it("doesn't trust warm-up records an older build saved done from its first autosave", () => {
+    const start = startExecution(
+      template,
+      [
+        { ...record('cat_cow', [{ completed: true, skipped: true }], true), skipped: true },
+        record('goblet_squat', fresh(6)),
+        record('romanian_deadlift', fresh(3)),
+      ],
+      undefined
+    )
+    expect(start.warmupDone).toBe(false)
+    expect(start.warmup?.done).toBe(false)
+  })
+
+  it('puts the warm-up behind the athlete once a lift has a set logged', () => {
+    const logged = [{ completed: true, skipped: false }, ...fresh(5)]
+    const start = startExecution(
+      template,
+      [record('goblet_squat', logged), record('romanian_deadlift', fresh(3))],
+      undefined
+    )
+    expect(start.warmupDone).toBe(true)
   })
 
   it('repairs an order that left a main exercise out', () => {
@@ -103,7 +183,7 @@ describe('startExecution', () => {
 })
 
 describe('completionSlotAt', () => {
-  it('reads a position through the order to the exercise\'s own slot', () => {
+  it("reads a position through the order to the exercise's own slot", () => {
     expect(completionSlotAt([2, 1], template, 0)).toBe(1)
     expect(completionSlotAt([2, 1], template, 1)).toBe(0)
   })
@@ -122,7 +202,18 @@ describe('withWarmupRecords', () => {
     const start = startExecution(template, [], undefined)
     const full = withWarmupRecords(template, start.warmup, start.completions)
     expect(full.map((c) => c.exerciseId)).toEqual(['cat_cow', 'goblet_squat', 'romanian_deadlift'])
-    expect(full[0]).toMatchObject({ completed: true, skipped: true })
+    // Not done yet: written open, as the session started it
+    expect(full[0]).toMatchObject({ completed: false, skipped: false })
+  })
+
+  it('writes the warm-up completed and skipped once it is done', () => {
+    const start = startExecution(
+      template,
+      [record('cat_cow', fresh(1)), record('goblet_squat', fresh(6))],
+      undefined
+    )
+    const full = withWarmupRecords(template, { ...start.warmup!, done: true }, start.completions)
+    expect(full[0]).toMatchObject({ exerciseId: 'cat_cow', completed: true, skipped: true })
   })
 
   it('sends the main completions alone when the template has no warm-up', () => {
@@ -184,13 +275,21 @@ describe('moveUpcoming', () => {
 })
 
 describe('orderedMainExercises and warmupExercises', () => {
-  it('lists the main exercises in the athlete\'s order', () => {
-    expect(orderedMainExercises(template, [2, 1]).map((e) => e.exerciseId)).toEqual(['romanian_deadlift', 'goblet_squat'])
+  it("lists the main exercises in the athlete's order", () => {
+    expect(orderedMainExercises(template, [2, 1]).map((e) => e.exerciseId)).toEqual([
+      'romanian_deadlift',
+      'goblet_squat',
+    ])
   })
 
-  it('falls back to the template\'s main exercises, and drops stale indices', () => {
-    expect(orderedMainExercises(template, []).map((e) => e.exerciseId)).toEqual(['goblet_squat', 'romanian_deadlift'])
-    expect(orderedMainExercises(template, [2, 9, 0]).map((e) => e.exerciseId)).toEqual(['romanian_deadlift'])
+  it("falls back to the template's main exercises, and drops stale indices", () => {
+    expect(orderedMainExercises(template, []).map((e) => e.exerciseId)).toEqual([
+      'goblet_squat',
+      'romanian_deadlift',
+    ])
+    expect(orderedMainExercises(template, [2, 9, 0]).map((e) => e.exerciseId)).toEqual([
+      'romanian_deadlift',
+    ])
   })
 
   it('lists the warm-up steps', () => {
@@ -206,7 +305,16 @@ describe('warmupMinutes', () => {
   ]
 
   it('adds each phase once, however many steps share it', () => {
-    expect(warmupMinutes([{ warmupPhase: 'mobility' }, { warmupPhase: 'mobility' }, { warmupPhase: 'movement_prep' }], phases)).toBe(5)
+    expect(
+      warmupMinutes(
+        [
+          { warmupPhase: 'mobility' },
+          { warmupPhase: 'mobility' },
+          { warmupPhase: 'movement_prep' },
+        ],
+        phases
+      )
+    ).toBe(5)
   })
 
   it('is zero with no steps, and for steps that carry no phase', () => {
@@ -217,25 +325,48 @@ describe('warmupMinutes', () => {
 
 describe('formatClock', () => {
   it('reads minutes and padded seconds', () => {
-    expect([0, 9, 74, 600, 3725].map(formatClock)).toEqual(['0:00', '0:09', '1:14', '10:00', '62:05'])
+    expect([0, 9, 74, 600, 3725].map(formatClock)).toEqual([
+      '0:00',
+      '0:09',
+      '1:14',
+      '10:00',
+      '62:05',
+    ])
   })
 })
 
 describe('sessionTotals', () => {
   it('counts finished exercises and the sets actually done, not the skipped ones', () => {
     const log = [
-      record('a', [{ completed: true, skipped: false }, { completed: false, skipped: true }], true),
-      record('b', [{ completed: true, skipped: false }, { completed: false, skipped: false }]),
+      record(
+        'a',
+        [
+          { completed: true, skipped: false },
+          { completed: false, skipped: true },
+        ],
+        true
+      ),
+      record('b', [
+        { completed: true, skipped: false },
+        { completed: false, skipped: false },
+      ]),
     ]
     expect(sessionTotals(log)).toEqual({ exercisesCompleted: 1, setsLogged: 2 })
   })
 })
 
 describe('previousSetsFor', () => {
-  const last = [{ exerciseId: 'goblet_squat', sets: [{ repsCompleted: 10, weight: 35, completed: true, skipped: false, rpe: 7 }] }]
+  const last = [
+    {
+      exerciseId: 'goblet_squat',
+      sets: [{ repsCompleted: 10, weight: 35, completed: true, skipped: false, rpe: 7 }],
+    },
+  ]
 
   it('finds the sets logged last time, without the extra fields', () => {
-    expect(previousSetsFor(last, 'goblet_squat')).toEqual([{ repsCompleted: 10, weight: 35, completed: true, skipped: false }])
+    expect(previousSetsFor(last, 'goblet_squat')).toEqual([
+      { repsCompleted: 10, weight: 35, completed: true, skipped: false },
+    ])
   })
 
   it('is undefined with no last session or no match', () => {

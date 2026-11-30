@@ -26,6 +26,7 @@ import { ListCard, MIN_TOUCH } from './TrainingParts'
 const LOAD_STEP = 5
 const RPE_OPTIONS = [5, 6, 7, 8, 9, 10] as const
 
+/** A − or + inside a value square: no box of its own, the square is the control. */
 function StepButton({
   label,
   disabled,
@@ -39,7 +40,6 @@ function StepButton({
   children: React.ReactNode
   testID: string
 }) {
-  const roles = useSystemRoles()
   return (
     <Pressable
       testID={testID}
@@ -52,9 +52,6 @@ function StepButton({
       style={({ pressed }): ViewStyle => ({
         flex: 1,
         minHeight: MIN_TOUCH + 4,
-        borderRadius: RADIUS_ROLES.container,
-        borderWidth: 1,
-        borderColor: String(hexWithAlpha(roles.words, DIVIDER_OPACITY)),
         backgroundColor: 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
@@ -69,7 +66,10 @@ function StepButton({
   )
 }
 
-/** A value with its own − / + pair. When `editable` is true, also accepts direct numeric input. */
+/**
+ * A value square with its − and + inside it, along the bottom, split by a
+ * hairline. When `editable` is true, the value also takes direct numeric input.
+ */
 function Stepper({
   value,
   unit,
@@ -90,6 +90,7 @@ function Stepper({
   testID: string
 }) {
   const roles = useSystemRoles()
+  const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   const [text, setText] = useState(String(value))
 
   const applyValue = (next: number) => {
@@ -113,9 +114,9 @@ function Stepper({
   }
 
   return (
-    <YStack flex={1} minW={0} style={{ flexBasis: 0 }} gap="$2" testID={testID}>
+    <YStack flex={1} minW={0} style={{ flexBasis: 0 }} testID={testID}>
       <ListCard>
-        <YStack p="$3.5" gap="$1">
+        <YStack px="$3.5" pt="$3" pb="$2" gap="$1">
           <XStack items="baseline" gap="$1">
             {editable ? (
               <TextInput
@@ -150,24 +151,25 @@ function Stepper({
           </XStack>
           <Supporting>{label}</Supporting>
         </YStack>
+        <XStack borderTopWidth={1} borderTopColor={hairline} testID={`${testID}-steps`}>
+          <StepButton
+            label={`Fewer ${label}`}
+            disabled={value <= min}
+            onPress={() => applyValue(Math.max(min, value - step))}
+            testID={`${testID}-decrement`}
+          >
+            <Minus size={20} color={roles.words} />
+          </StepButton>
+          <YStack aria-hidden width={1} bg={hairline} />
+          <StepButton
+            label={`More ${label}`}
+            onPress={() => applyValue(value + step)}
+            testID={`${testID}-increment`}
+          >
+            <Plus size={20} color={roles.words} />
+          </StepButton>
+        </XStack>
       </ListCard>
-      <XStack gap="$2">
-        <StepButton
-          label={`Fewer ${label}`}
-          disabled={value <= min}
-          onPress={() => applyValue(Math.max(min, value - step))}
-          testID={`${testID}-decrement`}
-        >
-          <Minus size={20} color={roles.words} />
-        </StepButton>
-        <StepButton
-          label={`More ${label}`}
-          onPress={() => applyValue(value + step)}
-          testID={`${testID}-increment`}
-        >
-          <Plus size={20} color={roles.words} />
-        </StepButton>
-      </XStack>
     </YStack>
   )
 }

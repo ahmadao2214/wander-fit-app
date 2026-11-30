@@ -6,12 +6,20 @@ import { Text, YStack } from 'tamagui'
 import { Scorebug } from '../../components/system/Scorebug'
 import { TabBar, type SystemTabId } from '../../components/system/TabBar'
 import { MUTED_ALPHA } from '../../lib/sportTokens'
-import { TODAY_SAMPLES } from '../../lib/todayScorebug'
+import type { PhaseName } from '../../lib/todayScorebug'
 import { TYPE_SCALE } from '../../lib/typeScale'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
 
 const FORBIDDEN_COPY = [/\b1[23]\s*weeks\b/i, /\$35\b/, /\b[GS]PP\b/, /\bSSP\b/] as const
+
+/** Week and phase only: season length and the first-game date are undecided. */
+const SAMPLES: { caption: string; week: number; phase: PhaseName; phaseStep: number }[] = [
+  { caption: 'First week', week: 1, phase: 'Build', phaseStep: 1 },
+  { caption: 'Build, week 4', week: 4, phase: 'Build', phaseStep: 1 },
+  { caption: 'Train', week: 6, phase: 'Train', phaseStep: 2 },
+  { caption: 'Sharpen, two-digit week', week: 11, phase: 'Sharpen', phaseStep: 3 },
+]
 
 function ScorebugVariantsView() {
   const { sport, scheme, palette } = useFrame()
@@ -45,12 +53,12 @@ function ScorebugVariantsView() {
           color={palette.text}
           opacity={MUTED_ALPHA}
         >
-          Four season readouts and Today interactive press
+          Week and phase, and Today's press
         </Text>
       </YStack>
 
-      {TODAY_SAMPLES.map(({ caption, input }, index) => (
-        <YStack key={caption} gap="$1.5">
+      {SAMPLES.map((input, index) => (
+        <YStack key={input.caption} gap="$1.5">
           <Text
             fontFamily="$body"
             fontSize={TYPE_SCALE.caption.size}
@@ -60,7 +68,7 @@ function ScorebugVariantsView() {
             color={palette.text}
             opacity={MUTED_ALPHA}
           >
-            {caption.toUpperCase()}
+            {input.caption.toUpperCase()}
           </Text>
           <Scorebug
             sport={sport}
@@ -68,8 +76,7 @@ function ScorebugVariantsView() {
             week={input.week}
             phase={input.phase}
             phaseStep={input.phaseStep}
-            phaseOf={input.phaseOf}
-            season={input.season}
+            phaseOf={3}
             surface={index === 2 ? 'board' : 'instrument'}
             testID={`scorebug-sample-${index}`}
           />
@@ -95,7 +102,6 @@ function ScorebugVariantsView() {
           phase="Build"
           phaseStep={1}
           phaseOf={3}
-          season={{ kind: 'dated', daysToGame: 56 }}
           onPress={() => setOpens((count) => count + 1)}
           testID="scorebug-interactive"
         />
@@ -231,16 +237,12 @@ export const ScorebugVariants: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getAllByText(/^week$/i).length).toBeGreaterThanOrEqual(4)
-    await expect(canvas.getAllByText(/^phase$/i).length).toBeGreaterThanOrEqual(4)
-    await expect(canvas.getAllByText(/^1st game$/i).length).toBeGreaterThanOrEqual(2)
-    await expect(canvas.getByText(/^plan$/i)).toBeVisible()
-    await expect(canvas.getByText(/^season$/i)).toBeVisible()
-
-    await expect(canvas.getAllByText('8 wks').length).toBeGreaterThanOrEqual(1)
-    await expect(canvas.getByText('10 days')).toBeVisible()
-    await expect(canvas.getByText('Open')).toBeVisible()
-    await expect(canvas.getByText('In season, week 1')).toBeVisible()
+    await expect(canvas.getAllByText(/^week$/i).length).toBeGreaterThanOrEqual(5)
+    await expect(canvas.getAllByText(/^phase$/i).length).toBeGreaterThanOrEqual(5)
+    await expect(canvas.getByText('Sharpen 3/3')).toBeVisible()
+    // Two cells: no season slot.
+    await expect(canvas.queryByText(/^season$/i)).toBeNull()
+    await expect(canvas.queryByText(/^1st game$/i)).toBeNull()
 
     const fullText = canvasElement.textContent ?? ''
     for (const pattern of FORBIDDEN_COPY) {
@@ -268,7 +270,7 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '0')
     await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '-1')
     await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-      'Active tab: today · Selections: 0',
+      'Active tab: today · Selections: 0'
     )
 
     // Arrow key navigation moves focus and activates next/prev tab inside the single-Tab-stop tablist.
@@ -279,24 +281,24 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
     await expect(instrument.getByTestId('tab-program')).toHaveAttribute('tabindex', '0')
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('tabindex', '-1')
     await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-      'Active tab: program · Selections: 1',
+      'Active tab: program · Selections: 1'
     )
 
     await userEvent.keyboard('{ArrowLeft}')
     await expect(instrument.getByTestId('tab-today')).toHaveFocus()
     await expect(instrument.getByTestId('tab-today')).toHaveAttribute('aria-selected', 'true')
     await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-      'Active tab: today · Selections: 2',
+      'Active tab: today · Selections: 2'
     )
 
     // Single Enter and single Space each fire onSelect exactly once (no double-fire).
     await userEvent.keyboard('{Enter}')
     await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-      'Active tab: today · Selections: 3',
+      'Active tab: today · Selections: 3'
     )
     await userEvent.keyboard(' ')
     await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-      'Active tab: today · Selections: 4',
+      'Active tab: today · Selections: 4'
     )
 
     let count = 4
@@ -307,7 +309,7 @@ export const TabBarInteractive: StoryObj<typeof meta> = {
       await expect(instrument.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
       await expect(board.getByTestId(`tab-${next}`)).toHaveAttribute('aria-selected', 'true')
       await expect(canvas.getByTestId('active-tab-readout')).toHaveTextContent(
-        `Active tab: ${next} · Selections: ${count}`,
+        `Active tab: ${next} · Selections: ${count}`
       )
     }
   },

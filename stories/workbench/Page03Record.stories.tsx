@@ -1,9 +1,16 @@
 import React, { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { CheckInScreen, type EffortChoice, type EnergyChoice } from '../../components/screens/record/CheckInScreen'
+import {
+  CheckInScreen,
+  type EffortChoice,
+  type EnergyChoice,
+} from '../../components/screens/record/CheckInScreen'
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
-import { HistoryScreen, SAMPLE_HISTORY_EDGE_WEEKS } from '../../components/screens/record/HistoryScreen'
+import {
+  HistoryScreen,
+  SAMPLE_HISTORY_EDGE_WEEKS,
+} from '../../components/screens/record/HistoryScreen'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { isSavableMax, SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
 import {
@@ -14,17 +21,15 @@ import {
 } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
 import { ReassessmentMaxesScreen } from '../../components/screens/record/ReassessmentMaxesScreen'
-import { ReassessmentScreen, type NextStepChoice } from '../../components/screens/record/ReassessmentScreen'
+import {
+  ReassessmentScreen,
+  type NextStepChoice,
+} from '../../components/screens/record/ReassessmentScreen'
 import { SettingsScreen } from '../../components/screens/record/SettingsScreen'
 import { TrainingScienceScreen } from '../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../components/screens/record/UnderstandingNumbersScreen'
 import { SPORT_DISPLAY_NAMES } from '../../components/screens/onboarding/FirstRunSportScreen'
-import {
-  resolveSportSlug,
-  sportTheme,
-  type Scheme,
-  type SportSlug,
-} from '../../lib/sportTokens'
+import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
 
@@ -55,12 +60,12 @@ function assertNeutralPrimaryCta(cta: HTMLElement, sport: SportSlug, scheme: Sch
 /** Every role="button" with a filled face on screen: at most the one neutral button. */
 function assertAtMostOneFilledButton(root: HTMLElement, sport: SportSlug, scheme: Scheme) {
   const theme = sportTheme(sport, scheme)
-  const filled = Array.from(root.querySelectorAll<HTMLElement>('[role="button"], [role="radio"], [role="tab"]')).filter(
-    (el) => {
-      const bg = window.getComputedStyle(el).backgroundColor
-      return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'
-    },
-  )
+  const filled = Array.from(
+    root.querySelectorAll<HTMLElement>('[role="button"], [role="radio"], [role="tab"]')
+  ).filter((el) => {
+    const bg = window.getComputedStyle(el).backgroundColor
+    return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'
+  })
   expect(filled.length).toBeLessThanOrEqual(1)
   for (const el of filled) {
     expect(window.getComputedStyle(el).backgroundColor).toBe(hexToRgbString(theme.button.hex))
@@ -96,7 +101,7 @@ function HistoryEmptyView() {
 
 function HistoryView() {
   const { sport, scheme } = useFrame()
-  return <HistoryScreen sport={sport} scheme={scheme} />
+  return <HistoryScreen sport={sport} scheme={scheme} onOpenSession={() => {}} />
 }
 
 /** Real worst cases: a long name, no duration, a session not finished, an older week, and the progress line. */
@@ -108,6 +113,7 @@ function HistoryEdgeCasesView() {
       scheme={scheme}
       weeks={SAMPLE_HISTORY_EDGE_WEEKS}
       summary="15 workouts done · 2 weeks on plan"
+      onOpenSession={() => {}}
     />
   )
 }
@@ -161,6 +167,8 @@ function ReassessmentMaxesView() {
 function ReassessmentView() {
   const { sport, scheme } = useFrame()
   const [nextStep, setNextStep] = useState<NextStepChoice>('move-on')
+  // The screen is controlled: the route (hooks/useReassessment.ts) sets `confirmed` once the save lands.
+  const [confirmed, setConfirmed] = useState<NextStepChoice | null>(null)
   return (
     <ReassessmentScreen
       sport={sport}
@@ -169,7 +177,9 @@ function ReassessmentView() {
       plannedSessions={10}
       nextStep={nextStep}
       onChangeNextStep={setNextStep}
-      onConfirm={() => {}}
+      confirmed={confirmed}
+      onConfirm={() => setConfirmed(nextStep)}
+      onDone={() => {}}
       onBack={() => {}}
     />
   )
@@ -178,7 +188,9 @@ function ReassessmentView() {
 function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean }) {
   const { sport, scheme } = useFrame()
   const [maxes, setMaxes] = useState<CoreMax[]>([...SAMPLE_MAXES])
-  const [editing, setEditing] = useState<CoreMax['slug'] | null>(initialSheetOpen ? 'back_squat' : null)
+  const [editing, setEditing] = useState<CoreMax['slug'] | null>(
+    initialSheetOpen ? 'back_squat' : null
+  )
   const [draft, setDraft] = useState<number>(SAMPLE_MAXES[0].value)
   const lift = maxes.find((m) => m.slug === editing) ?? maxes[0]
 
@@ -240,12 +252,26 @@ function ProfileNewAthleteView() {
 
 function TrainingScienceView() {
   const { sport, scheme } = useFrame()
-  return <TrainingScienceScreen sport={sport} scheme={scheme} onOpenNumbers={() => {}} onBack={() => {}} />
+  return (
+    <TrainingScienceScreen
+      sport={sport}
+      scheme={scheme}
+      onOpenNumbers={() => {}}
+      onBack={() => {}}
+    />
+  )
 }
 
 function UnderstandingNumbersView({ oneRepMax }: { oneRepMax?: number | null }) {
   const { sport, scheme } = useFrame()
-  return <UnderstandingNumbersScreen sport={sport} scheme={scheme} oneRepMax={oneRepMax} onBack={() => {}} />
+  return (
+    <UnderstandingNumbersScreen
+      sport={sport}
+      scheme={scheme}
+      oneRepMax={oneRepMax}
+      onBack={() => {}}
+    />
+  )
 }
 
 function SettingsView() {
@@ -275,10 +301,12 @@ export const HistoryEmpty: Story = {
     assertNoForbiddenCopy(canvasElement)
 
     assertGround(canvas.getByTestId('history-empty'), theme.boardSurface.hex)
-    await expect(canvas.getByTestId('history-empty-title')).toHaveTextContent('History')
+    // A tab's own screen has no title: the selected History tab names it (RecordShell).
+    expect(canvas.queryByTestId('history-empty-title')).toBeNull()
+    expect(canvas.queryByText('Your completed training sessions')).toBeNull()
     await expect(canvas.getByText('No workouts logged yet')).toBeVisible()
     await expect(
-      canvas.getByText('Finish today’s session to strike your first mark on the board.'),
+      canvas.getByText('Finish today’s session to strike your first mark on the board.')
     ).toBeVisible()
 
     // The play already drawn: one board, no calendar.
@@ -287,9 +315,14 @@ export const HistoryEmpty: Story = {
     expect(canvasElement.textContent ?? '').not.toMatch(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/)
 
     assertNeutralPrimaryCta(canvas.getByTestId('history-empty-start'), sport, scheme)
-    await expect(canvas.getByTestId('history-empty-start')).toHaveTextContent('Go to today’s workout')
+    await expect(canvas.getByTestId('history-empty-start')).toHaveTextContent(
+      'Go to today’s workout'
+    )
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
-    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   },
 }
 
@@ -304,9 +337,11 @@ export const History: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('history'), theme.instrumentBackground.hex)
 
-    await expect(canvas.getByTestId('history-session-s6-name')).toHaveTextContent('Lower Body Foundation')
+    await expect(canvas.getByTestId('history-session-s6-name')).toHaveTextContent(
+      'Lower Body Foundation'
+    )
     await expect(canvas.getByTestId('history-session-s6-meta')).toHaveTextContent(
-      'Wed, Nov 25 · 45 min · Build',
+      'Wed, Nov 25 · 45 min · Build'
     )
     const done = canvas.getByTestId('history-session-s6-status')
     await expect(done).toHaveTextContent('Done')
@@ -314,9 +349,16 @@ export const History: Story = {
     const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
     expect(window.getComputedStyle(done).color).toBe(hexToRgbString(words))
     expect(window.getComputedStyle(done).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    // A finished row opens its review
+    await expect(
+      canvas.getByRole('button', { name: 'Lower Body Foundation, Wed, Nov 25. Open review.' })
+    ).toBeVisible()
 
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
-    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   },
 }
 
@@ -328,10 +370,20 @@ export const HistoryEdgeCases: Story = {
     const { sport, scheme } = resolveGlobals(globals)
     assertNoForbiddenCopy(canvasElement)
     assertNoPlay(canvasElement)
-    await expect(canvas.getByTestId('history-supporting')).toHaveTextContent('15 workouts done · 2 weeks on plan')
-    await expect(canvas.getByTestId('history-session-e2-meta')).toHaveTextContent('Tue, Nov 24 · Train')
+    await expect(canvas.getByTestId('history-supporting')).toHaveTextContent(
+      '15 workouts done · 2 weeks on plan'
+    )
+    await expect(canvas.getByTestId('history-session-e2-meta')).toHaveTextContent(
+      'Tue, Nov 24 · Train'
+    )
     await expect(canvas.getByTestId('history-session-e1-status')).toHaveTextContent('Not finished')
-    await expect(canvas.getByText('Week of Nov 9')).toBeVisible()
+    // A row not finished opens its workout
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Power & Conditioning, Mon, Nov 23. Not finished. Open workout.',
+      })
+    ).toBeVisible()
+    await expect(canvas.getByText('Week of Nov 8')).toBeVisible()
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
   },
 }
@@ -342,7 +394,10 @@ export const RecordLoading: Story = {
   play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
-    assertGround(canvas.getByTestId('record-loading'), sportTheme(sport, scheme).instrumentBackground.hex)
+    assertGround(
+      canvas.getByTestId('record-loading'),
+      sportTheme(sport, scheme).instrumentBackground.hex
+    )
     await expect(canvas.getByText('Loading...')).toBeVisible()
   },
 }
@@ -358,7 +413,15 @@ export const CheckIn: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('check-in'), theme.instrumentBackground.hex)
 
-    for (const label of ['Too easy', 'Just right', 'Challenging', 'Too hard', 'Low', 'Moderate', 'High']) {
+    for (const label of [
+      'Too easy',
+      'Just right',
+      'Challenging',
+      'Too hard',
+      'Low',
+      'Moderate',
+      'High',
+    ]) {
       await expect(canvas.getByRole('radio', { name: label })).toBeVisible()
     }
     const justRight = canvas.getByTestId('check-in-effort-just-right')
@@ -400,11 +463,13 @@ export const ReassessmentMaxes: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('reassessment-maxes'), theme.instrumentBackground.hex)
 
-    await expect(canvas.getByTestId('reassessment-maxes-back_squat-name')).toHaveTextContent('Back squat')
+    await expect(canvas.getByTestId('reassessment-maxes-back_squat-name')).toHaveTextContent(
+      'Back squat'
+    )
     const squat = canvas.getByTestId('reassessment-maxes-back_squat-input') as HTMLInputElement
     expect(squat.value).toBe('135')
     await expect(canvas.getByTestId('reassessment-maxes-back_squat-current')).toHaveTextContent(
-      'Current 135 lb · 1RM',
+      'Current 135 lb · 1RM'
     )
     expect(window.getComputedStyle(squat).fontVariantNumeric).toContain('tabular-nums')
 
@@ -443,11 +508,11 @@ export const Reassessment: Story = {
     await expect(canvas.getByText('You finished Build')).toBeVisible()
     await expect(canvas.getByTestId('reassessment-count')).toHaveTextContent('10 of 10')
     await expect(canvas.getByTestId('reassessment-summary')).toHaveTextContent(
-      'You trained every planned session in this phase.',
+      'You trained every planned session in this phase.'
     )
-    expect(window.getComputedStyle(canvas.getByTestId('reassessment-count')).fontVariantNumeric).toContain(
-      'tabular-nums',
-    )
+    expect(
+      window.getComputedStyle(canvas.getByTestId('reassessment-count')).fontVariantNumeric
+    ).toContain('tabular-nums')
 
     // The finished play stays still while they choose. Confirm is what draws the next leg.
     const board = canvas.getByTestId('reassessment-board')
@@ -459,7 +524,9 @@ export const Reassessment: Story = {
     const moveOn = canvas.getByTestId('reassessment-next-move-on')
     await userEvent.click(repeat)
     await waitFor(() => expect(repeat).toHaveAttribute('aria-checked', 'true'))
-    await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent('Confirm & repeat Build')
+    await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent(
+      'Confirm & repeat Build'
+    )
     await expect(board).not.toHaveAccessibleName(/moved to/)
     await userEvent.click(moveOn)
     await waitFor(() => expect(moveOn).toHaveAttribute('aria-checked', 'true'))
@@ -472,6 +539,10 @@ export const Reassessment: Story = {
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     await userEvent.click(cta)
     await waitFor(() => expect(board).toHaveAccessibleName(/moved to Train/))
+    // Saved: the one button now leaves for Today, and the choice can't change.
+    await expect(canvas.getByTestId('reassessment-done')).toHaveTextContent('Go to Today')
+    expect(canvas.queryByTestId('reassessment-confirm')).toBeNull()
+    await expect(moveOn).toHaveAttribute('aria-checked', 'true')
     blurActive(canvasElement.ownerDocument)
   },
 }
@@ -489,7 +560,7 @@ export const Profile: Story = {
 
     await expect(canvas.getByTestId('profile-title')).toHaveTextContent('Jordan Lee')
     await expect(canvas.getByTestId('profile-supporting')).toHaveTextContent(
-      `Novice · ${SPORT_DISPLAY_NAMES[sport]}`,
+      `Novice · ${SPORT_DISPLAY_NAMES[sport]}`
     )
     await expect(canvas.getByTestId('profile-phase')).toHaveTextContent('Build')
     await expect(canvas.getByTestId('profile-week')).toHaveTextContent('Week 4')
@@ -516,7 +587,10 @@ export const Profile: Story = {
     expect(window.getComputedStyle(signOut).borderTopWidth).toBe('0px')
 
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
-    await expect(canvas.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByRole('tab', { name: 'Profile' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   },
 }
 
@@ -528,8 +602,10 @@ export const ProfileNewAthlete: Story = {
     const { sport, scheme } = resolveGlobals(globals)
     assertNoForbiddenCopy(canvasElement)
     assertNoPlay(canvasElement)
-    await expect(canvas.getByTestId('profile-title')).toHaveTextContent('Alexandra Montgomery-Okonkwo')
-    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('Not set')
+    await expect(canvas.getByTestId('profile-title')).toHaveTextContent(
+      'Alexandra Montgomery-Okonkwo'
+    )
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('Add max')
     expect(canvas.queryByTestId('profile-phase-line')).toBeNull()
     // No feedback or settings logic on this branch, so those groups are off.
     expect(canvas.queryByText('Rate AsraFit')).toBeNull()
@@ -547,9 +623,12 @@ export const MaxSheetOpen: Story = {
     const theme = sportTheme(sport, scheme)
     const page = within(canvasElement.ownerDocument.body)
 
-    await waitFor(() => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(), {
-      timeout: 3000,
-    })
+    await waitFor(
+      () => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(),
+      {
+        timeout: 3000,
+      }
+    )
     const dialog = page.getByRole('dialog', { name: 'Back squat 1RM' })
     assertNoForbiddenCopy(canvasElement.ownerDocument.body)
     // No court in the sheet or on Profile behind it.
@@ -592,21 +671,27 @@ export const TrainingScience: Story = {
       const card = canvas.getByTestId(`training-science-phase-${phase}`)
       // A phase has no fill: the card ground is the instrument ground.
       expect(window.getComputedStyle(card).backgroundColor).toBe(
-        hexToRgbString(theme.instrumentBackground.hex),
+        hexToRgbString(theme.instrumentBackground.hex)
       )
     }
-    await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent('Build')
-    await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent('Train')
-    await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent('Sharpen')
+    await expect(canvas.getByTestId('training-science-phase-build-title')).toHaveTextContent(
+      'Build'
+    )
+    await expect(canvas.getByTestId('training-science-phase-train-title')).toHaveTextContent(
+      'Train'
+    )
+    await expect(canvas.getByTestId('training-science-phase-sharpen-title')).toHaveTextContent(
+      'Sharpen'
+    )
     await expect(canvas.getByText('60–75%')).toBeVisible()
     const row = canvas.getByTestId('training-science-numbers-row')
     await expect(row).toHaveTextContent('Understanding your numbers')
     expect(canvas.queryByText('What is 1RM?')).toBeNull()
     await userEvent.click(row)
     await expect(canvas.getByText('What is 1RM?')).toBeVisible()
-    await expect(canvas.getByTestId('training-science-numbers-body-prescription')).toHaveTextContent(
-      '4 × 8 @ 135 lb',
-    )
+    await expect(
+      canvas.getByTestId('training-science-numbers-body-prescription')
+    ).toHaveTextContent('4 × 8 @ 135 lb')
     await userEvent.click(row)
     await waitFor(() => expect(canvas.queryByText('What is 1RM?')).toBeNull())
     // Opening the section scrolls it into view. The shot is the resting page.
@@ -628,13 +713,17 @@ export const UnderstandingYourNumbers: Story = {
     assertGround(canvas.getByTestId('understanding-numbers'), theme.instrumentBackground.hex)
 
     await expect(canvas.getByTestId('understanding-numbers-title')).toHaveTextContent(
-      'Understanding your numbers',
+      'Understanding your numbers'
     )
-    await expect(canvas.getByText('The most weight you can lift once, with good form.')).toBeVisible()
+    await expect(
+      canvas.getByText('The most weight you can lift once, with good form.')
+    ).toBeVisible()
     await expect(canvas.getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
     )
-    await expect(canvas.getByTestId('understanding-numbers-prescription')).toHaveTextContent('4 × 8 @ 100 lb')
+    await expect(canvas.getByTestId('understanding-numbers-prescription')).toHaveTextContent(
+      '4 × 8 @ 100 lb'
+    )
     // No promise about injury or a roster spot.
     expect(canvasElement.textContent ?? '').not.toMatch(/injur|roster|guarantee/i)
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
@@ -648,7 +737,7 @@ export const UnderstandingYourNumbersNoMax: Story = {
     const canvas = within(canvasElement)
     assertNoForbiddenCopy(canvasElement)
     await expect(canvas.getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
     )
   },
 }
@@ -667,10 +756,14 @@ export const Settings: Story = {
     for (const label of ['Privacy', 'Use with Claude', 'Support & legal', 'Account']) {
       await expect(canvas.getByText(label)).toBeVisible()
     }
-    await expect(canvas.getByTestId('settings-address')).toHaveTextContent('https://example.convex.site/mcp')
+    await expect(canvas.getByTestId('settings-address')).toHaveTextContent(
+      'https://example.convex.site/mcp'
+    )
     await expect(canvas.getByTestId('settings-analytics-value')).toHaveTextContent('On')
     // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
-    expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe('left')
+    expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe(
+      'left'
+    )
     expect(canvasElement.textContent ?? '').not.toMatch(/upgrade|% off|free trial/i)
 
     const del = canvas.getByTestId('settings-delete-account')
@@ -680,8 +773,8 @@ export const Settings: Story = {
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     expect(
       Array.from(canvasElement.querySelectorAll<HTMLElement>('[role="button"]')).filter(
-        (el) => window.getComputedStyle(el).backgroundColor === hexToRgbString(theme.button.hex),
-      ),
+        (el) => window.getComputedStyle(el).backgroundColor === hexToRgbString(theme.button.hex)
+      )
     ).toHaveLength(0)
   },
 }

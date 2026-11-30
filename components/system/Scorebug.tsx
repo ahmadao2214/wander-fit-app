@@ -1,10 +1,16 @@
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import { Platform, Pressable, type ViewStyle } from 'react-native'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
-import { MUTED_ALPHA, resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
-import { thirdCell, type PhaseName, type TodaySeason } from '../../lib/todayScorebug'
+import {
+  MUTED_ALPHA,
+  resolveSportSlug,
+  sportTheme,
+  type Scheme,
+  type Sport,
+} from '../../lib/sportTokens'
+import type { PhaseName } from '../../lib/todayScorebug'
 import { TYPE_SCALE } from '../../lib/typeScale'
 
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
@@ -27,17 +33,52 @@ export interface ScorebugProps {
   phase: PhaseName
   phaseStep: number
   phaseOf: number
-  season: TodaySeason
   surface?: 'instrument' | 'board'
+  /** The whole scorebug is one button (Today: opens Program). */
   onPress?: () => void
   testID?: string
 }
 
+function CellLabel({ words, children }: { words: ColorTokens; children: string }) {
+  return (
+    <Text
+      fontFamily="$body"
+      fontSize={TYPE_SCALE.caption.size}
+      lineHeight={TYPE_SCALE.caption.lineHeight}
+      fontWeight="700"
+      letterSpacing={LABEL_TRACKING}
+      text="left"
+      color={words}
+      opacity={MUTED_ALPHA}
+    >
+      {children}
+    </Text>
+  )
+}
+
+function Cell({ testID, minW, children }: { testID: string; minW: number; children: ReactNode }) {
+  return (
+    <YStack
+      testID={testID}
+      flex={1}
+      minW={minW}
+      minH={44}
+      px="$3"
+      py="$2"
+      items="flex-start"
+      justify="center"
+      gap="$0.5"
+    >
+      {children}
+    </YStack>
+  )
+}
+
 /**
- * Three-cell Today / Program instrument readout (DESIGN.md, lib/todayScorebug.ts).
+ * Two-cell Today / Program instrument readout (DESIGN.md).
  * Cell 1: Week (marker in Barlow Condensed, tabular).
  * Cell 2: Phase (words only — Build, Train, Sharpen never get a background fill).
- * Cell 3: Time / Plan / Season (words from thirdCell(season)).
+ * No Season cell: season length and the first-game date are undecided.
  */
 export function Scorebug({
   sport,
@@ -46,7 +87,6 @@ export function Scorebug({
   phase,
   phaseStep,
   phaseOf,
-  season,
   surface = 'instrument',
   onPress,
   testID,
@@ -61,11 +101,55 @@ export function Scorebug({
   ) as ColorTokens
   const borderColor = hexToRgba(wordsHex, MUTED_ALPHA)
 
-  const third = thirdCell(season)
   const phaseValue = `${phase} ${phaseStep}/${phaseOf}`
-  const summary = `Week ${week}, ${phase} ${phaseStep} of ${phaseOf}, ${third.label} ${third.value}.`
+  const phaseSpoken = `${phase} ${phaseStep} of ${phaseOf}`
+  const summary = `Week ${week}, ${phaseSpoken}.`
   const accessibilityLabel = onPress ? `${summary} Open Program.` : summary
   const baseId = testID ?? 'scorebug'
+
+  const weekValue = (
+    <Text
+      testID={`${baseId}-week-value`}
+      fontFamily="$display"
+      fontWeight="700"
+      fontSize={WEEK_VALUE_SIZE}
+      lineHeight={WEEK_VALUE_LINE_HEIGHT}
+      text="left"
+      color={marker}
+      style={TABULAR_NUMS}
+    >
+      {String(week)}
+    </Text>
+  )
+
+  const phaseText = (
+    <Text
+      testID={`${baseId}-phase-value`}
+      fontFamily="$body"
+      fontWeight="700"
+      fontSize={TYPE_SCALE.section.size}
+      lineHeight={TYPE_SCALE.section.lineHeight}
+      text="left"
+      color={words}
+      style={TABULAR_NUMS}
+    >
+      {phaseValue}
+    </Text>
+  )
+
+  const weekCell = (
+    <Cell testID={`${baseId}-week`} minW={88}>
+      <CellLabel words={words}>WEEK</CellLabel>
+      {weekValue}
+    </Cell>
+  )
+
+  const phaseCell = (
+    <Cell testID={`${baseId}-phase`} minW={108}>
+      <CellLabel words={words}>PHASE</CellLabel>
+      {phaseText}
+    </Cell>
+  )
 
   const container = (
     <XStack
@@ -82,116 +166,8 @@ export function Scorebug({
       borderColor={borderColor}
       bg={background}
     >
-      <YStack
-        testID={`${baseId}-week`}
-        flex={1}
-        minW={88}
-        minH={44}
-        px="$3"
-        py="$2"
-        items="flex-start"
-        justify="center"
-        gap="$0.5"
-      >
-        <Text
-          fontFamily="$body"
-          fontSize={TYPE_SCALE.caption.size}
-          lineHeight={TYPE_SCALE.caption.lineHeight}
-          fontWeight="700"
-          letterSpacing={LABEL_TRACKING}
-          text="left"
-          color={words}
-          opacity={MUTED_ALPHA}
-        >
-          WEEK
-        </Text>
-        <Text
-          testID={`${baseId}-week-value`}
-          fontFamily="$display"
-          fontWeight="700"
-          fontSize={WEEK_VALUE_SIZE}
-          lineHeight={WEEK_VALUE_LINE_HEIGHT}
-          text="left"
-          color={marker}
-          style={TABULAR_NUMS}
-        >
-          {String(week)}
-        </Text>
-      </YStack>
-
-      <YStack
-        testID={`${baseId}-phase`}
-        flex={1}
-        minW={108}
-        minH={44}
-        px="$3"
-        py="$2"
-        items="flex-start"
-        justify="center"
-        gap="$0.5"
-      >
-        <Text
-          fontFamily="$body"
-          fontSize={TYPE_SCALE.caption.size}
-          lineHeight={TYPE_SCALE.caption.lineHeight}
-          fontWeight="700"
-          letterSpacing={LABEL_TRACKING}
-          text="left"
-          color={words}
-          opacity={MUTED_ALPHA}
-        >
-          PHASE
-        </Text>
-        <Text
-          testID={`${baseId}-phase-value`}
-          fontFamily="$body"
-          fontWeight="700"
-          fontSize={TYPE_SCALE.section.size}
-          lineHeight={TYPE_SCALE.section.lineHeight}
-          text="left"
-          color={words}
-          style={TABULAR_NUMS}
-        >
-          {phaseValue}
-        </Text>
-      </YStack>
-
-      <YStack
-        testID={`${baseId}-third`}
-        flex={1}
-        minW={116}
-        minH={44}
-        px="$3"
-        py="$2"
-        items="flex-start"
-        justify="center"
-        gap="$0.5"
-      >
-        <Text
-          fontFamily="$body"
-          fontSize={TYPE_SCALE.caption.size}
-          lineHeight={TYPE_SCALE.caption.lineHeight}
-          fontWeight="700"
-          letterSpacing={LABEL_TRACKING}
-          text="left"
-          color={words}
-          opacity={MUTED_ALPHA}
-        >
-          {third.label.toUpperCase()}
-        </Text>
-        <Text
-          testID={`${baseId}-third-value`}
-          fontFamily="$body"
-          fontWeight="700"
-          fontSize={TYPE_SCALE.section.size}
-          lineHeight={TYPE_SCALE.section.lineHeight}
-          text="left"
-          color={words}
-          style={TABULAR_NUMS}
-        >
-          {third.value}
-        </Text>
-      </YStack>
+      {weekCell}
+      {phaseCell}
     </XStack>
   )
 

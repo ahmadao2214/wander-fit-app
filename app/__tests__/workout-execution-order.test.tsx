@@ -25,7 +25,8 @@ const template = {
   ],
 }
 
-const freshSets = (n: number) => Array.from({ length: n }, () => ({ completed: false, skipped: false }))
+const freshSets = (n: number) =>
+  Array.from({ length: n }, () => ({ completed: false, skipped: false }))
 
 let mockSession: any
 const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
@@ -51,6 +52,8 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({ id: 'session_1' }),
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -95,7 +98,12 @@ describe('Workout execution after reordering', () => {
     exerciseOrder,
   })
   // Warmup done, so the screen resumes on the main exercises
-  const warmupDone = { exerciseId: 'cat_cow', completed: true, skipped: true, sets: [{ completed: true, skipped: true }] }
+  const warmupDone = {
+    exerciseId: 'cat_cow',
+    completed: true,
+    skipped: true,
+    sets: [{ completed: true, skipped: true }],
+  }
   const inTemplateOrder = [
     warmupDone,
     { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
@@ -113,7 +121,7 @@ describe('Workout execution after reordering', () => {
     expect(getByTestId('execute-next')).toHaveTextContent(/Goblet Squat.*6 × 12/)
   })
 
-  it('repairs a save that put Goblet Squat\'s sets in Romanian Deadlift\'s slot', () => {
+  it("repairs a save that put Goblet Squat's sets in Romanian Deadlift's slot", () => {
     const { getByTestId, queryByTestId } = renderSession(
       session(
         [
@@ -121,8 +129,8 @@ describe('Workout execution after reordering', () => {
           { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: freshSets(3) },
           { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: freshSets(6) },
         ],
-        [2, 1],
-      ),
+        [2, 1]
+      )
     )
 
     expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
@@ -142,7 +150,11 @@ describe('Workout execution after reordering', () => {
 
     const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
     expect(saved.exerciseOrder).toEqual([2, 1])
-    expect(saved.exercises.map((e: any) => e.exerciseId)).toEqual(['cat_cow', 'goblet_squat', 'romanian_deadlift'])
+    expect(saved.exercises.map((e: any) => e.exerciseId)).toEqual([
+      'cat_cow',
+      'goblet_squat',
+      'romanian_deadlift',
+    ])
     expect(saved.exercises[2].sets[0]).toMatchObject({ completed: true, repsCompleted: 10 })
     expect(saved.exercises[1].sets.every((set: any) => !set.completed)).toBe(true)
   })
@@ -162,12 +174,12 @@ describe('Workout execution after reordering', () => {
     expect(queryByTestId('execute-set-4')).toBeNull()
   })
 
-  it('opens the exercise queue from the header and jumps to the exercise picked', () => {
+  it('opens the exercise queue from the side tab and jumps to the exercise picked', () => {
     const { getByTestId, queryByTestId, getByText } = renderSession(session(inTemplateOrder))
 
     expect(queryByTestId('execute-queue-drawer')).toBeNull()
-    expect(getByTestId('execute-position')).toHaveTextContent('1 of 2 · Build')
-    fireEvent.press(getByTestId('execute-queue'))
+    expect(getByTestId('execute-queue-tab-value')).toHaveTextContent('1/2')
+    fireEvent.press(getByTestId('execute-queue-tab'))
     expect(getByTestId('execute-queue-drawer')).toBeTruthy()
     expect(getByText('0 of 2 done')).toBeTruthy()
     // The warm-up is behind the athlete
@@ -208,7 +220,55 @@ describe('Workout execution after reordering', () => {
     })
 
     const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
-    expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, repsCompleted: 11, weight: 5, rpe: 7 })
+    expect(saved.exercises[1].sets[0]).toMatchObject({
+      completed: true,
+      repsCompleted: 11,
+      weight: 5,
+      rpe: 7,
+    })
     expect(saved.exercises[1].sets[1].completed).toBe(false)
+  })
+
+  it('adds a load from the load card without logging the set, and Log Set logs at it', async () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+
+    // No load yet: the card offers "+ Add load"
+    expect(getByTestId('execute-load-value')).toHaveTextContent('Add load')
+    fireEvent.press(getByTestId('execute-load'))
+    fireEvent.press(getByTestId('execute-set-edit-load-increment'))
+    fireEvent.press(getByTestId('execute-set-edit-load-increment'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+
+    // Planned, not logged: no set done, no rest, and the card shows the load
+    expect(getByTestId('execute-set')).toHaveTextContent('Set 1 of 6')
+    expect(queryByTestId('execute-set-1-done')).toBeNull()
+    expect(queryByTestId('execute-rest')).toBeNull()
+    expect(getByTestId('execute-load-value')).toHaveTextContent('10')
+    // The sets after it take the load too
+    expect(getByTestId('execute-set-1-load')).toHaveTextContent('10 lb')
+    expect(getByTestId('execute-set-6-load')).toHaveTextContent('10 lb')
+
+    // The plan is saved with progress, still unlogged
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    const planned = mockUpdateProgress.mock.calls.at(-1)?.[0]
+    expect(planned.exercises[1].sets[0]).toMatchObject({ completed: false, weight: 10 })
+    expect(planned.exercises[1].sets[5]).toMatchObject({ completed: false, weight: 10 })
+
+    // Log Set logs set 1 at the planned load and starts the rest
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-set')).toHaveTextContent('Set 2 of 6')
+    expect(getByTestId('execute-rest')).toBeTruthy()
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    const logged = mockUpdateProgress.mock.calls.at(-1)?.[0]
+    expect(logged.exercises[1].sets[0]).toMatchObject({
+      completed: true,
+      repsCompleted: 12,
+      weight: 10,
+    })
+    expect(logged.exercises[1].sets[1].completed).toBe(false)
   })
 })

@@ -69,14 +69,20 @@ async function playReveal(canvasElement: HTMLElement, sport: SportSlug, scheme: 
   const canvas = within(canvasElement)
   const theme = sportTheme(sport, scheme)
   const text = canvasElement.textContent ?? ''
-  for (const line of [`${boardSpecFor(sport).name} plan`, 'Build', 'Train', 'Sharpen', 'Save my plan']) {
+  for (const line of [
+    `${boardSpecFor(sport).name} plan`,
+    'Build',
+    'Train',
+    'Sharpen',
+    'Save my plan',
+  ]) {
     expect(text).toContain(line)
   }
   assertNoForbiddenCopy(canvasElement)
   const board = canvas.getByTestId(`reveal-${sport}-board`)
   await expect(board).toHaveAttribute('aria-label', boardAccessibilityLabel(sport, 'reveal'))
   expect(window.getComputedStyle(canvas.getByTestId(`reveal-${sport}`)).backgroundColor).toBe(
-    hexToRgbString(theme.boardSurface.hex),
+    hexToRgbString(theme.boardSurface.hex)
   )
   assertNeutralPrimaryCta(canvas.getByTestId(`reveal-${sport}-save-plan`), sport, scheme)
 }
@@ -85,22 +91,42 @@ async function playProgram(canvasElement: HTMLElement, sport: SportSlug, scheme:
   const canvas = within(canvasElement)
   const theme = sportTheme(sport, scheme)
   const text = canvasElement.textContent ?? ''
-  for (const line of ['Program', 'Week 1', 'Week 4', 'Current · 5 sessions', 'View week schedule', 'Build 1/3', '8 wks']) {
+  const finish = boardSpecFor(sport).firstEvent.toUpperCase()
+  for (const line of [
+    'Program',
+    'Build 1/3',
+    'This week · ',
+    'Week schedule',
+    'BUILD',
+    'SHARPEN',
+    finish,
+  ]) {
     expect(text).toContain(line)
   }
   assertNoForbiddenCopy(canvasElement)
-  const board = canvas.getByTestId(`program-${sport}-board`)
-  await expect(board).toHaveAttribute('aria-label', boardAccessibilityLabel(sport, 'program'))
+  // The season slider, not the court: the sport changes the strip's marker and its finish word.
+  const strip = canvas.getByRole('slider', { name: 'Season' })
+  await expect(strip).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
+  expect(canvas.queryByTestId(`program-${sport}-board`)).toBeNull()
+  expect(
+    window.getComputedStyle(canvas.getByTestId(`program-${sport}-season-here`)).backgroundColor
+  ).toBe(hexToRgbString(theme.marker.hex))
   expect(window.getComputedStyle(canvas.getByTestId(`program-${sport}`)).backgroundColor).toBe(
-    hexToRgbString(theme.boardSurface.hex),
+    hexToRgbString(theme.boardSurface.hex)
   )
   // The sport changes the marker: the scorebug week number and the active tab take it.
   const marker = hexToRgbString(theme.marker.hex)
-  expect(window.getComputedStyle(canvas.getByTestId(`program-${sport}-scorebug-week-value`)).color).toBe(marker)
+  expect(
+    window.getComputedStyle(canvas.getByTestId(`program-${sport}-scorebug-week-value`)).color
+  ).toBe(marker)
   expect(window.getComputedStyle(canvas.getByTestId('tab-program-label')).color).toBe(marker)
   // No filled button on the Program board.
   const face = hexToRgbString(theme.button.hex)
-  expect(canvas.queryAllByRole('button').filter((b) => window.getComputedStyle(b).backgroundColor === face)).toEqual([])
+  expect(
+    canvas
+      .queryAllByRole('button')
+      .filter((b) => window.getComputedStyle(b).backgroundColor === face)
+  ).toEqual([])
 }
 
 const meta = {

@@ -1,7 +1,7 @@
 url: ${VERIFY_URL}
 ---
 # Profile leads with the athlete's name and program position, and offers max
-# entry. Profile → App Settings shows the chat connector address and the steps
+# entry. Profile → App settings shows the chat connector address and the steps
 # to add it in Claude, then Back returns to Profile.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
@@ -49,12 +49,13 @@ url: ${VERIFY_URL}
 - tapOn:
     id: profile-app-settings
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - assertVisible: "Connector address"
 # The address comes from this build's Convex deployment.
 - assertVisible:
-    id: mcp-address
+    id: settings-address
 - assertVisible: ".*add a custom connector.*"
 - takeScreenshot: 02-app-settings
 # The last step sits below the 625px viewport, inside the ScrollView

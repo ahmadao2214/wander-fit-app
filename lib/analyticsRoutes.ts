@@ -67,6 +67,7 @@ export const WEB_ROUTE_PATTERNS: readonly string[] = [
   '/training-science',
   '/workout/[id]',
   '/workout/execute/[id]',
+  '/workout/review/[id]',
 ]
 
 /** Patterns backed by an `index.tsx`, so `<pattern>/index` is an alias for them. */
@@ -128,11 +129,15 @@ const EXCLUDED_REPLAY_EXACT = new Set<string>([
   '/(athlete)/profile',
   '/(athlete)/settings',
   '/(athlete)/workout/[id]',
+  // A finished session's review, opened from History: the same review the
+  // Workout detail shows, so it is excluded the same way
+  '/(athlete)/workout/review/[id]',
 ])
 
 /**
  * Returns true if the normalized route must NEVER record a session replay:
- * auth, First Run, reassessment, Profile, Settings, and Workout Detail.
+ * auth, First Run, reassessment, Profile, Settings, Workout Detail, and a
+ * session's review (from Workout Detail or History).
  */
 export function isReplayExcludedRoute(normalizedRoute: string): boolean {
   if (!normalizedRoute || normalizedRoute === '/') return true

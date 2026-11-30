@@ -40,10 +40,11 @@ function validateEmail(raw: string): string | null {
 
 /**
  * Where the sheet is. `choose` is the designed face (Google, Apple, email).
- * An email sign-up then asks for a first name and a password (`account`),
- * then Clerk's emailed code (`code`). `saving` holds while the program saves.
+ * An email sign-up asks for a first name (`name`) before the code. A Clerk
+ * instance that still requires a password uses `account` (name and password)
+ * instead. `saving` holds while the program saves.
  */
-export type SavePlanStep = 'choose' | 'account' | 'code' | 'saving'
+export type SavePlanStep = 'choose' | 'name' | 'account' | 'code' | 'saving'
 
 export interface SavePlanFieldErrors {
   email?: string
@@ -74,6 +75,8 @@ export interface SavePlanSheetProps {
   onContinueWithGoogle?: () => void
   onContinueWithApple?: () => void
   onSubmitEmail?: (email: string) => void
+  /** Passwordless sign-up: the first name, collected before the code is sent. */
+  onSubmitName?: (name: string) => void
   onCreateAccount?: (fields: { name: string; password: string }) => void
   onSubmitCode?: (code: string) => void
   onResendCode?: () => void
@@ -187,6 +190,7 @@ function SavePlanSheetInner({
   onContinueWithGoogle,
   onContinueWithApple,
   onSubmitEmail,
+  onSubmitName,
   onCreateAccount,
   onSubmitCode,
   onResendCode,
@@ -256,9 +260,11 @@ function SavePlanSheetInner({
         <Supporting testID={`${testID}-supporting`}>
           {step === 'code'
             ? `Enter the 6-digit code we sent to ${codeSentTo ?? email}.`
-            : step === 'account'
-              ? `Create your account for ${codeSentTo ?? email}.`
-              : 'Keep your training play synced across devices.'}
+            : step === 'name'
+              ? 'What should we call you?'
+              : step === 'account'
+                ? `Create your account for ${codeSentTo ?? email}.`
+                : 'Keep your training play synced across devices.'}
         </Supporting>
 
         {error && step !== 'choose' ? (
@@ -367,6 +373,37 @@ function SavePlanSheetInner({
               ) : null}
             </YStack>
           </>
+        ) : null}
+
+        {step === 'name' ? (
+          <YStack gap="$3">
+            <SheetField
+              testID={`${testID}-name`}
+              label="First name"
+              error={fieldErrors.name}
+              defaultValue={account.current.name}
+              onChangeText={(next) => {
+                account.current.name = next
+              }}
+              autoComplete="given-name"
+              textContentType="givenName"
+              returnKeyType="done"
+            />
+            <ActionButton
+              testID={`${testID}-name-continue`}
+              label="Send code"
+              loading={isSubmitting}
+              onPress={() => {
+                if (!isSubmitting) onSubmitName?.(account.current.name)
+              }}
+            />
+            <TextAction
+              testID={`${testID}-change-email`}
+              label="Change email"
+              disabled={isSubmitting}
+              onPress={onChangeEmail}
+            />
+          </YStack>
         ) : null}
 
         {step === 'account' ? (

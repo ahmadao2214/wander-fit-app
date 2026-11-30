@@ -7,9 +7,8 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
+# Start Workout on Today starts the session and opens it, warm-up first
 - tapOn: "Start Workout"
-- tapOn:
-    id: workout-detail-primary
 - runFlow:
     when:
       visible:
@@ -21,13 +20,26 @@ appId: com.offseason.asrafit
     id: execute-title
 - copyTextFrom:
     id: execute-title
-# Queue opens the exercise queue, and its close button shuts it
+# Regression: iOS's swipe back from the left edge popped the running workout
+# to its detail without pausing it. The right swipe is the lift swipe now; on
+# the first lift it goes nowhere, and Execute stays.
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 400
+- assertVisible:
+    id: execute-title
+    text: ${maestro.copiedText}
+# The tab on the right edge (the only way in) opens the exercise drawer, and
+# its close button shuts it. The header holds Exit and the workout clock only.
 - tapOn:
-    id: execute-queue
-- assertVisible: "Workout queue"
+    id: execute-queue-tab
+- assertVisible:
+    id: execute-queue-drawer-title
 - tapOn:
     id: execute-queue-close
-- assertNotVisible: "Workout queue"
+- assertNotVisible:
+    id: execute-queue-drawer-title
 # Log Set logs set 1
 - tapOn:
     id: execute-primary
@@ -59,7 +71,7 @@ appId: com.offseason.asrafit
         text: ${maestro.copiedText}
     commands:
       - tapOn:
-          id: execute-queue
+          id: execute-queue-tab
       - tapOn: ${maestro.copiedText}
 - assertVisible:
     id: execute-title

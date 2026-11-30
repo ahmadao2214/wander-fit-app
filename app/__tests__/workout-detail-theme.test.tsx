@@ -1,5 +1,5 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
+import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -96,6 +96,19 @@ describe('Workout detail on the sport theme', () => {
     const painted = paintedColors(getByTestId('workout-detail'))
     expect(painted.length).toBeGreaterThan(10)
     expect(painted.filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE', colors.board.toUpperCase()].includes(c))).toEqual([])
+  })
+
+  it('moves a lift down from the grip without a drag', () => {
+    const { getByTestId, getAllByTestId } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
+    const grip = getByTestId('workout-detail-lift-goblet_squat-grip')
+    expect(grip.props.accessibilityActions).toEqual([
+      { name: 'decrement', label: 'Move up' },
+      { name: 'increment', label: 'Move down' },
+    ])
+    const before = getAllByTestId(/workout-detail-lift-.*-grip$/).map((node) => node.props.testID)
+    fireEvent(grip, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } })
+    const after = getAllByTestId(/workout-detail-lift-.*-grip$/).map((node) => node.props.testID)
+    expect(after).toEqual([before[1], before[0]])
   })
 
   it('names the locked phase as a word', () => {

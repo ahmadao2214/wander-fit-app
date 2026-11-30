@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { Bug, Lightbulb, Settings, Sparkles, Star } from '@tamagui/lucide-icons'
+import { Bug, Lightbulb, Plus, Settings, Sparkles, Star } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -144,9 +144,7 @@ export function ProfileScreen({
               key={max.slug}
               accessibilityRole="button"
               accessibilityLabel={
-                max.value === null
-                  ? `Set ${max.name} max, not set`
-                  : `Edit ${max.name} max, ${max.value} pounds`
+                max.value === null ? `Add ${max.name} max` : `Edit ${max.name} max, ${max.value} pounds`
               }
               onPress={onEditMax ? () => onEditMax(max.slug) : undefined}
               testID={`${testID}-max-${max.slug}`}
@@ -169,9 +167,19 @@ export function ProfileScreen({
                 borderColor={hairline}
               >
                 {max.value === null ? (
-                  <XStack minH={30} items="center">
-                    <Body fontWeight="600" testID={`${testID}-max-${max.slug}-value`}>
-                      Not set
+                  // An empty max is an action, not a status: "+ Add max" in the marker.
+                  // It measures ~86pt at 16pt SemiBold, inside the ~89pt a third of a
+                  // 375pt screen leaves, so it stays on one line there. minH matches
+                  // the Title line so empty and set tiles line up.
+                  <XStack minH={30} items="center" gap="$0.5">
+                    <Plus size={16} strokeWidth={2.5} color={roles.marker} testID={`${testID}-max-${max.slug}-add`} />
+                    <Body
+                      fontWeight="600"
+                      color={roles.marker}
+                      shrink={1}
+                      testID={`${testID}-max-${max.slug}-value`}
+                    >
+                      Add max
                     </Body>
                   </XStack>
                 ) : (

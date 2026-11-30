@@ -23,7 +23,7 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all settings-legal`. It exits `0` with `- settings-legal: passed`, and the persona is deleted.
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
-- **Open App Settings.** It taps `Profile`, opens `/profile#sign-out`, taps `profile-app-settings` and waits for `App Settings`.
+- **Open App Settings.** It taps `Profile`, opens `/profile#sign-out`, taps `profile-app-settings` and waits for `id: settings-title`.
 - **Support & Legal.** It swipes the ScrollView up until `id: "Delete account"` is visible, then asserts `Support & Legal` and the three link ids and `id: "Health & Fitness Disclaimer"` (`01-support-legal`). It does not tap the links.
 - **Disclaimer.** It taps `id: "Health & Fitness Disclaimer"`, waits for "Not Medical Advice or Physical Therapy" and the notice line (`02-disclaimer`), then taps `id: "Close"` and waits for the sheet to go.
 - **Delete, step one.** It taps `id: "Delete account"`, waits for `Delete your account?` and asserts the workout history and App Store or Google Play lines (`03-delete-explain`).

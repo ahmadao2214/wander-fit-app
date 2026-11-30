@@ -23,9 +23,10 @@ export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | '
 
 /**
  * "Save your plan": the account is created and the program saved in one
- * step, after the reveal. Email goes email → first name and password →
- * Clerk's code; Google and Apple go through SSO. Closing the sheet keeps the
- * draft, so nothing is lost. The save lands on the Program tab.
+ * step, after the reveal. Email goes email → first name → Clerk's code.
+ * A Clerk instance that still requires a password asks for that too.
+ * Google and Apple go through SSO. Closing the sheet keeps the draft, so
+ * nothing is lost. The save lands on the Program tab.
  */
 export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePlanSheetState & { show: () => void } {
   const router = useRouter()
@@ -102,12 +103,35 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
         setStep('account')
         return
       }
-      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
-      setCodeSentTo(next)
-      setStep('code')
+      setStep('name')
     } catch (err) {
       const mapped = getSignUpFormErrors(err)
       setFieldErrors({ email: mapped.email, password: mapped.password })
+      setError(mapped.general || '')
+      setAccountExists(mapped.accountExists)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitName = async (nextName: string) => {
+    if (!isLoaded || busy) return
+    Keyboard.dismiss()
+    const trimmed = nextName.trim()
+    reset()
+    if (!trimmed) {
+      setFieldErrors({ name: 'Enter your first name.' })
+      return
+    }
+    setName(trimmed)
+    setBusy(true)
+    try {
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      setCodeSentTo(email)
+      setStep('code')
+    } catch (err) {
+      const mapped = getSignUpFormErrors(err)
+      setFieldErrors({ email: mapped.email })
       setError(mapped.general || '')
       setAccountExists(mapped.accountExists)
     } finally {
@@ -195,6 +219,7 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     onContinueWithGoogle: () => void sso('oauth_google', 'Google'),
     onContinueWithApple: () => void sso('oauth_apple', 'Apple'),
     onSubmitEmail: (next: string) => void submitEmail(next),
+    onSubmitName: (nextName: string) => void submitName(nextName),
     onCreateAccount: (fields) => void createAccount(fields),
     onSubmitCode: (code) => void submitCode(code),
     onResendCode: () => void resendCode(),

@@ -15,30 +15,20 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ReorderableList } from './ReorderableList'
-import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
-import type { LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
+import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
+import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import type { ExerciseDetailData, LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
-/** Back, then the context line on the right. Shared by the detail screens. */
-export function DetailTopBar({
-  context,
-  onBack,
-  backLabel = 'Back',
-  testID,
-}: {
-  context: string
-  onBack?: () => void
-  backLabel?: string
-  testID: string
-}) {
-  return (
-    <XStack items="center" justify="space-between" gap="$3">
-      <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
-      <Supporting numeric text="right" flex={1} testID={`${testID}-context`}>
-        {context}
-      </Supporting>
-    </XStack>
-  )
+/** A sheet over Workout detail. `data` stays set while it closes. */
+export interface WorkoutDetailSheet<T> {
+  open: boolean
+  data: T | null
+  onClose?: () => void
 }
+
+// The detail screens share DetailTopBar from TrainingParts; it is re-exported
+// here so existing imports keep working.
+export { DetailTopBar } from './TrainingParts'
 
 /** One row of a session: a title, a line under it, and a tabular value on the right. */
 export function SessionRow({
@@ -69,7 +59,7 @@ export function SessionRow({
             testID={`${testID}-grip`}
             accessibilityRole="button"
             accessibilityLabel={`Reorder ${title}`}
-            accessibilityHint="Drag to reorder"
+            accessibilityHint="Drag to reorder, or move up and down"
             {...dragHandleProps}
             style={{
               minWidth: 40,
@@ -89,16 +79,31 @@ export function SessionRow({
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`}
+          accessibilityLabel={
+            value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`
+          }
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
         >
-          <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
+          <XStack
+            pl={grip ? '$2' : '$4'}
+            pr="$4"
+            py="$2"
+            gap="$3"
+            items="center"
+            pointerEvents="none"
+          >
             <YStack flex={1} gap="$0.5">
               <Body fontWeight="600">{title}</Body>
               {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
             </YStack>
             {value ? (
-              <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0} testID={`${testID}-value`}>
+              <SectionTitle
+                numeric
+                accessibilityRole="text"
+                fontWeight="700"
+                shrink={0}
+                testID={`${testID}-value`}
+              >
                 {value}
               </SectionTitle>
             ) : null}
@@ -123,7 +128,14 @@ export interface WorkoutDetailScreenProps {
   /** The start request is in flight. */
   starting?: boolean
   onBack?: () => void
+  /** A lift row: open that lift in a sheet. It never starts the workout. */
   onOpenLift?: (lift: LiftRow) => void
+  /** The warm-up row: open the warm-up in a sheet. */
+  onOpenWarmup?: () => void
+  /** The lift opened from its row. */
+  liftSheet?: WorkoutDetailSheet<ExerciseDetailData> | null
+  /** The warm-up opened from its row. */
+  warmupSheet?: WorkoutDetailSheet<WarmupSheetData> | null
   onStartWorkout?: () => void
   /** The text action under the notice. */
   onNoticeAction?: () => void
@@ -139,17 +151,23 @@ function WorkoutDetailInner({
   starting = false,
   onBack,
   onOpenLift,
+  onOpenWarmup,
   onStartWorkout,
   onNoticeAction,
+  hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
-  Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>) {
-  const meta = reorderable && data.lifts.length > 1 ? `${data.meta} · Hold grip to reorder` : data.meta
+  Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet'> & {
+    hiddenFromAccessibility?: boolean
+  }) {
+  const meta =
+    reorderable && data.lifts.length > 1 ? `${data.meta} · Hold grip to reorder` : data.meta
   return (
     <TrainingScreen
       sport={sport}
       scheme={scheme}
       ground="instrument"
+      hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
       footer={
         data.primaryLabel ? (
@@ -166,9 +184,7 @@ function WorkoutDetailInner({
     >
       <YStack gap="$2">
         <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
-        <Display testID={`${testID}-title`}>
-          {data.name}
-        </Display>
+        <Display testID={`${testID}-title`}>{data.name}</Display>
         {meta ? (
           <Body numeric testID={`${testID}-meta`}>
             {meta}
@@ -204,7 +220,13 @@ function WorkoutDetailInner({
       <YStack gap="$2" testID={`${testID}-session`}>
         <Overline>Session</Overline>
         {data.warmup ? (
-          <SessionRow title="Warmup" supporting={data.warmup.summary} grip={false} testID={`${testID}-warmup`} />
+          <SessionRow
+            title="Warm-up"
+            supporting={data.warmup.summary}
+            grip={false}
+            onPress={onOpenWarmup}
+            testID={`${testID}-warmup`}
+          />
         ) : null}
         <ReorderableList
           items={data.lifts}
@@ -232,17 +254,49 @@ function WorkoutDetailInner({
 
 /**
  * Workout detail (Instrument). The session's lifts. No play. One filled
- * button: Start Workout.
+ * button: Start Workout, the only control here that starts the workout. A
+ * lift or the warm-up opens in a sheet over the detail.
  */
 export function WorkoutDetailScreen({
   sport = DEFAULT_SPORT,
   scheme = 'chalkboard',
   testID = 'workout-detail',
+  liftSheet,
+  warmupSheet,
   ...rest
 }: WorkoutDetailScreenProps) {
+  const sheetOpen = Boolean(liftSheet?.open || warmupSheet?.open)
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
-      <WorkoutDetailInner sport={sport} scheme={scheme} testID={testID} {...rest} />
+      <YStack flex={1}>
+        <WorkoutDetailInner
+          sport={sport}
+          scheme={scheme}
+          testID={testID}
+          hiddenFromAccessibility={sheetOpen}
+          {...rest}
+        />
+        {liftSheet ? (
+          <LiftSheet
+            sport={sport}
+            scheme={scheme}
+            open={liftSheet.open}
+            data={liftSheet.data}
+            onClose={liftSheet.onClose}
+            testID={`${testID}-lift-sheet`}
+          />
+        ) : null}
+        {warmupSheet ? (
+          <WarmupSheet
+            sport={sport}
+            scheme={scheme}
+            open={warmupSheet.open}
+            data={warmupSheet.data}
+            onClose={warmupSheet.onClose}
+            testID={`${testID}-warmup-sheet`}
+          />
+        ) : null}
+      </YStack>
     </SystemThemeProvider>
   )
 }

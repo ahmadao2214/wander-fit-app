@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, type ViewStyle } from 'react-native'
+import { Platform, Pressable, ScrollView, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
@@ -11,7 +11,9 @@ import {
   GRAB_OPACITY,
   MUTED_OPACITY,
   SCRIM_OPACITY,
+  Supporting,
   TabBar,
+  TextAction,
   hexWithAlpha,
   useSystemRoles,
   type SystemTabId,
@@ -261,14 +263,29 @@ export interface SegmentedProps<T extends string> {
   value: T
   onChange?: (value: T) => void
   label: string
+  /**
+   * Size each segment to its label instead of sharing the width equally, for
+   * segments beside other controls (Week | Month). Labels never wrap.
+   */
+  fitContent?: boolean
   testID: string
 }
+
+/** A segment label stays on one line: "Month", never "Mont / h". */
+const NO_WRAP = Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as TextStyle) : undefined
 
 /**
  * Two or more segments. The chosen segment takes a `marker` stroke and a
  * `marker` label; no segment has a fill.
  */
-export function Segmented<T extends string>({ options, value, onChange, label, testID }: SegmentedProps<T>) {
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  fitContent = false,
+  testID,
+}: SegmentedProps<T>) {
   const roles = useSystemRoles()
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   return (
@@ -296,7 +313,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
             aria-checked={selected}
             onPress={() => onChange?.(option.value)}
             style={({ pressed }): ViewStyle => ({
-              flex: 1,
+              ...(fitContent ? { flexGrow: 1, flexShrink: 0 } : { flex: 1 }),
               minHeight: MIN_TOUCH,
               paddingHorizontal: 14,
               borderRadius: RADIUS_ROLES.container - 4,
@@ -309,12 +326,41 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
               cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
             })}
           >
-            <Body color={color} fontWeight={selected ? '700' : '500'} selectable={false}>
+            <Body
+              color={color}
+              fontWeight={selected ? '700' : '500'}
+              selectable={false}
+              numberOfLines={1}
+              style={NO_WRAP}
+              testID={`${testID}-${option.value}-label`}
+            >
               {option.label}
             </Body>
           </Pressable>
         )
       })}
+    </XStack>
+  )
+}
+
+/** Back, then the context line on the right. Shared by the detail screens. */
+export function DetailTopBar({
+  context,
+  onBack,
+  backLabel = 'Back',
+  testID,
+}: {
+  context: string
+  onBack?: () => void
+  backLabel?: string
+  testID: string
+}) {
+  return (
+    <XStack items="center" justify="space-between" gap="$3">
+      <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
+      <Supporting numeric text="right" flex={1} testID={`${testID}-context`}>
+        {context}
+      </Supporting>
     </XStack>
   )
 }

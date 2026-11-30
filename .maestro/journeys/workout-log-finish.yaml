@@ -12,7 +12,10 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-- tapOn: "Start Workout"
+# The card's title row opens Workout detail. Web reports the accessibility
+# label as the id, so the row is matched by testID or label.
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
 
 # Workout detail: the session's lifts and one Start Workout
 - extendedWaitUntil:
@@ -24,18 +27,19 @@ url: ${VERIFY_URL}
 - takeScreenshot: 01-workout-detail
 - tapOn:
     id: "workout-detail-primary|Start Workout"
+# Web gives the control's accessibility label precedence over its testID
 - extendedWaitUntil:
     visible:
-      id: warmup-skip
+      id: "warmup-skip|Skip warm-up"
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: warmup-skip
+        id: "warmup-skip|Skip warm-up"
     commands:
       - tapOn:
-          id: warmup-skip
+          id: "warmup-skip|Skip warm-up"
 
 # Execute: Log Set logs set 1, and its row reads Done
 - extendedWaitUntil:

@@ -28,7 +28,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-describe('App Settings', () => {
+describe('App settings', () => {
   const saved = process.env.EXPO_PUBLIC_CONVEX_URL
   afterEach(() => {
     process.env.EXPO_PUBLIC_CONVEX_URL = saved
@@ -37,17 +37,28 @@ describe('App Settings', () => {
   it('shows the connector address for this deployment', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
     const { getByTestId, getByText } = render(<AthleteSettingsScreen />, { wrapper })
-    expect(getByTestId('mcp-address').props.children).toBe(
+    expect(getByTestId('settings-address').props.children).toBe(
       'https://accomplished-tapir-54.convex.site/mcp'
     )
     expect(getByText(/add a custom connector/)).toBeTruthy()
     expect(getByText(/waits for you to accept/)).toBeTruthy()
   })
 
+  it('renders the record SettingsScreen, with no Privacy or Account rows when signed out', () => {
+    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
+    const { getByTestId, queryByTestId, queryByText } = render(<AthleteSettingsScreen />, { wrapper })
+    expect(getByTestId('settings-title')).toHaveTextContent('App settings')
+    expect(queryByTestId('settings-privacy-group')).toBeNull()
+    expect(queryByTestId('settings-account')).toBeNull()
+    // Sign out lives on Profile
+    expect(queryByText(/sign out/i)).toBeNull()
+  })
+
   it('says so when the build has no address', () => {
     delete process.env.EXPO_PUBLIC_CONVEX_URL
     const { getByText, queryByTestId } = render(<AthleteSettingsScreen />, { wrapper })
-    expect(queryByTestId('mcp-address')).toBeNull()
+    expect(queryByTestId('settings-address')).toBeNull()
+    expect(queryByTestId('settings-copy')).toBeNull()
     expect(getByText('This build has no connector address.')).toBeTruthy()
   })
 
@@ -85,12 +96,12 @@ describe('App Settings', () => {
         fireEvent.press(getByLabelText('Copy connector address'))
       })
       expect(writeText).toHaveBeenCalledWith('https://accomplished-tapir-54.convex.site/mcp')
-      expect(getByTestId('mcp-address-status').props.children).toBe('Connector address copied')
+      expect(getByTestId('settings-copy-status').props.children).toBe('Connector address copied')
       expect(getByText('Copied')).toBeTruthy()
       await act(async () => {
         jest.advanceTimersByTime(2000)
       })
-      expect(getByTestId('mcp-address-status').props.children).toBe('')
+      expect(getByTestId('settings-copy-status').props.children).toBe('')
       expect(getByText('Copy')).toBeTruthy()
     } finally {
       jest.useRealTimers()

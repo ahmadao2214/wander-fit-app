@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { sportTheme } from '../../lib/sportTokens'
@@ -15,9 +15,18 @@ const mockProgramState = {
   sportName: 'Soccer',
 }
 function entry(templateId: string, name: string, week: number, day: number, isCompleted = false) {
-  return { templateId, name, phase: 'GPP', week, day, exerciseCount: 5, estimatedDurationMinutes: 40, isCompleted }
+  return {
+    templateId,
+    name,
+    phase: 'GPP',
+    week,
+    day,
+    exerciseCount: 5,
+    estimatedDurationMinutes: 40,
+    isCompleted,
+  }
 }
-const mockCalendar = {
+const BASE_CALENDAR = {
   calendarData: {
     '2026-11-16': { workouts: [entry('t1', 'Lower Body Foundation', 1, 1, true)] },
     '2026-11-18': { workouts: [entry('t2', 'Upper Push/Pull', 1, 2, true)] },
@@ -30,10 +39,61 @@ const mockCalendar = {
   trainingDays: [1, 3, 5],
   weeksPerPhase: 3,
 }
-const mockTodayWorkout = { _id: 't5', name: 'Upper Push/Pull', estimatedDurationMinutes: 40, exercises: [] }
+// December fills every day of the week of Nov 29 – Dec 5 but Sunday Nov 29,
+// so a December workout's free day in its week is in November.
+const DECEMBER_CALENDAR = {
+  ...BASE_CALENDAR,
+  calendarData: {
+    ...BASE_CALENDAR.calendarData,
+    '2026-12-01': { workouts: [entry('t8', 'Upper Push/Pull', 3, 2)] },
+    '2026-12-02': { workouts: [entry('t9', 'Power & Conditioning', 3, 3)] },
+    '2026-12-03': { workouts: [entry('t10', 'Lower Body Foundation', 3, 4)] },
+    '2026-12-04': { workouts: [entry('t11', 'Upper Push/Pull', 3, 5)] },
+    '2026-12-05': { workouts: [entry('t12', 'Power & Conditioning', 3, 6)] },
+    '2026-12-09': { workouts: [entry('t13', 'Lower Body Foundation', 4, 1)] },
+  },
+}
+// Sat Nov 28 holds the week's last workout and Fri Nov 27 is cleared, so from
+// Saturday on the week has no free day.
+const FULL_SATURDAY_CALENDAR = {
+  ...BASE_CALENDAR,
+  calendarData: {
+    ...BASE_CALENDAR.calendarData,
+    '2026-11-25': { workouts: [entry('t5', 'Upper Push/Pull', 2, 2, true)] },
+    '2026-11-27': { workouts: [] },
+    '2026-11-28': { workouts: [entry('t6', 'Power & Conditioning', 2, 3)] },
+  },
+}
+let mockCalendar = BASE_CALENDAR
+const mockTodayWorkout = {
+  _id: 't5',
+  name: 'Upper Push/Pull',
+  estimatedDurationMinutes: 40,
+  exercises: [],
+}
 
 let mockParams: Record<string, string | undefined> = {}
-let mockBlur: (() => void) | undefined
+// Every focus effect's cleanup, so a test can blur the route
+const mockBlurs = new Set<() => void>()
+// Every focus effect, so a test can focus the route again
+const mockFocusEffects = new Set<() => void | (() => void)>()
+/** The route loses focus (another tab, Today), still mounted. */
+function blur() {
+  act(() => {
+    const cleanups = [...mockBlurs]
+    mockBlurs.clear()
+    for (const cleanup of cleanups) cleanup()
+  })
+}
+/** The mounted route gains focus again (its tab, or Back to it). */
+function focus() {
+  act(() => {
+    for (const effect of mockFocusEffects) {
+      const cleanup = effect()
+      if (typeof cleanup === 'function') mockBlurs.add(cleanup)
+    }
+  })
+}
 const mockSetParams = jest.fn()
 const mockPush = jest.fn()
 const mockNavigate = jest.fn()
@@ -43,18 +103,23 @@ jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) =>
     args === 'skip'
       ? undefined
-      : ({
-          getCurrentProgramState: mockProgramState,
-          getFullProgramCalendar: mockCalendar,
-          getTodayWorkout: mockTodayWorkout,
-          getSessionForTemplate: null,
-        } as Record<string, unknown>)[name],
+      : (
+          {
+            getCurrentProgramState: mockProgramState,
+            getFullProgramCalendar: mockCalendar,
+            getTodayWorkout: mockTodayWorkout,
+            getSessionForTemplate: null,
+          } as Record<string, unknown>
+        )[name],
   useMutation: () => mockMove,
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     userPrograms: { getCurrentProgramState: 'getCurrentProgramState' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar', moveWorkoutToDate: 'moveWorkoutToDate' },
+    workoutCalendar: {
+      getFullProgramCalendar: 'getFullProgramCalendar',
+      moveWorkoutToDate: 'moveWorkoutToDate',
+    },
     scheduleOverrides: { getTodayWorkout: 'getTodayWorkout' },
     gppWorkoutSessions: { getSessionForTemplate: 'getSessionForTemplate' },
   },
@@ -65,8 +130,14 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual('react')
     useEffect(() => {
+      mockFocusEffects.add(effect)
       const cleanup = effect()
-      mockBlur = typeof cleanup === 'function' ? cleanup : undefined
+      if (typeof cleanup !== 'function') return () => mockFocusEffects.delete(effect)
+      mockBlurs.add(cleanup)
+      return () => {
+        mockFocusEffects.delete(effect)
+        if (mockBlurs.delete(cleanup)) cleanup()
+      }
     }, [effect])
   },
 }))
@@ -82,6 +153,14 @@ jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false
 
 // eslint-disable-next-line import/first
 import ProgramRoute from '../(athlete)/program'
+// eslint-disable-next-line import/first
+import { leaveProgramWorkout, resetProgramReturn, returnToProgram } from '../../lib/programReturn'
+
+/** A VoiceOver step on the season slider, on its handler (see TodayProgram.test.tsx). */
+function stepSeason(rendered: RenderResult, actionName: 'increment' | 'decrement') {
+  const slider = rendered.getByTestId('program-season')
+  act(() => slider.props.onAccessibilityAction({ nativeEvent: { actionName } }))
+}
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -90,27 +169,52 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 beforeEach(() => {
   jest.useFakeTimers({ now: NOW })
   jest.clearAllMocks()
+  mockCalendar = BASE_CALENDAR
   mockParams = {}
-  mockBlur = undefined
+  mockBlurs.clear()
+  resetProgramReturn()
 })
 afterEach(() => {
   jest.useRealTimers()
 })
 
 describe('Program route', () => {
-  it("draws the athlete's board with the phase's weeks from the calendar", () => {
-    const { getByTestId, getByText, queryByText } = render(<ProgramRoute />, { wrapper })
+  it("draws the athlete's scorebug, season slider and this week from the calendar", () => {
+    const { getByTestId, getByText, getByLabelText, queryByText, queryByTestId } = render(
+      <ProgramRoute />,
+      { wrapper }
+    )
     const theme = sportTheme('soccer', 'chalkboard')
-    const board = getByTestId('program')
-    expect(board.props.style).toEqual(expect.objectContaining({ backgroundColor: theme.boardSurface.hex }))
-    expect(getByTestId('program-board')).toBeTruthy()
-    expect(getByText('Build phase · Weeks 1–3')).toBeTruthy()
-    expect(getByTestId('program-week-1')).toHaveTextContent(/Done/)
-    expect(getByText('Current · 3 sessions')).toBeTruthy()
-    expect(getByTestId('program-week-3')).toHaveTextContent(/1 session/)
-    expect(getByText('Open')).toBeTruthy()
+    expect(getByTestId('program').props.style).toEqual(
+      expect.objectContaining({ backgroundColor: theme.boardSurface.hex })
+    )
+    // No court and no phase sheet: the Phase cell is plain
+    expect(queryByTestId('program-board')).toBeNull()
+    expect(queryByTestId('program-scorebug-phase-button')).toBeNull()
+    expect(getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 2, Build 1 of 3.')
+    // Three-week phases, Build open, Train and Sharpen not unlocked yet
+    expect(getByTestId('program-season').props.accessibilityValue).toMatchObject({
+      min: 1,
+      max: 9,
+      now: 2,
+      text: 'Week 2, Build, this week',
+    })
+    expect(getByText('This week · Nov 23 – Nov 29')).toBeTruthy()
+    expect(getByText('40 min · 5 exercises · Done')).toBeTruthy()
+    expect(
+      getByLabelText('Wed, Nov 25, Upper Push/Pull, 40 min · 5 exercises, Today. Open workout.')
+    ).toBeTruthy()
+    expect(
+      getByLabelText('Fri, Nov 27, Power & Conditioning, 40 min · 5 exercises. Open workout.')
+    ).toBeTruthy()
     // No fixed season length anywhere.
     expect(queryByText(/\b1[23]\s*weeks\b/i)).toBeNull()
+  })
+
+  it('opens a session from the week card', () => {
+    const { getByLabelText } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByLabelText(/^Wed, Nov 25, Upper Push\/Pull/))
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program')
   })
 
   it('shows the welcome line on the first visit, then clears the params when it ends', () => {
@@ -118,14 +222,18 @@ describe('Program route', () => {
     const { getByTestId } = render(<ProgramRoute />, { wrapper })
     expect(getByTestId('program-notice')).toHaveTextContent('Up next · Today · Upper Push/Pull')
     expect(mockSetParams).not.toHaveBeenCalled()
-    mockBlur?.()
-    expect(mockSetParams).toHaveBeenCalledWith({ welcome: undefined, kept: undefined, next: undefined })
+    blur()
+    expect(mockSetParams).toHaveBeenCalledWith({
+      welcome: undefined,
+      kept: undefined,
+      next: undefined,
+    })
   })
 
   it('leaves the params alone and shows no line on an ordinary visit', () => {
     const { queryByTestId } = render(<ProgramRoute />, { wrapper })
     expect(queryByTestId('program-notice')).toBeNull()
-    mockBlur?.()
+    blur()
     expect(mockSetParams).not.toHaveBeenCalled()
   })
 
@@ -151,7 +259,7 @@ describe('Program route', () => {
     fireEvent.press(getByTestId('program-week-next'))
     expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
     fireEvent.press(getByTestId('program-week-back'))
-    expect(getByTestId('program-board')).toBeTruthy()
+    expect(getByTestId('program-season')).toBeTruthy()
   })
 
   it('shows the month with today selected and opens its workout', () => {
@@ -162,7 +270,259 @@ describe('Program route', () => {
     expect(getByTestId('program-month-date-25').props.accessibilityLabel).toBe('Wed, Nov 25, Today')
     expect(getByTestId('program-month-date-16').props.accessibilityLabel).toBe('Mon, Nov 16, Done')
     fireEvent.press(getByText('Upper Push/Pull'))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program')
+  })
+
+  it("opens a scrubbed week's schedule on the calendar week it falls in, and comes back to it", () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByText } = rendered
+    stepSeason(rendered, 'increment')
+    // Week 3 starts Mon Nov 30
+    expect(getByText('Week 3 · Nov 30 – Dec 6')).toBeTruthy()
+    expect(getByText('Back to this week')).toBeTruthy()
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
+    // Back keeps the week it was opened from
+    fireEvent.press(getByTestId('program-week-back'))
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    stepSeason(rendered, 'decrement')
+    stepSeason(rendered, 'decrement')
+    expect(getByText('Week 1 · Nov 16 – Nov 22')).toBeTruthy()
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(getByText('Nov 15 – 21, 2026')).toBeTruthy()
+  })
+
+  it('labels a week opened from its card by that week, and by its first workout once stepped', () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByText } = rendered
+    stepSeason(rendered, 'increment')
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(getByText('Week 3 of 3')).toBeTruthy()
+    fireEvent.press(getByTestId('program-week-previous'))
+    expect(getByText('Nov 22 – 28, 2026')).toBeTruthy()
+    expect(getByText('Week 2 of 3')).toBeTruthy()
+  })
+
+  it('brings the slider home when the athlete leaves Program, so the next visit opens on their week', () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByText } = rendered
+    stepSeason(rendered, 'increment')
+    expect(getByText('Week 3 · Nov 30 – Dec 6')).toBeTruthy()
+    // Another tab, or Today: the tab stays mounted
+    blur()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+    expect(getByText('This week · Nov 23 – Nov 29')).toBeTruthy()
+  })
+
+  it('keeps the scrubbed week through the Week schedule and a workout opened from it', () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByLabelText } = rendered
+    stepSeason(rendered, 'increment')
+    // The Week schedule is inside Program: no blur
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-back'))
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    // A session opened from the card: Back from it finds the same week
+    fireEvent.press(getByLabelText(/^Mon, Nov 30, Lower Body Foundation/))
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t7?from=program')
+    blur()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    // Back from the workout's detail
+    returnToProgram()
+    focus()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    // Only that once: leaving and coming back by the tab opens on the athlete's week
+    blur()
+    focus()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+  })
+
+  it('brings the slider home once a workout opened from Program is started', () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByLabelText } = rendered
+    stepSeason(rendered, 'increment')
+    fireEvent.press(getByLabelText(/^Mon, Nov 30, Lower Body Foundation/))
+    blur()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    // Start: the slider comes home while Program is out of sight
+    act(() => leaveProgramWorkout())
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+    // Finish or Exit to Today, then the Program tab
+    focus()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+  })
+
+  it('brings the slider home when Program is reached another way while its workout is open', () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByLabelText } = rendered
+    stepSeason(rendered, 'increment')
+    fireEvent.press(getByLabelText(/^Mon, Nov 30, Lower Body Foundation/))
+    blur()
+    // Another tab, then Program, with no Back from the workout
+    focus()
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+  })
+
+  it("brings the slider home when the athlete's own week moves on", () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId } = rendered
+    stepSeason(rendered, 'increment')
+    stepSeason(rendered, 'increment')
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+    try {
+      mockProgramState.week = 3
+      rendered.rerender(<ProgramRoute />)
+      expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
+    } finally {
+      mockProgramState.week = 2
+    }
+  })
+
+  it("locks a week the athlete hasn't unlocked, and the Program tab brings the slider home", () => {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    const { getByTestId, getByText } = rendered
+    stepSeason(rendered, 'increment')
+    stepSeason(rendered, 'increment')
+    // Week 4 is Train's first; the calendar has nothing for it, so its dates follow week 3's
+    expect(getByTestId('program-season').props.accessibilityValue.text).toBe(
+      'Week 4, Train, locked'
+    )
+    expect(getByText('Week 4 · Dec 7 – Dec 13')).toBeTruthy()
+    expect(getByTestId('program-week-locked')).toHaveTextContent(
+      'Unlocks after your Build check-in.'
+    )
+    expect(getByTestId('program-week-empty')).toBeTruthy()
+    fireEvent.press(getByTestId('tab-program'))
+    expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
+    expect(getByText('This week · Nov 23 – Nov 29')).toBeTruthy()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('says on the month that a workout moves only within its week', () => {
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'Tap Move, then a free day this week.'
+    )
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-reschedule'))
+    expect(getByTestId('program-month-move-hint')).toHaveTextContent(
+      'Tap a free day this week (Sun–Sat) to move it.'
+    )
+  })
+
+  it('reschedules from the month: picks the workout up and moves it to the tapped free date', async () => {
+    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-reschedule'))
+    // Past dates and dates with a session take no drop
+    expect(queryByTestId('program-month-drop-24')).toBeNull()
+    expect(queryByTestId('program-month-drop-27')).toBeNull()
+    await act(async () => {
+      fireEvent.press(getByTestId('program-month-drop-28'))
+    })
+    expect(mockMove).toHaveBeenCalledWith({
+      sourcePhase: 'GPP',
+      sourceWeek: 2,
+      sourceDay: 2,
+      targetDateISO: '2026-11-28',
+    })
+    expect(queryByTestId('program-month-drop-29')).toBeNull()
+  })
+
+  it('cancels a month move without moving anything', () => {
+    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-reschedule'))
+    fireEvent.press(getByTestId('program-month-cancel-move'))
+    expect(queryByTestId('program-month-drop-28')).toBeNull()
+    expect(mockMove).not.toHaveBeenCalled()
+  })
+
+  it("opens the Week view on the week of the month's selected workout, not the last week open", () => {
+    mockCalendar = DECEMBER_CALENDAR
+    const { getByTestId, getByText, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(getByText('Nov 22 – 28, 2026')).toBeTruthy()
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-next'))
+    expect(getByText('December 2026')).toBeTruthy()
+    fireEvent.press(getByTestId('program-month-date-9'))
+    fireEvent.press(getByTestId('program-month-view-week'))
+    expect(getByText('Dec 6 – 12, 2026')).toBeTruthy()
+    // Nothing was picked up, so nothing moves
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'Tap Move, then a free day this week.'
+    )
+    expect(queryByTestId('program-week-cancel-move')).toBeNull()
+  })
+
+  it("follows the month's Week view hint to the week with the free day, still moving the workout", async () => {
+    mockCalendar = DECEMBER_CALENDAR
+    const { getByTestId, getByText, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-next'))
+    fireEvent.press(getByTestId('program-month-date-2'))
+    fireEvent.press(getByTestId('program-month-reschedule'))
+    expect(getByTestId('program-month-move-hint')).toHaveTextContent(
+      'No free day this week in December.'
+    )
+    fireEvent.press(getByTestId('program-month-move-in-week'))
+
+    expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'Tap a free day this week to move it.'
+    )
+    // Sunday Nov 29 is the week's one free day
+    expect(queryByTestId('program-week-day-1-drop')).toBeNull()
+    await act(async () => {
+      fireEvent.press(getByTestId('program-week-day-29-drop'))
+    })
+    expect(mockMove).toHaveBeenCalledWith({
+      sourcePhase: 'GPP',
+      sourceWeek: 3,
+      sourceDay: 3,
+      targetDateISO: '2026-11-29',
+    })
+    expect(queryByTestId('program-week-cancel-move')).toBeNull()
+  })
+
+  // Review round 2, D: on a Saturday, the month says the workout's week has no
+  // free day left. Switching to Week with the move carried over said "Tap a
+  // free day…" with nothing to tap; it says the same as the month, with Cancel.
+  it('says there is no free day in the Week view when a carried-over move has nowhere to go', () => {
+    jest.setSystemTime(new Date(2026, 10, 28, 9, 0, 0))
+    mockCalendar = FULL_SATURDAY_CALENDAR
+    const { getByTestId, queryByTestId, queryAllByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-reschedule'))
+    expect(getByTestId('program-month-move-hint')).toHaveTextContent('No free day left this week.')
+
+    fireEvent.press(getByTestId('program-month-view-week'))
+    expect(getByTestId('program-week-title')).toHaveTextContent('Nov 22 – 28, 2026')
+    expect(getByTestId('program-week-helper')).toHaveTextContent('No free day left this week.')
+    expect(queryAllByTestId(/^program-week-day-\d+-drop$/)).toHaveLength(0)
+
+    fireEvent.press(getByTestId('program-week-cancel-move'))
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'Tap Move, then a free day this week.'
+    )
+    expect(queryByTestId('program-week-cancel-move')).toBeNull()
+    expect(mockMove).not.toHaveBeenCalled()
+  })
+
+  it("says there is no free day when today's workout is picked up in the Week view on a full week", () => {
+    jest.setSystemTime(new Date(2026, 10, 28, 9, 0, 0))
+    mockCalendar = FULL_SATURDAY_CALENDAR
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-28-move'))
+    expect(getByTestId('program-week-helper')).toHaveTextContent('No free day left this week.')
+    expect(getByTestId('program-week-cancel-move')).toBeTruthy()
   })
 
   it('switches to another tab through the router', () => {

@@ -37,7 +37,14 @@ export interface ExecutionExercise<TId extends string = string> extends Sectione
 /** The warmup records set aside while the main exercises are logged. */
 export interface WarmupRecords<TId extends string = string> {
   indices: Set<number>
+  /** The saved warm-up records by template index. A warm-up never saved has none. */
   completions: Map<number, ExerciseCompletion<TId>>
+  /**
+   * The athlete finished or skipped the warm-up. Saves write the warm-up
+   * records completed and skipped only from then on, so a session left during
+   * the warm-up opens on the warm-up again, and one left after it doesn't.
+   */
+  done: boolean
 }
 
 export interface ExecutionStart<TId extends string = string> {
@@ -48,8 +55,13 @@ export interface ExecutionStart<TId extends string = string> {
   /** Where to open: the first exercise in the athlete's order that isn't finished. */
   position: number
   warmup: WarmupRecords<TId> | null
-  /** Something is already logged, so the warm-up is behind the athlete. */
+  /** A main exercise already has something logged. */
   hasProgress: boolean
+  /**
+   * The warm-up is behind the athlete: the session was marked started (the
+   * warm-up was finished or skipped), or a lift already has something logged.
+   */
+  warmupDone: boolean
 }
 
 /**
@@ -61,38 +73,42 @@ export function startExecution<TId extends string>(
   templateExercises: readonly ExecutionExercise<TId>[] | undefined,
   saved: readonly ExerciseCompletion<TId>[],
   savedOrder: readonly number[] | undefined,
+  /**
+   * The session's `workoutStartedAt` is set: the athlete finished or skipped
+   * the warm-up (see `markWorkoutStarted`). The warm-up records can't tell
+   * this on their own: builds before it saved them completed and skipped from
+   * the first autosave, warm-up done or not.
+   */
+  workoutStarted = false
 ): ExecutionStart<TId> {
   const hasProgress = saved.some((completion) => completion.completed || completion.skipped)
 
   // Legacy sessions with no template exercises: the saved records are the list
   if (!templateExercises) {
-    const firstIncomplete = saved.findIndex((completion) => !completion.completed && !completion.skipped)
+    const firstIncomplete = saved.findIndex(
+      (completion) => !completion.completed && !completion.skipped
+    )
     return {
       completions: [...saved],
       order: [],
       position: firstIncomplete === -1 ? 0 : firstIncomplete,
       warmup: null,
       hasProgress,
+      warmupDone: hasProgress || workoutStarted,
     }
   }
 
   const aligned = alignCompletionsToTemplate(templateExercises, saved)
 
   const warmupIndices = new Set(
-    templateExercises.map((_, index) => index).filter((index) => isWarmupExercise(templateExercises[index])),
+    templateExercises
+      .map((_, index) => index)
+      .filter((index) => isWarmupExercise(templateExercises[index]))
   )
   const warmupCompletions = new Map<number, ExerciseCompletion<TId>>()
   for (const index of warmupIndices) {
-    const template = templateExercises[index]
-    warmupCompletions.set(
-      index,
-      aligned[index] ?? {
-        exerciseId: template.exerciseId,
-        completed: true,
-        skipped: true,
-        sets: Array.from({ length: template.sets || 1 }, () => ({ completed: true, skipped: true })),
-      },
-    )
+    const saved = aligned[index]
+    if (saved) warmupCompletions.set(index, saved)
   }
 
   const mainIndices = mainTemplateIndices(templateExercises)
@@ -108,16 +124,18 @@ export function startExecution<TId extends string>(
     return { ...completion, sets: normalizeTrackedSets(completion.sets, prescribedSets) }
   })
 
-  // Main-exercise progress only (warmup placeholders are always saved completed+skipped).
+  // Main-exercise progress only: the warm-up records don't count (see `workoutStarted`)
   const mainHasProgress = completions.some(
     (completion) =>
       completion.completed ||
       completion.skipped ||
-      completion.sets.some((set) => set.completed || set.skipped),
+      completion.sets.some((set) => set.completed || set.skipped)
   )
 
   // A complete order of the main exercises (repairs truncated or stale saves)
   const order = normalizeExerciseOrder(savedOrder, templateExercises)
+
+  const warmupDone = workoutStarted || mainHasProgress
 
   const slotOf = new Map(mainIndices.map((index, slot) => [index, slot]))
   const firstIncomplete = order.findIndex((index) => {
@@ -129,8 +147,9 @@ export function startExecution<TId extends string>(
     completions,
     order,
     position: firstIncomplete === -1 ? 0 : firstIncomplete,
-    warmup: { indices: warmupIndices, completions: warmupCompletions },
+    warmup: { indices: warmupIndices, completions: warmupCompletions, done: warmupDone },
     hasProgress: mainHasProgress,
+    warmupDone,
   }
 }
 
@@ -141,7 +160,7 @@ export function startExecution<TId extends string>(
 export function completionSlotAt(
   order: readonly number[],
   templateExercises: readonly SectionedExercise[],
-  position: number,
+  position: number
 ): number | undefined {
   if (order.length === 0) return position
   const templateIndex = order[position]
@@ -152,12 +171,14 @@ export function completionSlotAt(
 
 /**
  * The full exercises array (warmup + main) a save sends, in template order.
- * Warmup records are always written completed and skipped.
+ * Once the warm-up is done its records are written completed and skipped (the
+ * server reads that as "a warm-up", see `isMainRecord`); before that they are
+ * written open, as the session started them.
  */
 export function withWarmupRecords<TId extends string>(
   templateExercises: readonly ExecutionExercise<TId>[] | undefined,
   warmup: WarmupRecords<TId> | null,
-  mainCompletions: readonly ExerciseCompletion<TId>[],
+  mainCompletions: readonly ExerciseCompletion<TId>[]
 ): ExerciseCompletion<TId>[] {
   if (!warmup || warmup.indices.size === 0 || !templateExercises) return [...mainCompletions]
 
@@ -166,15 +187,19 @@ export function withWarmupRecords<TId extends string>(
   for (let index = 0; index < templateExercises.length; index++) {
     if (warmup.indices.has(index)) {
       const stored = warmup.completions.get(index)
+      const done = warmup.done
       full.push(
         stored
-          ? { ...stored, completed: true, skipped: true }
+          ? { ...stored, completed: done, skipped: done }
           : {
               exerciseId: templateExercises[index].exerciseId,
-              completed: true,
-              skipped: true,
-              sets: [{ completed: true, skipped: true }],
-            },
+              completed: done,
+              skipped: done,
+              sets: Array.from({ length: templateExercises[index].sets || 1 }, () => ({
+                completed: done,
+                skipped: done,
+              })),
+            }
       )
     } else if (mainIndex < mainCompletions.length) {
       full.push(mainCompletions[mainIndex++])
@@ -191,13 +216,17 @@ export function logSet<C extends ExerciseCompletion>(
   completions: readonly C[],
   slot: number | undefined,
   setIndex: number,
-  data: SetData,
+  data: SetData
 ): readonly C[] {
   if (slot === undefined || !completions[slot]) return completions
   const sets = [...completions[slot].sets]
   sets[setIndex] = data
   const updated = [...completions]
-  updated[slot] = { ...completions[slot], sets, completed: sets.every((set) => set.completed || set.skipped) }
+  updated[slot] = {
+    ...completions[slot],
+    sets,
+    completed: sets.every((set) => set.completed || set.skipped),
+  }
   return updated
 }
 
@@ -210,7 +239,7 @@ export function moveUpcoming(
   order: readonly number[],
   fromPosition: number,
   toPosition: number,
-  currentPosition: number,
+  currentPosition: number
 ): readonly number[] {
   if (fromPosition <= currentPosition || toPosition <= currentPosition) return order
   if (fromPosition < 0 || toPosition < 0) return order
@@ -224,7 +253,7 @@ export function moveUpcoming(
 /** The main exercises in the athlete's order. With no order, the template's main exercises. */
 export function orderedMainExercises<E extends SectionedExercise>(
   templateExercises: readonly E[],
-  order: readonly number[],
+  order: readonly number[]
 ): E[] {
   if (order.length === 0) return templateExercises.filter((exercise) => !isWarmupExercise(exercise))
   return order
@@ -240,11 +269,15 @@ export function warmupExercises<E extends SectionedExercise>(templateExercises: 
 /** Minutes the warm-up takes: the sum of the phases its steps belong to, rounded. */
 export function warmupMinutes(
   steps: readonly { warmupPhase?: string }[],
-  phases: readonly { phase: string; durationMin: number }[],
+  phases: readonly { phase: string; durationMin: number }[]
 ): number {
   if (steps.length === 0) return 0
   const used = new Set(steps.map((step) => step.warmupPhase).filter(Boolean))
-  return Math.round(phases.filter((phase) => used.has(phase.phase)).reduce((sum, phase) => sum + phase.durationMin, 0))
+  return Math.round(
+    phases
+      .filter((phase) => used.has(phase.phase))
+      .reduce((sum, phase) => sum + phase.durationMin, 0)
+  )
 }
 
 /** "1:14" from 74 seconds. Minutes are not padded and not capped at an hour. */
@@ -261,8 +294,9 @@ export function sessionTotals(completions: readonly ExerciseCompletion[]): {
   return {
     exercisesCompleted: completions.filter((completion) => completion.completed).length,
     setsLogged: completions.reduce(
-      (total, completion) => total + completion.sets.filter((set) => set.completed && !set.skipped).length,
-      0,
+      (total, completion) =>
+        total + completion.sets.filter((set) => set.completed && !set.skipped).length,
+      0
     ),
   }
 }
@@ -276,11 +310,16 @@ export interface PreviousSet {
 
 /** The sets logged for one exercise the last time this workout was completed. */
 export function previousSetsFor(
-  lastExercises: readonly { exerciseId: string; sets?: readonly PreviousSet[] }[] | undefined | null,
-  exerciseId: string | undefined,
+  lastExercises:
+    | readonly { exerciseId: string; sets?: readonly PreviousSet[] }[]
+    | undefined
+    | null,
+  exerciseId: string | undefined
 ): PreviousSet[] | undefined {
   if (!lastExercises || exerciseId === undefined) return undefined
-  const previous = lastExercises.find((exercise) => String(exercise.exerciseId) === String(exerciseId))
+  const previous = lastExercises.find(
+    (exercise) => String(exercise.exerciseId) === String(exerciseId)
+  )
   if (!previous?.sets) return undefined
   return previous.sets.map((set) => ({
     repsCompleted: set.repsCompleted,

@@ -134,14 +134,7 @@ export function FactRow({
   const colors = resolveCardColors(sport, scheme)
 
   return (
-    <XStack
-      testID={testID}
-      minH={44}
-      items="center"
-      justify="space-between"
-      gap="$3"
-      py="$2"
-    >
+    <XStack testID={testID} minH={44} items="center" justify="space-between" gap="$3" py="$2">
       <YStack flex={1} shrink={1} gap="$0.5">
         <Text
           fontFamily="$body"
@@ -187,6 +180,8 @@ export interface ChoiceRowProps {
   selected: boolean
   onPress: () => void
   disabled?: boolean
+  /** A small glyph at the row's end, such as a lock. Decorative: the supporting text says it in words. */
+  trailing?: ReactNode
   sport: Sport | string
   scheme: Scheme
   testID?: string
@@ -202,6 +197,7 @@ export function ChoiceRow({
   selected,
   onPress,
   disabled = false,
+  trailing,
   sport,
   scheme,
   testID,
@@ -234,7 +230,11 @@ export function ChoiceRow({
     Platform.OS === 'web'
       ? ({
           tabIndex: disabled ? -1 : selected ? 0 : -1,
-          onKeyDown: (event: { key: string; preventDefault: () => void; currentTarget: unknown }) => {
+          onKeyDown: (event: {
+            key: string
+            preventDefault: () => void
+            currentTarget: unknown
+          }) => {
             if (disabled) return
             if (event.key === ' ') {
               event.preventDefault()
@@ -255,7 +255,7 @@ export function ChoiceRow({
             if (!current || !group) return
 
             const enabled = Array.from(
-              group.querySelectorAll<HTMLElement>('[role="radio"]:not([aria-disabled="true"])'),
+              group.querySelectorAll<HTMLElement>('[role="radio"]:not([aria-disabled="true"])')
             )
             const index = enabled.indexOf(current)
             if (index === -1 || enabled.length === 0) return
@@ -347,6 +347,11 @@ export function ChoiceRow({
             </Text>
           ) : null}
         </YStack>
+        {trailing ? (
+          <YStack shrink={0} accessible={false} importantForAccessibility="no" aria-hidden>
+            {trailing}
+          </YStack>
+        ) : null}
       </XStack>
     </Pressable>
   )

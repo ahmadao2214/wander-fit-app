@@ -72,6 +72,26 @@ export function ReorderableList<T>({
     [items.length, onReorder],
   )
 
+  const moveHandleProps = useCallback(
+    (index: number): Record<string, unknown> => ({
+      accessibilityActions: [
+        { name: 'decrement', label: 'Move up' },
+        { name: 'increment', label: 'Move down' },
+      ],
+      onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+        const name = event.nativeEvent.actionName
+        if (name === 'decrement') commitReorder(index, index - 1)
+        if (name === 'increment') commitReorder(index, index + 1)
+      },
+      onKeyDown: (event: { key?: string; preventDefault?: () => void }) => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        event.preventDefault?.()
+        commitReorder(index, event.key === 'ArrowUp' ? index - 1 : index + 1)
+      },
+    }),
+    [commitReorder],
+  )
+
   useEffect(() => {
     if (Platform.OS !== 'web' || draggingIndex === null) return
 
@@ -162,6 +182,7 @@ export function ReorderableList<T>({
                     isDragging: isActive,
                     isDropTarget: false,
                     dragHandleProps: {
+                      ...moveHandleProps(index),
                       onLongPress: drag,
                       onPressIn: drag,
                       delayLongPress: 120,
@@ -201,6 +222,7 @@ export function ReorderableList<T>({
         } as Record<string, unknown>
 
         const dragHandleProps: Record<string, unknown> = {
+          ...moveHandleProps(index),
           draggable: true,
           onPointerDown: (event: { preventDefault?: () => void; stopPropagation?: () => void }) => {
             event.preventDefault?.()

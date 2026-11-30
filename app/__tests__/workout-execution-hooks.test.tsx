@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native'
 import { useExerciseQueue } from '../../hooks/useExerciseQueue'
-import { usePauseResume } from '../../hooks/usePauseResume'
+import { PAUSE_TIMEOUT_MS, usePauseResume } from '../../hooks/usePauseResume'
 import { useRestTimer } from '../../hooks/useRestTimer'
 import { AUTOSAVE_DELAY_MS, useSetLog } from '../../hooks/useSetLog'
 import { useWarmupSequence } from '../../hooks/useWarmupSequence'
@@ -29,7 +29,12 @@ const lift = (id: string, sets: number) => ({
   exercise: { name: id },
 })
 
-const template = [warmupStep('cat_cow', 'mobility'), lift('goblet_squat', 2), lift('romanian_deadlift', 1), lift('plank', 1)]
+const template = [
+  warmupStep('cat_cow', 'mobility'),
+  lift('goblet_squat', 2),
+  lift('romanian_deadlift', 1),
+  lift('plank', 1),
+]
 const NOW = new Date('2026-11-29T10:00:00Z').getTime()
 
 beforeEach(() => {
@@ -47,9 +52,13 @@ describe('useExerciseQueue', () => {
     return hook
   }
 
-  it('shows the main exercises in the athlete\'s order', () => {
+  it("shows the main exercises in the athlete's order", () => {
     const { result } = loaded([3, 1, 2])
-    expect(result.current.exercises.map((e) => e.exerciseId)).toEqual(['plank', 'goblet_squat', 'romanian_deadlift'])
+    expect(result.current.exercises.map((e) => e.exerciseId)).toEqual([
+      'plank',
+      'goblet_squat',
+      'romanian_deadlift',
+    ])
     expect(result.current.current?.exerciseId).toBe('plank')
     expect(result.current.isLast).toBe(false)
   })
@@ -101,8 +110,14 @@ describe('useSetLog', () => {
     const start = startExecution(template, [], undefined)
     const hook = renderHook(
       ({ ready }: { ready: boolean }) =>
-        useSetLog({ templateExercises: template, order: overrides.order ?? start.order, ready, endedRef, save }),
-      { initialProps: { ready: false } },
+        useSetLog({
+          templateExercises: template,
+          order: overrides.order ?? start.order,
+          ready,
+          endedRef,
+          save,
+        }),
+      { initialProps: { ready: false } }
     )
     act(() => hook.result.current.load(start.completions, start.warmup))
     hook.rerender({ ready: true })
@@ -135,6 +150,24 @@ describe('useSetLog', () => {
       'plank',
     ])
     expect(saved.exercises[3].sets[0].completed).toBe(true)
+  })
+
+  it('arms the save again after a cancelled one, with the sets it was waiting on', async () => {
+    const { result, save } = setup()
+    save.mockClear()
+    act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+    // A pause cancels the waiting save, then fails
+    act(() => result.current.cancelPendingSave())
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2)
+    })
+    expect(save).not.toHaveBeenCalled()
+    act(() => result.current.scheduleSave())
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].exercises[1].sets[0].completed).toBe(true)
   })
 
   it('waits for the changes to stop before it saves', async () => {
@@ -214,7 +247,11 @@ describe('useWarmupSequence', () => {
 
   it('has no warm-up to show for a template without one', () => {
     const { result } = renderHook(() => useWarmupSequence([lift('goblet_squat', 2)]))
-    expect([result.current.active, result.current.steps, result.current.minutes]).toEqual([false, [], 0])
+    expect([result.current.active, result.current.steps, result.current.minutes]).toEqual([
+      false,
+      [],
+      0,
+    ])
   })
 })
 
@@ -223,13 +260,21 @@ describe('usePauseResume', () => {
     const pauseSession = jest.fn().mockResolvedValue({ success: true })
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
     const cancelPendingSave = jest.fn()
+    const scheduleSave = jest.fn()
     const endedRef = { current: false }
     const hook = renderHook(
       (props: { session: { _id: string; pausedAt?: number } | undefined }) =>
-        usePauseResume({ session: props.session, endedRef, cancelPendingSave, pauseSession, resumeSession }),
-      { initialProps: { session } },
+        usePauseResume({
+          session: props.session,
+          endedRef,
+          cancelPendingSave,
+          scheduleSave,
+          pauseSession,
+          resumeSession,
+        }),
+      { initialProps: { session } }
     )
-    return { ...hook, pauseSession, resumeSession, cancelPendingSave, endedRef }
+    return { ...hook, pauseSession, resumeSession, cancelPendingSave, scheduleSave, endedRef }
   }
 
   it('ends the pause when a paused session opens', () => {
@@ -269,9 +314,9 @@ describe('usePauseResume', () => {
     expect(resumeSession).not.toHaveBeenCalled()
   })
 
-  it('reports a failed pause instead of throwing', async () => {
-    const { result, pauseSession } = setup({ _id: 'session_1' })
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  it('reports a failed pause instead of throwing, and lets saving start again', async () => {
+    const { result, pauseSession, endedRef } = setup({ _id: 'session_1' })
+    const error = jest.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       pauseSession.mockRejectedValueOnce(new Error('offline'))
       let paused = true
@@ -279,8 +324,132 @@ describe('usePauseResume', () => {
         paused = await result.current.pause({ sessionId: 'session_1', exercises: [] })
       })
       expect(paused).toBe(false)
+      expect(endedRef.current).toBe(false)
     } finally {
       error.mockRestore()
+    }
+  })
+
+  it('arms the autosave again after a failed pause, and not after a saved one', async () => {
+    const { result, pauseSession, scheduleSave } = setup({ _id: 'session_1' })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await act(async () => {
+        await result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      expect(scheduleSave).not.toHaveBeenCalled()
+      pauseSession.mockRejectedValueOnce(new Error('offline'))
+      await act(async () => {
+        await result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      expect(scheduleSave).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  /** A pause the server answers only when `settle` is called. */
+  function hangingPause(pauseSession: jest.Mock) {
+    let settle: (ok: boolean) => void = () => {}
+    pauseSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          settle = (ok) => (ok ? resolve({ success: true }) : reject(new Error('offline')))
+        })
+    )
+    return (ok: boolean) => settle(ok)
+  }
+
+  it("counts a pause that hasn't settled in time as failed: stays, and saving starts again", async () => {
+    const { result, pauseSession, resumeSession, scheduleSave, endedRef } = setup({
+      _id: 'session_1',
+    })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      hangingPause(pauseSession)
+      let paused: boolean | undefined
+      act(() => {
+        void result.current.pause({ sessionId: 'session_1', exercises: [] }).then((ok) => {
+          paused = ok
+        })
+      })
+      await act(async () => {
+        jest.advanceTimersByTime(PAUSE_TIMEOUT_MS - 1)
+      })
+      expect(paused).toBeUndefined()
+      expect(endedRef.current).toBe(true)
+      await act(async () => {
+        jest.advanceTimersByTime(1)
+      })
+      expect(paused).toBe(false)
+      expect(endedRef.current).toBe(false)
+      expect(scheduleSave).toHaveBeenCalledTimes(1)
+      expect(resumeSession).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('resumes a pause that lands after it timed out, while the athlete is still on the workout', async () => {
+    const { result, pauseSession, resumeSession, scheduleSave } = setup({ _id: 'session_1' })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const settle = hangingPause(pauseSession)
+      act(() => {
+        void result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      await act(async () => {
+        jest.advanceTimersByTime(PAUSE_TIMEOUT_MS)
+      })
+      await act(async () => settle(true))
+      expect(resumeSession).toHaveBeenCalledWith({ sessionId: 'session_1' })
+      // Once for the timeout, once more so the late pause's older sets don't stand
+      expect(scheduleSave).toHaveBeenCalledTimes(2)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('leaves a late pause alone once a later Exit has paused the session', async () => {
+    const { result, pauseSession, resumeSession, endedRef } = setup({ _id: 'session_1' })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const settle = hangingPause(pauseSession)
+      act(() => {
+        void result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      await act(async () => {
+        jest.advanceTimersByTime(PAUSE_TIMEOUT_MS)
+      })
+      let paused = false
+      await act(async () => {
+        paused = await result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      expect(paused).toBe(true)
+      await act(async () => settle(true))
+      expect(endedRef.current).toBe(true)
+      expect(resumeSession).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('does nothing more when a timed-out pause fails after all', async () => {
+    const { result, pauseSession, resumeSession, scheduleSave } = setup({ _id: 'session_1' })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const settle = hangingPause(pauseSession)
+      act(() => {
+        void result.current.pause({ sessionId: 'session_1', exercises: [] })
+      })
+      await act(async () => {
+        jest.advanceTimersByTime(PAUSE_TIMEOUT_MS)
+      })
+      await act(async () => settle(false))
+      expect(resumeSession).not.toHaveBeenCalled()
+      expect(scheduleSave).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
     }
   })
 })
@@ -294,7 +463,11 @@ describe('useRestTimer', () => {
   it('counts up to the prescribed rest and stays there', () => {
     const { result } = renderHook(() => useRestTimer())
     act(() => result.current.start(120))
-    expect(result.current.reading).toMatchObject({ elapsedSeconds: 0, totalSeconds: 120, done: false })
+    expect(result.current.reading).toMatchObject({
+      elapsedSeconds: 0,
+      totalSeconds: 120,
+      done: false,
+    })
     act(() => jest.advanceTimersByTime(74_000))
     expect(result.current.reading).toMatchObject({ elapsedSeconds: 74, done: false })
     act(() => jest.advanceTimersByTime(60_000))

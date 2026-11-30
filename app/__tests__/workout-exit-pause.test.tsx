@@ -60,6 +60,8 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => ({ id: 'session_1' }),
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({

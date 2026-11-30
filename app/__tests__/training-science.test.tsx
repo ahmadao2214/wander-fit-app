@@ -7,6 +7,7 @@ import config from '../../tamagui.config'
 let mockProgram: any
 let mockCoreLifts: any[] | undefined = []
 const mockBack = jest.fn()
+const mockNavigate = jest.fn()
 const mockDismiss = jest.fn()
 let mockCanDismiss = false
 
@@ -28,6 +29,7 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     back: mockBack,
+    navigate: mockNavigate,
     dismiss: mockDismiss,
     canDismiss: () => mockCanDismiss,
     push: jest.fn(),
@@ -63,6 +65,7 @@ describe('TrainingSciencePage', () => {
     mockCoreLifts = [{ slug: 'back_squat', currentMax: 200, lastUpdated: null }]
     mockUser = { _id: 'user_1', name: 'Test User' }
     mockBack.mockReset()
+    mockNavigate.mockReset()
     mockDismiss.mockReset()
     mockCanDismiss = false
   })
@@ -167,7 +170,8 @@ describe('TrainingSciencePage', () => {
   it('goes back to Profile', () => {
     const { getByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-back'))
-    expect(mockBack).toHaveBeenCalled()
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
+    expect(mockBack).not.toHaveBeenCalled()
     mockCanDismiss = true
     fireEvent.press(getByTestId('training-science-back'))
     expect(mockDismiss).toHaveBeenCalled()

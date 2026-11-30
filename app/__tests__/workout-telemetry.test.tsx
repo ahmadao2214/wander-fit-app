@@ -1,0 +1,445 @@
+import React from 'react'
+import { Alert } from 'react-native'
+import { render, fireEvent, act } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+
+// The workout analytics events on Execute: workout_started (once per session,
+// on a finished warm-up or the first logged set, only when this call set the
+// start marker), workout_paused (only when the pause saved) and
+// workout_completed (once the session is saved complete). And the header's
+// workout clock, which reads the same active time the events and the saved
+// duration use.
+
+const mockTrackWorkoutStarted = jest.fn()
+const mockTrackWorkoutCompleted = jest.fn()
+const mockTrackWorkoutPaused = jest.fn()
+
+jest.mock('../../lib/analytics', () => ({
+  analytics: {
+    trackWorkoutStarted: (...args: unknown[]) => mockTrackWorkoutStarted(...args),
+    trackWorkoutCompleted: (...args: unknown[]) => mockTrackWorkoutCompleted(...args),
+    trackWorkoutPaused: (...args: unknown[]) => mockTrackWorkoutPaused(...args),
+  },
+}))
+
+const mockComplete = jest.fn()
+const mockPause = jest.fn()
+const mockResume = jest.fn()
+const mockUpdate = jest.fn()
+const mockMarkStarted = jest.fn()
+const mockAdvance = jest.fn()
+const mockReplace = jest.fn()
+
+let mockSession: any
+
+jest.mock('convex/react', () => ({
+  useQuery: (name: string) => (name === 'getById' ? mockSession : null),
+  useMutation: (name: string) =>
+    ({
+      completeSession: mockComplete,
+      pauseSession: mockPause,
+      resumeSession: mockResume,
+      updateProgress: mockUpdate,
+      markWorkoutStarted: mockMarkStarted,
+      advanceToNextDay: mockAdvance,
+    })[name] ?? jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock('../../convex/_generated/api', () => ({
+  api: {
+    gppWorkoutSessions: {
+      getById: 'getById',
+      getLastCompletedSessionForTemplate: 'getLastCompleted',
+      updateProgress: 'updateProgress',
+      markWorkoutStarted: 'markWorkoutStarted',
+      completeSession: 'completeSession',
+      pauseSession: 'pauseSession',
+      resumeSession: 'resumeSession',
+    },
+    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
+  },
+}))
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
+  useLocalSearchParams: () => ({ id: 'session_telemetry_1' }),
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
+}))
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+
+import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+const NOW = new Date('2026-11-30T10:00:00Z').getTime()
+const open = { completed: false, skipped: false }
+const logged = { completed: true, skipped: false, repsCompleted: 8 }
+const skippedSet = { completed: false, skipped: true }
+
+function buildSession(overrides: Record<string, unknown> = {}) {
+  return {
+    _id: 'session_telemetry_1',
+    userProgramId: 'program_1',
+    // Ten minutes in, two of them paused earlier: eight minutes of workout
+    startedAt: NOW - 10 * 60_000,
+    pausedSeconds: 120,
+    status: 'in_progress',
+    targetIntensity: 'High',
+    templateId: 'template_1',
+    template: {
+      _id: 'template_1',
+      name: 'Lower Body Foundation',
+      phase: 'GPP',
+      week: 2,
+      day: 3,
+      exercises: [
+        {
+          exerciseId: 'warm_1',
+          sets: 1,
+          reps: '5',
+          restSeconds: 0,
+          orderIndex: 0,
+          section: 'warmup',
+          warmupPhase: 'mobility',
+          exercise: { _id: 'warm_1', name: 'World Greatest Stretch', instructions: '' },
+        },
+        {
+          exerciseId: 'squat_1',
+          sets: 2,
+          reps: '8',
+          restSeconds: 0,
+          orderIndex: 1,
+          section: 'main',
+          exercise: { _id: 'squat_1', name: 'Goblet Squat', instructions: '' },
+        },
+        {
+          exerciseId: 'rdl_1',
+          sets: 1,
+          reps: '8',
+          restSeconds: 0,
+          orderIndex: 2,
+          section: 'main',
+          exercise: { _id: 'rdl_1', name: 'Romanian Deadlift', instructions: '' },
+        },
+      ],
+    },
+    exercises: [
+      { exerciseId: 'warm_1', completed: false, skipped: false, sets: [open] },
+      { exerciseId: 'squat_1', completed: false, skipped: false, sets: [open, open] },
+      { exerciseId: 'rdl_1', completed: false, skipped: false, sets: [open] },
+    ],
+    exerciseOrder: [1, 2],
+    ...overrides,
+  }
+}
+
+function renderSession(overrides: Record<string, unknown> = {}) {
+  mockSession = buildSession(overrides)
+  return render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+}
+
+/** Press, then let the mutation promises settle. */
+async function press(node: Parameters<typeof fireEvent.press>[0]) {
+  await act(async () => {
+    fireEvent.press(node)
+  })
+}
+
+const STARTED_PROPS = { phase: 'GPP', week: 2, day: 3, intensity: 'High', resumed: false }
+
+describe('Workout execution telemetry', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.clearAllMocks()
+    mockComplete.mockResolvedValue({ success: true })
+    mockPause.mockResolvedValue({ success: true })
+    mockResume.mockResolvedValue({ success: true })
+    mockUpdate.mockResolvedValue({ success: true })
+    mockMarkStarted.mockResolvedValue({ marked: true, alreadyStarted: false })
+    mockAdvance.mockResolvedValue({ triggerReassessment: false })
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  describe('workout_started', () => {
+    it("doesn't fire on a skipped warm-up, then fires once on the first logged set", async () => {
+      const { getByTestId } = renderSession()
+
+      await press(getByTestId('warmup-skip'))
+      // Skip marks the session started (so a return skips the warm-up) but sends nothing
+      expect(mockMarkStarted).toHaveBeenCalledWith({ sessionId: 'session_telemetry_1' })
+      expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
+
+      await press(getByTestId('execute-primary'))
+      await press(getByTestId('execute-primary'))
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledWith({
+        trigger: 'first_set_logged',
+        ...STARTED_PROPS,
+      })
+      // The skip's marker call is the one the first set reads: no second call
+      expect(mockMarkStarted).toHaveBeenCalledTimes(1)
+    })
+
+    it('fires once on a finished warm-up, and not again when sets are logged', async () => {
+      const { getByTestId } = renderSession()
+
+      await press(getByTestId('warmup-complete'))
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledWith({
+        trigger: 'warmup_completed',
+        ...STARTED_PROPS,
+      })
+
+      await press(getByTestId('execute-primary'))
+      await press(getByTestId('execute-primary'))
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+      expect(mockMarkStarted).toHaveBeenCalledTimes(1)
+    })
+
+    it("doesn't fire when the marker was already set (another tab or device started it)", async () => {
+      mockMarkStarted.mockResolvedValue({ marked: false, alreadyStarted: true })
+      const { getByTestId } = renderSession()
+
+      await press(getByTestId('warmup-complete'))
+      await press(getByTestId('execute-primary'))
+      expect(mockMarkStarted).toHaveBeenCalledWith({ sessionId: 'session_telemetry_1' })
+      expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
+    })
+
+    it('asks again on the next logged set when the marker write fails', async () => {
+      mockMarkStarted.mockRejectedValueOnce(new Error('offline'))
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const { getByTestId } = renderSession()
+
+      await press(getByTestId('warmup-skip'))
+      await press(getByTestId('execute-primary'))
+      // The skip's call failed, so the first set asks the server again
+      expect(mockMarkStarted).toHaveBeenCalledTimes(2)
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledWith({
+        trigger: 'first_set_logged',
+        ...STARTED_PROPS,
+      })
+      errorSpy.mockRestore()
+    })
+
+    it("doesn't fire again for a session an earlier visit started", async () => {
+      const { getByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      // The warm-up is behind the athlete; logging a set sends nothing
+      await press(getByTestId('execute-primary'))
+      expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
+      expect(mockMarkStarted).not.toHaveBeenCalled()
+    })
+
+    it("doesn't fire for a session that already has a logged set", async () => {
+      const { getByTestId } = renderSession({
+        exercises: [
+          { exerciseId: 'warm_1', completed: true, skipped: true, sets: [skippedSet] },
+          { exerciseId: 'squat_1', completed: false, skipped: false, sets: [logged, open] },
+          { exerciseId: 'rdl_1', completed: false, skipped: false, sets: [open] },
+        ],
+      })
+
+      await press(getByTestId('execute-primary'))
+      expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
+    })
+
+    it('marks a session that opens past a skipped lift as resumed', async () => {
+      const { getByTestId } = renderSession({
+        exercises: [
+          { exerciseId: 'warm_1', completed: true, skipped: true, sets: [skippedSet] },
+          {
+            exerciseId: 'squat_1',
+            completed: false,
+            skipped: true,
+            sets: [skippedSet, skippedSet],
+          },
+          { exerciseId: 'rdl_1', completed: false, skipped: false, sets: [open] },
+        ],
+      })
+
+      expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+      await press(getByTestId('execute-primary'))
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledWith({
+        trigger: 'first_set_logged',
+        ...STARTED_PROPS,
+        resumed: true,
+      })
+    })
+  })
+
+  describe('workout_paused', () => {
+    it('fires once the pause saves, with the active time and the sets logged', async () => {
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      await press(getByTestId('execute-primary'))
+      fireEvent.press(getByTestId('execute-exit'))
+      await press(await findByTestId('execute-pause-primary'))
+
+      expect(mockPause).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutPaused).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutPaused).toHaveBeenCalledWith({
+        phase: 'GPP',
+        week: 2,
+        day: 3,
+        // Ten minutes since the start, less two minutes paused earlier
+        elapsed_seconds: 8 * 60,
+        sets_completed: 1,
+      })
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it("doesn't fire when the athlete backs out of the warm-up before starting", async () => {
+      const { getByTestId } = renderSession()
+
+      await press(getByTestId('warmup-screen-back'))
+
+      // The session still pauses so its clock stops, but the workout never
+      // started for analytics, so there's no pause to report.
+      expect(mockPause).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutPaused).not.toHaveBeenCalled()
+    })
+
+    it("doesn't fire when the pause fails and the athlete stays on the workout", async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      mockPause.mockRejectedValueOnce(new Error('offline'))
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      fireEvent.press(getByTestId('execute-exit'))
+      await press(await findByTestId('execute-pause-primary'))
+
+      expect(alert).toHaveBeenCalled()
+      expect(mockTrackWorkoutPaused).not.toHaveBeenCalled()
+      expect(mockReplace).not.toHaveBeenCalled()
+      alert.mockRestore()
+      warn.mockRestore()
+    })
+
+    it("doesn't fire when the pause times out, even if it lands later", async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      let land: (value: unknown) => void = () => {}
+      mockPause.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      fireEvent.press(getByTestId('execute-exit'))
+      fireEvent.press(await findByTestId('execute-pause-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(8000)
+      })
+      expect(alert).toHaveBeenCalled()
+      await act(async () => {
+        land({ success: true })
+      })
+      expect(mockTrackWorkoutPaused).not.toHaveBeenCalled()
+      alert.mockRestore()
+      warn.mockRestore()
+    })
+  })
+
+  describe('workout_completed', () => {
+    /** Log every set, open the summary, and press Done. */
+    async function finishWorkout(getByTestId: (id: string) => any, findByTestId: any) {
+      await press(getByTestId('execute-primary')) // squat set 1
+      await press(getByTestId('execute-primary')) // squat set 2
+      await press(getByTestId('execute-primary')) // Next Exercise
+      await press(getByTestId('execute-primary')) // rdl set 1
+      await press(getByTestId('execute-primary')) // Finish Workout
+      await press(await findByTestId('finish-primary'))
+    }
+
+    it('fires once the session is saved complete, with the saved duration and set counts', async () => {
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      await finishWorkout(getByTestId, findByTestId)
+
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutCompleted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutCompleted).toHaveBeenCalledWith({
+        phase: 'GPP',
+        week: 2,
+        day: 3,
+        intensity: 'High',
+        duration_seconds: 8 * 60,
+        sets_completed: 3,
+        sets_skipped: 0,
+        triggers_reassessment: false,
+      })
+    })
+
+    it('reports the duration the server saved when it returns one', async () => {
+      mockComplete.mockResolvedValue({ success: true, totalDurationSeconds: 455 })
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      await finishWorkout(getByTestId, findByTestId)
+
+      expect(mockTrackWorkoutCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ duration_seconds: 455 }),
+      )
+    })
+
+    it('says when finishing ends the block and offers the check-in', async () => {
+      mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      await finishWorkout(getByTestId, findByTestId)
+
+      expect(mockTrackWorkoutCompleted).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ triggers_reassessment: true })
+      )
+    })
+
+    it("doesn't fire when the session fails to save complete", async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      mockComplete.mockRejectedValueOnce(new Error('offline'))
+      const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
+
+      await finishWorkout(getByTestId, findByTestId)
+
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockTrackWorkoutCompleted).not.toHaveBeenCalled()
+      errorSpy.mockRestore()
+    })
+  })
+
+  describe('the header clock', () => {
+    it('shows active workout time beside Exit, without the paused minutes', () => {
+      const { getByTestId, getByLabelText } = renderSession({ workoutStartedAt: NOW - 60_000 })
+      expect(getByTestId('execute-exit')).toBeTruthy()
+      expect(getByTestId('execute-clock')).toHaveTextContent('8:00')
+      expect(getByLabelText('Workout time 8 minutes')).toBeTruthy()
+      act(() => {
+        jest.advanceTimersByTime(5000)
+      })
+      expect(getByTestId('execute-clock')).toHaveTextContent('8:05')
+    })
+
+    it('stands still while the session reads as paused', () => {
+      // Opening a paused session asks to resume; until the query says so, the clock holds
+      const { getByTestId } = renderSession({
+        workoutStartedAt: NOW - 60_000,
+        pausedAt: NOW - 3 * 60_000,
+      })
+      expect(getByTestId('execute-clock')).toHaveTextContent('5:00')
+      act(() => {
+        jest.advanceTimersByTime(5000)
+      })
+      expect(getByTestId('execute-clock')).toHaveTextContent('5:00')
+    })
+  })
+})

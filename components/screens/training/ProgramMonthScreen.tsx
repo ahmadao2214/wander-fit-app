@@ -15,11 +15,14 @@ import {
   type SystemTabId,
 } from '../../system'
 import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
-import type { MonthScheduleData } from '../../../lib/trainingScreens'
+import { MONTH_MOVE_HINT, type MonthScheduleData } from '../../../lib/trainingScreens'
 import { PeriodNavigator, ScheduleTopBar, type ScheduleView } from './ProgramWeekScheduleScreen'
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+/** The move line's action when the week's free days fall in another month. */
+export const MONTH_WEEK_VIEW_ACTION = 'Use the Week view'
 
 const CELL_HEIGHT = 60
 const CELL_WIDTH = `${100 / 7}%` as const
@@ -43,11 +46,13 @@ function DayCell({
   cell,
   month,
   onSelectDate,
+  onDropOnDate,
   testID,
 }: {
   cell: Cell
   month: MonthScheduleData
   onSelectDate?: (date: number) => void
+  onDropOnDate?: (date: number) => void
   testID: string
 }) {
   const roles = useSystemRoles()
@@ -59,11 +64,48 @@ function DayCell({
   const upcoming = month.upcoming[date]
   const hasSession = isToday || isDone || Boolean(upcoming)
   const isSelected = month.selectedDate === date
+  // While a workout is picked up, a free date from today on is where it can go.
+  const isDrop = Boolean(month.moving && month.dropDates?.[date] && onDropOnDate)
   const status = isToday ? 'Today' : isDone ? 'Done' : upcoming ? upcoming : null
   const label = `${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}${status ? `, ${status}` : ''}`
 
+  if (isDrop) {
+    const movingName = month.selected?.name ?? 'workout'
+    return (
+      <Pressable
+        onPress={() => onDropOnDate?.(date)}
+        testID={`${testID}-drop-${date}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Move ${movingName} to ${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}`}
+        style={{ width: CELL_WIDTH, minHeight: CELL_HEIGHT }}
+      >
+        <YStack width="100%" minH={CELL_HEIGHT} items="center" pt="$1" pointerEvents="none">
+          <YStack
+            width={TODAY_RING}
+            height={TODAY_RING}
+            rounded={TODAY_RING / 2}
+            borderWidth={1.5}
+            borderStyle="dashed"
+            borderColor={roles.marker}
+            items="center"
+            justify="center"
+          >
+            <Body numeric>{String(date)}</Body>
+          </YStack>
+        </YStack>
+      </Pressable>
+    )
+  }
+
   const inner = (
-    <YStack width="100%" minH={CELL_HEIGHT} items="center" pt="$1" gap="$0.5" pointerEvents={hasSession && onSelectDate ? 'none' : 'auto'}>
+    <YStack
+      width="100%"
+      minH={CELL_HEIGHT}
+      items="center"
+      pt="$1"
+      gap="$0.5"
+      pointerEvents={hasSession && onSelectDate ? 'none' : 'auto'}
+    >
       <YStack
         width={TODAY_RING}
         height={TODAY_RING}
@@ -128,7 +170,11 @@ export interface ProgramMonthScreenProps extends MonthScheduleData {
   onNextMonth?: () => void
   onSelectDate?: (date: number) => void
   onOpenWorkout?: () => void
+  /** Picks the selected workout up; the free dates then take a tap. */
   onReschedule?: () => void
+  /** While moving: a free date was tapped. */
+  onDropOnDate?: (date: number) => void
+  onCancelMove?: () => void
   onSelectTab?: (tab: SystemTabId) => void
   testID?: string
 }
@@ -143,6 +189,8 @@ function ProgramMonthInner({
   onSelectDate,
   onOpenWorkout,
   onReschedule,
+  onDropOnDate,
+  onCancelMove,
   onSelectTab,
   testID,
   ...month
@@ -176,7 +224,12 @@ function ProgramMonthInner({
       <YStack testID={`${testID}-grid`}>
         <XStack pb="$2" aria-hidden>
           {WEEKDAY_LETTERS.map((letter, index) => (
-            <Caption key={`${letter}-${index}`} width={CELL_WIDTH} text="center" testID={`${testID}-weekday-${index}`}>
+            <Caption
+              key={`${letter}-${index}`}
+              width={CELL_WIDTH}
+              text="center"
+              testID={`${testID}-weekday-${index}`}
+            >
               {letter}
             </Caption>
           ))}
@@ -190,7 +243,8 @@ function ProgramMonthInner({
                   key={cell ? cell.date : `empty-${row}-${column}`}
                   cell={cell}
                   month={month}
-                  onSelectDate={onSelectDate}
+                  onSelectDate={month.moving ? undefined : onSelectDate}
+                  onDropOnDate={onDropOnDate}
                   testID={testID}
                 />
               ))}
@@ -220,7 +274,43 @@ function ProgramMonthInner({
               </XStack>
             </Pressable>
             <Divider sport={sport} scheme={scheme} />
-            <TextAction label="Reschedule" onPress={onReschedule} testID={`${testID}-reschedule`} />
+            {month.moving && month.moveInWeekView ? (
+              // The week's free days are in the month before or after: the
+              // Week view opens on that week with the workout still picked up.
+              <YStack gap="$1">
+                <Supporting testID={`${testID}-move-hint`}>{month.moveHint}</Supporting>
+                <XStack items="center" justify="space-between" gap="$3">
+                  <TextAction
+                    label={MONTH_WEEK_VIEW_ACTION}
+                    accessibilityLabel={`Move ${selected.name} in the Week view`}
+                    onPress={() => onChangeView?.('week')}
+                    testID={`${testID}-move-in-week`}
+                  />
+                  <TextAction
+                    label="Cancel"
+                    onPress={onCancelMove}
+                    testID={`${testID}-cancel-move`}
+                  />
+                </XStack>
+              </YStack>
+            ) : month.moving ? (
+              <XStack items="center" justify="space-between" gap="$3">
+                <Supporting flex={1} testID={`${testID}-move-hint`}>
+                  {month.moveHint ?? MONTH_MOVE_HINT}
+                </Supporting>
+                <TextAction
+                  label="Cancel"
+                  onPress={onCancelMove}
+                  testID={`${testID}-cancel-move`}
+                />
+              </XStack>
+            ) : selected.canMove !== false ? (
+              <TextAction
+                label="Reschedule"
+                onPress={onReschedule}
+                testID={`${testID}-reschedule`}
+              />
+            ) : null}
           </YStack>
         </ListCard>
       ) : null}

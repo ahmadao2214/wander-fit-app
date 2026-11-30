@@ -4,8 +4,8 @@ An athlete opens App Settings from Profile and finds how to connect a chat assis
 
 ## Sub-features
 
-- `app-settings-open`: from Profile, App settings (`profile-app-settings`) opens "App Settings".
-- `app-settings-connector`: the screen shows "Connector address" with this build's MCP address (`mcp-address`, the deployment's `.convex.site/mcp`) and the steps to add a custom connector in Claude, ending with a change to a day waiting for the athlete to accept it.
+- `app-settings-open`: from Profile, App settings (`profile-app-settings`) opens App settings (`settings-title`).
+- `app-settings-connector`: the screen shows "Connector address" with this build's MCP address (`settings-address`, the deployment's `.convex.site/mcp`) and the steps to add a custom connector in Claude, ending with a change to a day waiting for the athlete to accept it.
 - `app-settings-back`: Back (`Back`) returns to Profile.
 
 ## How to get to it (user POV)
@@ -23,7 +23,7 @@ Preconditions:
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
 - **Profile header and maxes.** After `Training info` it asserts `id: profile-name` and `id: profile-week`, taps `id: "max-add-all|Add your maxes"`, waits for `Set Your Maxes` and `id: max-input-back_squat` (`00-max-sheet`), then closes the sheet with `id: "max-sheet-close|Close"` without saving.
 - **Open Profile.** It taps `Profile`, waits for `Training info`, then opens `/profile#sign-out` so the rows near Sign Out are in view, and waits for `id: profile-app-settings` (`01-profile`).
-- **App Settings.** It taps `profile-app-settings` and asserts `App Settings`, `Connector address`, `id: mcp-address` and the custom-connector step (`02-app-settings`), then swipes up to assert the accept-it step and swipes back down to Back.
+- **App Settings.** It taps `profile-app-settings` and asserts `id: settings-title`, `Connector address`, `id: settings-address` and the custom-connector step (`02-app-settings`), then swipes up to assert the accept-it step and swipes back down to Back.
 - **Back.** It taps `id: "Back"` and waits for `profile-app-settings` again (`03-back-to-profile`).
 - **Side effect.** None: the screen only reads the build's Convex URL.
 - **Proof.** `e2e-artifacts/app-settings/web/<timestamp>/app-settings/` holds the three screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.

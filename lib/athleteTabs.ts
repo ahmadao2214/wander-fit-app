@@ -13,6 +13,16 @@ export const ATHLETE_TAB_ROUTES: Record<AthleteTabId, string> = {
   profile: '/(athlete)/profile',
 }
 
+/**
+ * The tab a workout was opened from, read from the workout route's `from`
+ * param. Back from the workout goes to that tab and nowhere else; a missing
+ * or unknown value means Today, where workouts open by default.
+ */
+export function workoutOriginTab(from: string | string[] | undefined): AthleteTabId {
+  const value = Array.isArray(from) ? from[0] : from
+  return (ATHLETE_TAB_IDS as readonly string[]).includes(value ?? '') ? (value as AthleteTabId) : 'today'
+}
+
 /** Tab → the route name inside `app/(athlete)/_layout.tsx`. */
 export const ATHLETE_TAB_ROUTE_NAMES: Record<AthleteTabId, string> = {
   today: 'index',

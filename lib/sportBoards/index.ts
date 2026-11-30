@@ -31,7 +31,7 @@ import { wrestlingBoard } from './sports/wrestling'
 import type { BoardGeometry, BoardVariant, SportBoardSpec } from './types'
 
 export * from './types'
-export { buildBoard, cropBleed, cropFor, dayTickPoints, frameContent, labelBox, placeLabels, routeLegs, turn, turnBox, LABEL_SIZE, MAX_BLEED, PHASE_WORDS, ROUTE_WIDTH, ATHLETE_R, TURN_TRANSFORM } from './build'
+export { boardLettering, buildBoard, cropBleed, cropFor, dayTickPoints, frameContent, labelBox, placeLabels, routeLegs, turn, turnBox, LABEL_SIZE, MAX_BLEED, PHASE_WORDS, ROUTE_WIDTH, ATHLETE_R, TURN_TRANSFORM } from './build'
 export { athletePointAt, drawEase, pointAlong, progressAt } from './timing'
 export { seededRandom, sample, flatten, wobble, toD, boundsOf, pathPoints } from './wobble'
 

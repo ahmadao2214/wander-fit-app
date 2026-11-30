@@ -1,6 +1,6 @@
 url: ${VERIFY_URL}
 ---
-# App Settings → Support & Legal rows, the in-app Health & Fitness Disclaimer,
+# App settings → Support & legal rows, the in-app Health & Fitness Disclaimer,
 # and both steps of Delete account, stopping short of deleting: the runner
 # owns the persona and deletes it after the flow.
 - runFlow: ../subflows/_evidence-start.yaml
@@ -25,7 +25,8 @@ url: ${VERIFY_URL}
 - tapOn:
     id: profile-app-settings
 - extendedWaitUntil:
-    visible: 'App Settings'
+    visible:
+      id: settings-title
     timeout: 30000
 # Support & Legal and Account sit below Use with Claude, inside the
 # ScrollView: touch swipes bring them up.
@@ -39,7 +40,8 @@ url: ${VERIFY_URL}
           start: '50%, 80%'
           end: '50%, 20%'
           duration: 800
-- assertVisible: 'Support & Legal'
+- assertVisible:
+    id: settings-legal
 # On web a pressable's accessibility label is its id. The three links open
 # the public pages in a new tab, so the flow checks them and doesn't follow.
 - assertVisible:

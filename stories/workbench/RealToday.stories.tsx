@@ -8,6 +8,7 @@ import { SignOutButton } from '../../components/SignOutButton'
 import { useAuth } from '../../hooks/useAuth'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { figmaDesign } from './frame/design'
+import { FIXTURE_TODAY } from './fixtures/todayProgram'
 import { DEFAULT_SCHEME, isScheme } from './frame/sports'
 
 // The real Today screen (app/(athlete)/index.tsx) under module mocks, the way
@@ -38,6 +39,29 @@ const QUERY_DATA: Record<string, unknown> = {
   'gppWorkoutSessions:getSessionForTemplate': null,
 }
 
+/**
+ * Pins the screen's clock (useCurrentDate reads `new Date()`) to the fixtures'
+ * today, Wed Nov 25, 2026. Time still runs from there, so timers and
+ * animations behave. Returns the undo.
+ */
+function pinClock(to: Date): () => void {
+  const RealDate = Date
+  const offset = to.getTime() - RealDate.now()
+  class PinnedDate extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(RealDate.now() + offset)
+      else super(...(args as [number]))
+    }
+    static override now() {
+      return RealDate.now() + offset
+    }
+  }
+  globalThis.Date = PinnedDate as DateConstructor
+  return () => {
+    globalThis.Date = RealDate
+  }
+}
+
 const meta = {
   title: 'Workbench/Today (real screen)',
   component: AthleteDashboard,
@@ -62,6 +86,7 @@ const meta = {
       isScheme(globals.scheme) ? globals.scheme : DEFAULT_SCHEME
     )
     mocked(SignOutButton).mockReturnValue(<></>)
+    return pinClock(FIXTURE_TODAY)
   },
 } satisfies Meta<typeof AthleteDashboard>
 
@@ -72,6 +97,8 @@ export const Default: StoryObj<typeof meta> = {
     const canvas = within(canvasElement)
     await expect(await canvas.findByTestId('today-workout-card')).toBeVisible()
     await expect(canvas.getByText('Upper Push/Pull')).toBeVisible()
-    await expect(canvas.getByText('Build W2 D1')).toBeVisible()
+    // The card names the week within the phase (lib/trainingScreens.ts todayWorkoutFrom).
+    await expect(canvas.getByText('Week 2 of 4')).toBeVisible()
+    await expect(canvas.getByText('Wednesday, Nov 25')).toBeVisible()
   },
 }

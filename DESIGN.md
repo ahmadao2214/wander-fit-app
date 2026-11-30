@@ -66,7 +66,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | Sign in | Instrument | No play. |
 | Save plan | Instrument | No play. |
 | Today | Instrument | No play. The scorebug sits here. |
-| Program | Board | The play already drawn. Weeks 1–4 stay in the words. The scorebug sits here. No calendar on the play. |
+| Program | Board | The scorebug, the season as a slider (the play straightened into one line, Build to Sharpen to the first game), and one week card that follows it. No court and no total number of weeks. |
 | Workout detail | Instrument | The session’s lifts. No play. |
 | Exercise detail | Instrument | One lift. No play. |
 | Execute | Instrument | The lift, the set, the reps, the load. No court. |

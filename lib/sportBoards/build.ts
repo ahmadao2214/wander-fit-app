@@ -20,6 +20,11 @@ import {
 import { boundsOf, dribble, pathPoints, polylineLength, sample, seededRandom, toD, wobble, type SamplePt } from './wobble'
 
 export const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
+
+/** Chalk lettering on a board: the phase words and the finish are written in capitals. */
+export function boardLettering(text: string): string {
+  return text.toUpperCase()
+}
 export const DAY_TICKS = 7
 export const ATHLETE_R = 10
 export const ROUTE_WIDTH = 2.8

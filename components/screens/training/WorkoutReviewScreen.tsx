@@ -12,8 +12,7 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
-import { ListCard, Segmented, TrainingScreen } from './TrainingParts'
-import { DetailTopBar } from './WorkoutDetailScreen'
+import { DetailTopBar, ListCard, Segmented, TrainingScreen } from './TrainingParts'
 
 type ReviewTab = 'review' | 'preview'
 
@@ -43,26 +42,28 @@ function WorkoutReviewInner({
   Omit<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const [tab, setTab] = useState<ReviewTab>('review')
+  const hasPreview = data.preview.length > 0
 
   return (
     <TrainingScreen sport={sport} scheme={scheme} ground="instrument" testID={testID}>
       <YStack gap="$2">
         <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
-        <Display testID={`${testID}-title`}>
-          {data.name}
-        </Display>
+        <Display testID={`${testID}-title`}>{data.name}</Display>
         <Body numeric>{data.meta}</Body>
       </YStack>
 
-      <Segmented
-        options={REVIEW_OPTIONS}
-        value={tab}
-        onChange={setTab}
-        label="Workout view"
-        testID={`${testID}-tabs`}
-      />
+      {/* No Preview when the workout is gone: a past session's log still opens */}
+      {hasPreview ? (
+        <Segmented
+          options={REVIEW_OPTIONS}
+          value={tab}
+          onChange={setTab}
+          label="Workout view"
+          testID={`${testID}-tabs`}
+        />
+      ) : null}
 
-      {tab === 'review' ? (
+      {tab === 'review' || !hasPreview ? (
         <YStack gap="$2" testID={`${testID}-lifts`}>
           {data.lifts.map((lift) => {
             const done = lift.status === 'Done'
@@ -122,7 +123,9 @@ function WorkoutReviewInner({
         </YStack>
       )}
 
-      {onDoAgain ? <TextAction label="Do workout again" onPress={onDoAgain} testID={`${testID}-again`} /> : null}
+      {onDoAgain ? (
+        <TextAction label="Do workout again" onPress={onDoAgain} testID={`${testID}-again`} />
+      ) : null}
     </TrainingScreen>
   )
 }

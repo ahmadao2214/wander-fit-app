@@ -34,6 +34,13 @@ export interface RecordRowProps {
   onPress?: () => void
   /** Set when the row opens a section in place. */
   expanded?: boolean
+  /**
+   * Makes the row a switch: pressing it flips the setting, VoiceOver reads it
+   * as a switch with this state, and there is no trailing chevron. Pass the
+   * state as `value` too ("On" / "Off"), so the row reads without colour.
+   */
+  checked?: boolean
+  disabled?: boolean
   accessibilityLabel?: string
   testID: string
 }
@@ -53,14 +60,23 @@ export function RecordRow({
   external = false,
   onPress,
   expanded,
+  checked,
+  disabled = false,
   accessibilityLabel,
   testID,
 }: RecordRowProps) {
   const roles = useSystemRoles()
+  const isSwitch = checked !== undefined
   const Trail = external ? ExternalLink : ChevronRight
   const spoken =
     accessibilityLabel ??
-    (external ? `${label}, opens in browser` : value ? `${label}, ${value}` : label)
+    (isSwitch
+      ? label
+      : external
+        ? `${label}, opens in browser`
+        : value
+          ? `${label}, ${value}`
+          : label)
 
   const content = (
     <XStack
@@ -105,7 +121,7 @@ export function RecordRow({
           {value}
         </Body>
       ) : null}
-      {onPress ? (
+      {onPress && !isSwitch ? (
         <YStack
           testID={`${testID}-trail`}
           opacity={MUTED_OPACITY}
@@ -126,15 +142,26 @@ export function RecordRow({
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      accessibilityRole={isSwitch ? 'switch' : 'button'}
+      accessibilityState={
+        isSwitch
+          ? { checked, disabled }
+          : expanded === undefined
+            ? disabled
+              ? { disabled }
+              : undefined
+            : { expanded, disabled }
+      }
       aria-expanded={expanded}
+      aria-checked={isSwitch ? checked : undefined}
+      aria-disabled={disabled || undefined}
       accessibilityLabel={spoken}
       style={({ pressed }) => ({
         minHeight: RECORD_ROW_MIN_HEIGHT,
-        opacity: pressed ? MUTED_OPACITY : 1,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+        opacity: disabled || pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
       })}
     >
       {content}

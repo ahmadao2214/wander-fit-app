@@ -6,9 +6,12 @@ import config from '../../tamagui.config'
 let mockSessions: unknown[] | undefined = []
 let mockProgress: { daysCompleted: number; weeksOnPlan: number } | null | undefined = null
 let mockProgram: { sportName?: string | null } | null | undefined = null
+// The session Today offers to resume (`getCurrentSession`)
+let mockCurrent: { _id: string } | null | undefined = null
 const mockProgressArgs: unknown[] = []
 const mockQueryNames: string[] = []
 const mockNavigate = jest.fn()
+const mockPush = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) => {
@@ -19,13 +22,17 @@ jest.mock('convex/react', () => ({
       return mockProgress
     }
     if (name === 'userPrograms.getCurrentProgramState') return mockProgram
+    if (name === 'gppWorkoutSessions.getCurrentSession') return mockCurrent
     return undefined
   },
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    gppWorkoutSessions: { getHistory: 'gppWorkoutSessions.getHistory' },
+    gppWorkoutSessions: {
+      getHistory: 'gppWorkoutSessions.getHistory',
+      getCurrentSession: 'gppWorkoutSessions.getCurrentSession',
+    },
     userPrograms: {
       getProgressSummary: 'userPrograms.getProgressSummary',
       getCurrentProgramState: 'userPrograms.getCurrentProgramState',
@@ -35,7 +42,7 @@ jest.mock('../../convex/_generated/api', () => ({
 }))
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ navigate: mockNavigate, push: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ navigate: mockNavigate, push: mockPush, back: jest.fn() }),
 }))
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
@@ -61,6 +68,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 
 const session = (overrides: Record<string, unknown>) => ({
   _id: 'session_1',
+  templateId: 'template_1',
   // A second ago, so the row is in This week except in the first second of a Monday
   startedAt: Date.now() - 1000,
   status: 'completed',
@@ -81,9 +89,11 @@ describe('History tab', () => {
     mockSessions = []
     mockProgress = null
     mockProgram = null
+    mockCurrent = null
     mockQueryNames.length = 0
     mockProgressArgs.length = 0
     mockNavigate.mockReset()
+    mockPush.mockReset()
     mockAuth = { user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }
   })
 
@@ -138,7 +148,8 @@ describe('History tab', () => {
     mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
     const rendered = render(<HistoryPage />, { wrapper: AllTheProviders })
     const { getByTestId, queryByText } = rendered
-    expect(getByTestId('history-title')).toHaveTextContent('History')
+    // No screen title: the tab bar already says History
+    expect(rendered.queryByTestId('history-title')).toBeNull()
     expect(getByTestId('history-session-session_1-name')).toHaveTextContent('Lower Body Foundation')
     expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(/^\w{3}, \w{3} \d{1,2} · 42 min · Build$/)
     expect(getByTestId('history-session-session_1-status')).toHaveTextContent('Done')
@@ -166,11 +177,72 @@ describe('History tab', () => {
     expect(queryByText(/abandoned/i)).toBeNull()
   })
 
-  it('leaves a session still in progress out of the log, and shows History empty', () => {
+  it('leaves the session Today resumes out of the log, and shows History empty', () => {
     mockSessions = [session({ status: 'in_progress' })]
+    mockCurrent = { _id: 'session_1' }
     const { queryByText, getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(queryByText('Lower Body Foundation')).toBeNull()
     expect(getByTestId('history-empty')).toBeTruthy()
+  })
+
+  it('stays loading until it knows which session Today resumes', () => {
+    mockSessions = [session({ status: 'in_progress' })]
+    mockCurrent = undefined
+    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-loading')).toBeTruthy()
+    expect(queryByTestId('history-session-session_1')).toBeNull()
+  })
+
+  it('lists every other unfinished session as Not finished, so none is hidden', () => {
+    // Two live sessions: Today resumes one, History shows the other
+    mockSessions = [
+      session({ _id: 'resume', status: 'in_progress' }),
+      session({ _id: 'extra', status: 'in_progress', startedAt: Date.now() - 2 * 60 * 60 * 1000 }),
+      session({ _id: 'quit', status: 'abandoned', startedAt: Date.now() - 3 * 60 * 60 * 1000 }),
+    ]
+    mockCurrent = { _id: 'resume' }
+    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(queryByTestId('history-session-resume-status')).toBeNull()
+    expect(getByTestId('history-session-extra-status')).toHaveTextContent('Not finished')
+    expect(getByTestId('history-session-quit-status')).toHaveTextContent('Not finished')
+  })
+
+  it("opens a finished session's own review by session id, with Back to History", () => {
+    mockSessions = [session({ _id: 'done', status: 'completed' })]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('history-session-done'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/review/[id]',
+      params: { id: 'done', from: 'history' },
+    })
+  })
+
+  it('opens the workout of a session not finished, from History, so Back returns here', () => {
+    mockSessions = [session({ _id: 'quit', templateId: 'template_9', status: 'abandoned' })]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('history-session-quit'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/[id]',
+      params: { id: 'template_9', from: 'history' },
+    })
+  })
+
+  it('makes each row a button that says where it goes, with a chevron', () => {
+    mockSessions = [
+      session({ _id: 'done', status: 'completed' }),
+      session({ _id: 'quit', status: 'abandoned', startedAt: Date.now() - 2 * 60 * 60 * 1000 }),
+    ]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    const done = getByTestId('history-session-done')
+    const quit = getByTestId('history-session-quit')
+    expect([done.props.accessibilityRole, quit.props.accessibilityRole]).toEqual(['button', 'button'])
+    expect(done.props.accessibilityLabel).toMatch(/^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Open review\.$/)
+    expect(quit.props.accessibilityLabel).toMatch(
+      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Not finished\. Open workout\.$/,
+    )
+    // The chevron is decoration, hidden from VoiceOver
+    expect(getByTestId('history-session-done-trail', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByTestId('history-session-quit-trail', { includeHiddenElements: true })).toBeTruthy()
   })
 
   it('shows History empty as the board screen, with the play already drawn', () => {

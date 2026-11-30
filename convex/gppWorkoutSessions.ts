@@ -6,6 +6,7 @@ import { getWorkoutForDate } from './workoutCalendar'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import { v } from 'convex/values'
 import { getCurrentUser } from './authHelpers'
+import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
 import {
@@ -653,6 +654,112 @@ export const getHistory = query({
 })
 
 /**
+ * What the session's scaling snapshot prescribes for one exercise, from the
+ * exercise's metadata as it is now: how `startSession` sized its sets. Null
+ * for older sessions saved before the snapshot existed. The catalog can change
+ * after the workout, so a review reads the sets the session saved
+ * (`allocatedSets`) and uses this only for reps and for a record that saved
+ * no sets.
+ */
+export function sessionPrescription(
+  session: Doc<'gpp_workout_sessions'>,
+  exercise: Pick<Doc<'exercises'>, 'tags' | 'equipment'> | null
+): { sets: number; reps: string } | null {
+  const snapshot = session.scalingSnapshot
+  if (!snapshot) return null
+  const params = getCategoryExerciseParameters(
+    snapshot.categoryId as CategoryId,
+    snapshot.phase as Phase,
+    normalizeAgeGroup(snapshot.ageGroup) as AgeGroup,
+    snapshot.yearsOfExperience,
+    getExerciseFocus(exercise?.tags, exercise?.equipment),
+    exercise?.tags,
+    exercise?.equipment
+  )
+  return { sets: params.sets, reps: String(params.reps) }
+}
+
+/** A set the athlete logged: done, not skipped. */
+export const isLoggedSet = (set: SessionCompletion['sets'][number]) => set.completed && !set.skipped
+
+/**
+ * The sets the session allocated for one saved record: the sets array it
+ * saved (`startSession` sized it, the workout screen logs into it, and a
+ * skipped set stays in it as skipped). Recomputed only for a record that
+ * saved no sets.
+ */
+export function allocatedSets(record: SessionCompletion, recompute: () => number | undefined) {
+  return record.sets.length > 0 ? record.sets.length : (recompute() ?? 0)
+}
+
+/**
+ * Whether a saved record is one of the session's main lifts, read from the
+ * session alone, never from the template as it is now (a regenerated
+ * template can list the same exercise in the other section):
+ * - a record with a logged set is a lift;
+ * - so is one at a position the session's exercise order lists (the order
+ *   holds only main exercises, as template positions when the session
+ *   started, which are the saved records' positions);
+ * - a record saved completed and skipped is a warm-up: the workout screen
+ *   saves every warm-up that way, and never a lift (a skipped lift's sets
+ *   are skipped, the lift itself is not);
+ * - anything else is a lift the athlete didn't log, as older builds saved
+ *   them (main exercises only).
+ */
+export function isMainRecord(session: Doc<'gpp_workout_sessions'>, index: number): boolean {
+  const record = session.exercises[index]
+  if (!record) return false
+  if (record.sets.some(isLoggedSet)) return true
+  if (session.exerciseOrder?.includes(index)) return true
+  return !(record.completed && record.skipped)
+}
+
+/**
+ * The lifts a completed session's review lists: its main records (see
+ * `isMainRecord`), in the order the session saved them, each with its
+ * exercise's name and what the session prescribed. Both review entry points
+ * (Workout detail's latest session, History's tapped session) read this, so
+ * they list the same rows for the same session, whatever happened to the
+ * template since.
+ */
+async function reviewedLifts(
+  ctx: QueryCtx,
+  session: Doc<'gpp_workout_sessions'>,
+  template: Doc<'program_templates'> | null
+) {
+  const slots = template?.exercises ?? []
+  // Reps for a session without a snapshot: the template's slot for the same
+  // exercise, a main slot first
+  const slotFor = (exerciseId: Id<'exercises'>) =>
+    slots.find((slot) => slot.exerciseId === exerciseId && !isWarmupExercise(slot)) ??
+    slots.find((slot) => slot.exerciseId === exerciseId)
+
+  const lifts = await Promise.all(
+    session.exercises.map(async (record, index) => {
+      if (!isMainRecord(session, index)) return null
+      const exercise = await ctx.db.get(record.exerciseId)
+      const slot = slotFor(record.exerciseId)
+      const prescription = sessionPrescription(session, exercise)
+
+      return {
+        exerciseId: record.exerciseId,
+        exerciseName: exercise?.name || 'Unknown',
+        exerciseSlug: exercise?.slug || 'unknown',
+        prescribedSets: allocatedSets(record, () => prescription?.sets ?? slot?.sets),
+        prescribedReps: prescription?.reps ?? slot?.reps ?? '?',
+        completed: record.completed,
+        skipped: record.skipped,
+        sets: record.sets.map((set, setIdx) => ({
+          ...set,
+          setNumber: setIdx + 1,
+        })),
+      }
+    })
+  )
+  return lifts.filter((lift) => lift !== null)
+}
+
+/**
  * Get the last completed session for a specific template with full performance data
  * Used to show comparison on workout detail screen and inline during execution
  */
@@ -693,39 +800,57 @@ export const getLastCompletedSessionForTemplate = query({
       return null
     }
 
-    // Get exercise details for each exercise in the session
-    const exerciseDetails = await Promise.all(
-      (lastCompleted.exercises || []).map(async (sessionExercise, index) => {
-        const exercise = await ctx.db.get(sessionExercise.exerciseId)
-
-        // Get prescribed data from template if available
-        const templateExercise = template.exercises?.[index]
-        const prescribedSets = templateExercise?.sets ?? sessionExercise.sets.length
-        const prescribedReps = templateExercise?.reps ?? '?'
-
-        return {
-          exerciseId: sessionExercise.exerciseId,
-          exerciseName: exercise?.name || 'Unknown',
-          exerciseSlug: exercise?.slug || 'unknown',
-          prescribedSets,
-          prescribedReps,
-          completed: sessionExercise.completed,
-          skipped: sessionExercise.skipped,
-          sets: sessionExercise.sets.map((set, setIdx) => ({
-            ...set,
-            setNumber: setIdx + 1,
-          })),
-        }
-      })
-    )
+    // The lifts only: warm-up records are left out on the server (see isMainRecord)
+    const exerciseDetails = await reviewedLifts(ctx, lastCompleted, template)
 
     return {
       _id: lastCompleted._id,
+      // The review's date, as History dates the session: the day it started
+      startedAt: lastCompleted.startedAt,
       completedAt: lastCompleted.completedAt,
       totalDurationSeconds: lastCompleted.totalDurationSeconds,
       targetIntensity: lastCompleted.targetIntensity,
       exercises: exerciseDetails,
       templateName: template.name,
+    }
+  },
+})
+
+/**
+ * One completed session's review, by its id: what History opens. Built from
+ * the session's own log, so it still opens after the workout's template is
+ * regenerated or removed (`hasTemplate` false: no Preview). Warm-up records
+ * are left out. Null for a session that is not the caller's (the same result
+ * as a missing one, so ids can't be probed) or one that is not completed.
+ */
+export const getCompletedSessionReview = query({
+  args: { sessionId: v.id('gpp_workout_sessions') },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx)
+    if (!user) {
+      return null
+    }
+
+    const session = await ctx.db.get(args.sessionId)
+    if (!session || session.userId !== user._id || session.status !== 'completed') {
+      return null
+    }
+
+    const template = await ctx.db.get(session.templateId)
+    const exercises = await reviewedLifts(ctx, session, template)
+
+    return {
+      _id: session._id,
+      templateId: session.templateId,
+      hasTemplate: template !== null,
+      // The name the athlete saw on the History row
+      name: session.templateSnapshot?.name || template?.name || 'Workout',
+      // The review's date is the History row's: the day the session started
+      startedAt: session.startedAt,
+      completedAt: session.completedAt,
+      totalDurationSeconds: session.totalDurationSeconds,
+      exerciseOrder: session.exerciseOrder,
+      exercises,
     }
   },
 })
@@ -810,6 +935,12 @@ export const startSession = mutation({
     const template = await ctx.db.get(args.templateId)
     if (!template) {
       throw new Error('Workout template not found')
+    }
+
+    // A workout in a phase the athlete hasn't unlocked can't be started, from
+    // any entry point (the calendar's move enforces the same rule)
+    if (!isPhaseUnlocked(userProgram, template.phase)) {
+      throw new Error(PHASE_LOCKED_MESSAGE)
     }
 
     // Starting a workout that's already done for where the athlete is now is

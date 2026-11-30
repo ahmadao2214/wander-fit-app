@@ -18,12 +18,26 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import type { ScheduleDay, WeekScheduleData } from '../../../lib/trainingScreens'
-import { DoneWord, IconControl, ListCard, MIN_TOUCH, ROW_PRESS, Segmented, TrainingScreen } from './TrainingParts'
+import {
+  MONTH_NO_FREE_DAY,
+  type ScheduleDay,
+  type WeekScheduleData,
+} from '../../../lib/trainingScreens'
+import {
+  DoneWord,
+  IconControl,
+  ListCard,
+  MIN_TOUCH,
+  ROW_PRESS,
+  Segmented,
+  TrainingScreen,
+} from './TrainingParts'
 
 /** The helper line, and the one shown while a workout is picked up. */
-export const WEEK_HELPER = 'Tap Move, then tap the day you want.'
-export const WEEK_MOVING_HELPER = 'Tap a free day to move this workout there.'
+export const WEEK_HELPER = 'Tap Move, then a free day this week.'
+export const WEEK_MOVING_HELPER = 'Tap a free day this week to move it.'
+/** While a workout is picked up and no day of the week from today on is free. */
+export const WEEK_NO_FREE_DAY = MONTH_NO_FREE_DAY
 
 export type ScheduleView = 'week' | 'month'
 
@@ -46,18 +60,20 @@ export function ScheduleTopBar({
 }) {
   return (
     <XStack items="center" justify="space-between" gap="$3">
+      {/* Back, not a screen title: the tab bar already says Program. */}
       <TextAction
-        label="Program board"
+        label="Back"
         accessibilityLabel="Back to Program board"
         onPress={onBack}
         testID={`${testID}-back`}
       />
-      <YStack width={168}>
+      <YStack minW={168} shrink={0}>
         <Segmented
           options={VIEW_OPTIONS}
           value={view}
           onChange={onChangeView}
           label="Schedule view"
+          fitContent
           testID={`${testID}-view`}
         />
       </YStack>
@@ -135,7 +151,12 @@ function DayRow({
 
   if (entry.kind === 'rest') {
     return (
-      <XStack gap="$2" testID={rowID} accessible accessibilityLabel={`${entry.day} ${entry.date}, Rest`}>
+      <XStack
+        gap="$2"
+        testID={rowID}
+        accessible
+        accessibilityLabel={`${entry.day} ${entry.date}, Rest`}
+      >
         <DayLabel day={entry.day} date={entry.date} isToday={false} />
         <YStack flex={1} minH={MIN_TOUCH} justify="center" gap="$2">
           <Supporting>Rest</Supporting>
@@ -218,7 +239,12 @@ function DayRow({
                 onPress={onOpen}
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${entry.name}`}
-                style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}
+                style={{
+                  minWidth: MIN_TOUCH,
+                  minHeight: MIN_TOUCH,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
                 <YStack aria-hidden pointerEvents="none">
                   <ChevronRight size={18} color={roles.words} />
@@ -256,6 +282,7 @@ function ProgramWeekScheduleInner({
   supporting,
   days,
   moving = false,
+  noFreeDay = false,
   onBack,
   onChangeView,
   onPreviousWeek,
@@ -289,9 +316,11 @@ function ProgramWeekScheduleInner({
         />
         <XStack items="center" justify="space-between" gap="$3">
           <Caption flex={1} testID={`${testID}-helper`}>
-            {moving ? WEEK_MOVING_HELPER : WEEK_HELPER}
+            {moving ? (noFreeDay ? WEEK_NO_FREE_DAY : WEEK_MOVING_HELPER) : WEEK_HELPER}
           </Caption>
-          {moving ? <TextAction label="Cancel" onPress={onCancelMove} testID={`${testID}-cancel-move`} /> : null}
+          {moving ? (
+            <TextAction label="Cancel" onPress={onCancelMove} testID={`${testID}-cancel-move`} />
+          ) : null}
         </XStack>
       </YStack>
 

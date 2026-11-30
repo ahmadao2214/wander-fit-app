@@ -1,9 +1,11 @@
 import React from 'react'
-import { Check } from '@tamagui/lucide-icons'
+import { Platform, Pressable } from 'react-native'
+import { Check, ChevronRight } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
+  MUTED_OPACITY,
   Overline,
   Supporting,
   SurfaceCard,
@@ -37,20 +39,56 @@ export const SAMPLE_HISTORY_WEEKS: readonly HistoryWeek[] = [
   {
     label: 'This week',
     sessions: [
-      { id: 's6', name: 'Lower Body Foundation', dateLabel: 'Wed, Nov 25', minutes: 45, phase: 'Build' },
+      {
+        id: 's6',
+        name: 'Lower Body Foundation',
+        dateLabel: 'Wed, Nov 25',
+        minutes: 45,
+        phase: 'Build',
+      },
       { id: 's5', name: 'Upper Push/Pull', dateLabel: 'Tue, Nov 24', minutes: 40, phase: 'Build' },
-      { id: 's4', name: 'Power & Conditioning', dateLabel: 'Mon, Nov 23', minutes: 35, phase: 'Build' },
+      {
+        id: 's4',
+        name: 'Power & Conditioning',
+        dateLabel: 'Mon, Nov 23',
+        minutes: 35,
+        phase: 'Build',
+      },
     ],
   },
   {
     label: 'Last week',
     sessions: [
-      { id: 's3', name: 'Lower Body Foundation', dateLabel: 'Sat, Nov 21', minutes: 44, phase: 'Build' },
-      { id: 's2', name: 'Power & Conditioning', dateLabel: 'Fri, Nov 20', minutes: 35, phase: 'Build' },
+      {
+        id: 's3',
+        name: 'Lower Body Foundation',
+        dateLabel: 'Sat, Nov 21',
+        minutes: 44,
+        phase: 'Build',
+      },
+      {
+        id: 's2',
+        name: 'Power & Conditioning',
+        dateLabel: 'Fri, Nov 20',
+        minutes: 35,
+        phase: 'Build',
+      },
       { id: 's1', name: 'Upper Push/Pull', dateLabel: 'Wed, Nov 18', minutes: 41, phase: 'Build' },
     ],
   },
 ]
+
+/**
+ * What VoiceOver reads for a row that opens: a finished session opens its
+ * review; a session not finished opens its workout, where Resume Workout or
+ * Start Workout picks it back up.
+ */
+export function sessionAccessibilityLabel(session: HistorySession): string {
+  const base = `${session.name}, ${session.dateLabel}.`
+  return session.status === 'not-finished'
+    ? `${base} Not finished. Open workout.`
+    : `${base} Open review.`
+}
 
 export function sessionMeta(session: HistorySession): string {
   const parts = [session.dateLabel]
@@ -71,7 +109,13 @@ export const SAMPLE_HISTORY_EDGE_WEEKS: readonly HistoryWeek[] = [
         minutes: 52,
         phase: 'Train',
       },
-      { id: 'e2', name: 'Upper Push/Pull', dateLabel: 'Tue, Nov 24', minutes: null, phase: 'Train' },
+      {
+        id: 'e2',
+        name: 'Upper Push/Pull',
+        dateLabel: 'Tue, Nov 24',
+        minutes: null,
+        phase: 'Train',
+      },
       {
         id: 'e1',
         name: 'Power & Conditioning',
@@ -83,9 +127,15 @@ export const SAMPLE_HISTORY_EDGE_WEEKS: readonly HistoryWeek[] = [
     ],
   },
   {
-    label: 'Week of Nov 9',
+    label: 'Week of Nov 8',
     sessions: [
-      { id: 'e0', name: 'Lower Body Foundation', dateLabel: 'Wed, Nov 11', minutes: 44, phase: 'Build' },
+      {
+        id: 'e0',
+        name: 'Lower Body Foundation',
+        dateLabel: 'Wed, Nov 11',
+        minutes: 44,
+        phase: 'Build',
+      },
     ],
   },
 ]
@@ -96,6 +146,11 @@ export interface HistoryScreenProps {
   weeks?: readonly HistoryWeek[]
   /** The line under the title. Defaults to a count of the rows. The app passes progress and weeks on plan. */
   summary?: string
+  /**
+   * A row was tapped: a finished session opens its review, one not finished
+   * opens its workout to pick it back up. Left out, the rows are plain text with no chevron.
+   */
+  onOpenSession?: (session: HistorySession) => void
   onSelectTab?: (tab: SystemTabId) => void
   /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
   hostTabBar?: boolean
@@ -106,18 +161,20 @@ function SessionRow({
   sport,
   scheme,
   session,
+  onOpen,
   testID,
 }: {
   sport: Sport | string
   scheme: Scheme
   session: HistorySession
+  onOpen?: (session: HistorySession) => void
   testID: string
 }) {
   const roles = useSystemRoles()
   const done = session.status !== 'not-finished'
-  return (
-    <SurfaceCard sport={sport} scheme={scheme} testID={testID}>
-      <XStack items="center" gap="$3">
+  const card = (
+    <SurfaceCard sport={sport} scheme={scheme} testID={onOpen ? `${testID}-card` : testID}>
+      <XStack items="center" gap="$3" pointerEvents={onOpen ? 'none' : 'auto'}>
         <YStack flex={1} shrink={1} gap="$1">
           <Body fontWeight="600" testID={`${testID}-name`}>
             {session.name}
@@ -137,20 +194,52 @@ function SessionRow({
             {done ? 'Done' : 'Not finished'}
           </Body>
         </XStack>
+        {/* The same trailing mark as every row that opens something (RecordRow). */}
+        {onOpen ? (
+          <YStack
+            testID={`${testID}-trail`}
+            opacity={MUTED_OPACITY}
+            shrink={0}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+          >
+            <ChevronRight size={16} color={roles.words} />
+          </YStack>
+        ) : null}
       </XStack>
     </SurfaceCard>
+  )
+
+  if (!onOpen) return card
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={() => onOpen(session)}
+      accessibilityRole="button"
+      accessibilityLabel={sessionAccessibilityLabel(session)}
+      style={({ pressed }) => ({
+        opacity: pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+      })}
+    >
+      {card}
+    </Pressable>
   )
 }
 
 /**
  * History (DESIGN.md: Instrument). Completed sessions grouped by week.
- * No play. Done is the word in the words colour, not a green chip.
+ * No play. Done is the word in the words colour, not a green chip. With
+ * `onOpenSession`, each row is a button with a trailing chevron.
  */
 export function HistoryScreen({
   sport,
   scheme,
   weeks = SAMPLE_HISTORY_WEEKS,
   summary,
+  onOpenSession,
   onSelectTab,
   hostTabBar = false,
   testID = 'history',
@@ -161,7 +250,6 @@ export function HistoryScreen({
     <RecordShell
       sport={sport}
       scheme={scheme}
-      title="History"
       supporting={summary ?? `${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
       activeTab="history"
       hostTabBar={hostTabBar}
@@ -178,6 +266,7 @@ export function HistoryScreen({
                 sport={sport}
                 scheme={scheme}
                 session={session}
+                onOpen={onOpenSession}
                 testID={`${testID}-session-${session.id}`}
               />
             ))}

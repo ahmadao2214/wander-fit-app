@@ -79,7 +79,7 @@ appId: com.offseason.asrafit
       - assertNotVisible:
           id: execute-set-1-done
       - tapOn:
-          id: execute-queue
+          id: execute-queue-tab
       - tapOn: "(?i)${FIRST_EXERCISE}"
 - assertVisible:
     id: execute-title

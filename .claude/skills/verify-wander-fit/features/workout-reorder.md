@@ -10,7 +10,7 @@ Regression for drag-to-reorder on Workout detail and the Execute queue drawer (i
 
 ## How to get to it (user POV)
 
-Open an unlocked, uncompleted workout on Workout detail, drag a lift's grip handle to reorder it, start the workout, log set 1, optionally reorder upcoming lifts in the Queue drawer, pause and restart, then resume from Today and confirm the order and logged set persisted.
+Open an unlocked, uncompleted workout on Workout detail, drag a lift's grip handle to reorder it, start the workout, log set 1, optionally reorder upcoming lifts in the Exercises drawer (the right-edge tab `execute-queue-tab`, the only way in), pause and restart, then resume from Today and confirm the order and logged set persisted.
 
 ## Driving it with Maestro
 

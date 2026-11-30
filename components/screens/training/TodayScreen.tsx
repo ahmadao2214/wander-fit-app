@@ -13,7 +13,6 @@ import {
   ActionButton,
   Body,
   Caption,
-  Display,
   Divider,
   Overline,
   Scorebug,
@@ -25,10 +24,15 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import { DoneWord, ListCard, MIN_TOUCH, ProgressSegments, TrainingScreen, ROW_PRESS } from './TrainingParts'
-
-/** Lifts listed in full on the card; the rest go on the "+N more" line. */
-const PREVIEW_LIFTS = 2
+import {
+  DoneWord,
+  ListCard,
+  MIN_TOUCH,
+  ProgressSegments,
+  TrainingScreen,
+  ROW_PRESS,
+} from './TrainingParts'
+import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
   sport?: Sport | string
@@ -42,8 +46,28 @@ export interface TodayScreenProps {
   upNext: UpNextData | null
   /** A finished phase waiting on the check-in. */
   checkIn?: CheckInData | null
+  /** Start Workout is starting the session: the button shows it and takes no second press. */
+  starting?: boolean
+  /**
+   * Whether today's workout is already done, or its phase open, is still
+   * loading: Start Workout waits (disabled) so it can't start a redo or a
+   * locked workout.
+   */
+  startPending?: boolean
+  /**
+   * Today's workout is in a locked phase: the card reads only. This reason
+   * (the workout detail's notice) takes Start Workout's place, and the one
+   * button opens the workout to preview it.
+   */
+  locked?: { text: string; actionLabel?: string } | null
+  /** The warm-up, opened over Today from the card's warm-up row. Reading only. */
+  warmupSheet?: { open: boolean; data: WarmupSheetData | null; onClose?: () => void } | null
+  /** Start Workout: starts the session and opens it. */
   onStartWorkout?: () => void
+  /** The card's title row, and View Workout once done: the workout detail. */
   onOpenWorkout?: () => void
+  /** The warm-up row on the card: opens the warm-up sheet. */
+  onOpenWarmup?: () => void
   onOpenProgram?: () => void
   onOpenUpNext?: () => void
   onOpenCheckIn?: () => void
@@ -53,7 +77,10 @@ export interface TodayScreenProps {
   testID?: string
 }
 
-/** Header shared by Today and Today paused: the Display, the date, and the scorebug. */
+/**
+ * Header shared by Today and Today paused: the date and the scorebug. No
+ * screen title; the tab bar already says Today.
+ */
 export function TodayHeader({
   sport,
   scheme,
@@ -73,8 +100,7 @@ export function TodayHeader({
     // One id on both Today screens: the Maestro flows wait for it, paused or not.
     <YStack gap="$3" testID="today-heading">
       <YStack gap="$0.5">
-        <Display testID={`${testID}-title`}>Today</Display>
-        <Supporting testID={`${testID}-date`}>{dateLabel}</Supporting>
+        <Overline testID={`${testID}-date`}>{dateLabel}</Overline>
       </YStack>
       {scorebug ? (
         <Scorebug
@@ -84,7 +110,6 @@ export function TodayHeader({
           phase={scorebug.phase}
           phaseStep={scorebug.phaseStep}
           phaseOf={scorebug.phaseOf}
-          season={scorebug.season}
           surface="instrument"
           onPress={onOpenProgram}
           testID={`${testID}-scorebug`}
@@ -98,26 +123,35 @@ function WorkoutCard({
   sport,
   scheme,
   workout,
+  starting,
+  startPending,
+  locked,
   onStartWorkout,
   onOpenWorkout,
+  onOpenWarmup,
+  onOpenCheckIn,
   testID,
 }: {
   sport: Sport | string
   scheme: Scheme
   workout: TodayWorkoutData
+  starting: boolean
+  startPending: boolean
+  locked: { text: string; actionLabel?: string } | null
   onStartWorkout?: () => void
   onOpenWorkout?: () => void
+  onOpenWarmup?: () => void
+  onOpenCheckIn?: () => void
   testID: string
 }) {
   const roles = useSystemRoles()
-  const preview = workout.lifts.slice(0, PREVIEW_LIFTS)
-  const rest = workout.lifts.slice(PREVIEW_LIFTS)
 
   return (
     <ListCard testID={`${testID}-workout-card`}>
       <YStack p="$4" gap="$3">
         <Pressable
-          onPress={onOpenWorkout}
+          onPress={starting ? undefined : onOpenWorkout}
+          testID={`${testID}-open-workout`}
           accessibilityRole="button"
           accessibilityLabel={`${workout.name}, ${workout.weekLabel}${workout.done ? ', Done' : ''}. Open workout.`}
           style={{ ...ROW_PRESS, minHeight: MIN_TOUCH }}
@@ -157,26 +191,45 @@ function WorkoutCard({
           </YStack>
         </XStack>
 
-        {preview.length > 0 ? (
+        {workout.warmup && onOpenWarmup ? (
           <>
             <Divider sport={sport} scheme={scheme} />
-            <YStack gap="$1.5">
-              {preview.map((lift) => (
-                <XStack key={lift.id} justify="space-between" gap="$3">
-                  <Body flex={1}>{lift.name}</Body>
-                  <Body numeric>{lift.prescription}</Body>
-                </XStack>
-              ))}
-              {rest.length > 0 ? (
-                <Caption testID={`${testID}-more`}>
-                  {`+${rest.length} more · ${rest.map((lift) => lift.shortName).join(', ')}`}
-                </Caption>
-              ) : null}
-            </YStack>
+            <Pressable
+              onPress={starting ? undefined : onOpenWarmup}
+              testID={`${testID}-warmup`}
+              accessibilityRole="button"
+              accessibilityLabel={`Warm-up, ${workout.warmup.replace(/ · /g, ', ')}. Open warm-up.`}
+              style={{ ...ROW_PRESS, minHeight: MIN_TOUCH, justifyContent: 'center' }}
+            >
+              <XStack items="center" gap="$3" pointerEvents="none">
+                <Body flex={1} fontWeight="600">
+                  Warm-up
+                </Body>
+                <Supporting numeric>{workout.warmup}</Supporting>
+                <YStack aria-hidden>
+                  <ChevronRight size={18} color={roles.words} />
+                </YStack>
+              </XStack>
+            </Pressable>
           </>
         ) : null}
 
-        {workout.done ? (
+        {!workout.done && locked ? (
+          <YStack gap="$1" testID={`${testID}-locked`}>
+            <Body testID={`${testID}-locked-text`}>{locked.text}</Body>
+            {locked.actionLabel && onOpenCheckIn ? (
+              <XStack>
+                <TextAction
+                  label={locked.actionLabel}
+                  onPress={onOpenCheckIn}
+                  testID={`${testID}-locked-action`}
+                />
+              </XStack>
+            ) : null}
+          </YStack>
+        ) : null}
+
+        {workout.done || locked ? (
           <ActionButton
             label="View Workout"
             onPress={onOpenWorkout}
@@ -188,6 +241,9 @@ function WorkoutCard({
           <ActionButton
             label="Start Workout"
             onPress={onStartWorkout}
+            loading={starting}
+            loadingLabel="Starting…"
+            disabled={startPending}
             sport={sport}
             scheme={scheme}
             testID={`${testID}-primary`}
@@ -206,16 +262,23 @@ function TodayInner({
   workout,
   upNext,
   checkIn,
+  starting = false,
+  startPending = false,
+  locked = null,
   onStartWorkout,
   onOpenWorkout,
+  onOpenWarmup,
   onOpenProgram,
   onOpenUpNext,
   onOpenCheckIn,
   onGetStarted,
   onSelectTab,
+  hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<TodayScreenProps, 'sport' | 'scheme' | 'testID'>> &
-  Omit<TodayScreenProps, 'sport' | 'scheme' | 'testID'>) {
+  Omit<TodayScreenProps, 'sport' | 'scheme' | 'testID' | 'warmupSheet'> & {
+    hiddenFromAccessibility?: boolean
+  }) {
   const roles = useSystemRoles()
 
   return (
@@ -225,6 +288,7 @@ function TodayInner({
       ground="instrument"
       activeTab="today"
       onSelectTab={onSelectTab}
+      hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
     >
       <TodayHeader
@@ -259,7 +323,11 @@ function TodayInner({
           <YStack px="$4" pt="$3" pb="$1" gap="$0.5">
             <Body fontWeight="600">{`Your ${checkIn.phase} block is over`}</Body>
             <Supporting>{"Check in to choose what's next"}</Supporting>
-            <TextAction label="Check in" onPress={onOpenCheckIn} testID={`${testID}-check-in-action`} />
+            <TextAction
+              label="Check in"
+              onPress={onOpenCheckIn}
+              testID={`${testID}-check-in-action`}
+            />
           </YStack>
         </ListCard>
       ) : null}
@@ -269,8 +337,13 @@ function TodayInner({
           sport={sport}
           scheme={scheme}
           workout={workout}
+          starting={starting}
+          startPending={startPending}
+          locked={locked}
           onStartWorkout={onStartWorkout}
           onOpenWorkout={onOpenWorkout}
+          onOpenWarmup={onOpenWarmup}
+          onOpenCheckIn={onOpenCheckIn}
           testID={testID}
         />
       ) : null}
@@ -321,17 +394,38 @@ function TodayInner({
 
 /**
  * Today (Instrument). No play. The scorebug, today's session, and the one
- * filled button: Start Workout.
+ * filled button: Start Workout. The card names the workout and how long it
+ * runs; its lifts are one tap away on the title row. The warm-up row opens
+ * the warm-up in a sheet over Today.
  */
 export function TodayScreen({
   sport = DEFAULT_SPORT,
   scheme = 'chalkboard',
   testID = 'today',
+  warmupSheet,
   ...rest
 }: TodayScreenProps) {
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
-      <TodayInner sport={sport} scheme={scheme} testID={testID} {...rest} />
+      <YStack flex={1}>
+        <TodayInner
+          sport={sport}
+          scheme={scheme}
+          testID={testID}
+          hiddenFromAccessibility={Boolean(warmupSheet?.open)}
+          {...rest}
+        />
+        {warmupSheet ? (
+          <WarmupSheet
+            sport={sport}
+            scheme={scheme}
+            open={warmupSheet.open}
+            data={warmupSheet.data}
+            onClose={warmupSheet.onClose}
+            testID={`${testID}-warmup-sheet`}
+          />
+        ) : null}
+      </YStack>
     </SystemThemeProvider>
   )
 }

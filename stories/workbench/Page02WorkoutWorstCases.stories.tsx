@@ -79,7 +79,27 @@ function ExerciseDetailWorstStory() {
 }
 function ExecuteNoWeightStory() {
   const { sport, scheme } = useFrame()
-  return <ExecuteScreen sport={sport} scheme={scheme} data={workout.EXECUTE_NO_WEIGHT} />
+  return (
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.EXECUTE_NO_WEIGHT}
+      clock={workout.EXECUTE_CLOCK_PAST_HOUR}
+    />
+  )
+}
+function ExecuteBodyweightStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.EXECUTE_BODYWEIGHT}
+      onEditLoad={() => {}}
+      onEditSet={() => {}}
+      onOpenQueue={() => {}}
+    />
+  )
 }
 function ExecuteOneSetStory() {
   const { sport, scheme } = useFrame()
@@ -146,7 +166,10 @@ export const WorkoutDetailLocked: Story = {
   render: () => <WorkoutDetailLockedStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Complete your check-in to unlock Sharpen workouts.'])
+    assertCopy(canvasElement, [
+      workout.LONGEST_NAME,
+      'Complete your check-in to unlock Sharpen workouts.',
+    ])
     // Nothing to start, so no filled button
     expect(canvas.queryByTestId('workout-detail-primary')).toBeNull()
     assertNoForbiddenCopy(canvasElement)
@@ -175,7 +198,9 @@ export const ExerciseDetailLongestName: Story = {
   render: () => <ExerciseDetailWorstStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('3 × 8-10')
+    await expect(canvas.getByTestId('exercise-detail-prescription-value')).toHaveTextContent(
+      '3 × 8-10'
+    )
     assertNoBoard(canvasElement)
   },
 }
@@ -184,8 +209,25 @@ export const ExecuteNoWeight: Story = {
   render: () => <ExecuteNoWeightStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Set 1 of 3', 'load · tap to add', 'Log Set'])
-    await expect(canvas.getByTestId('execute-load-value')).toHaveTextContent('—')
+    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Set 1 of 3', 'Add load', 'Log Set'])
+    await expect(canvas.getByTestId('execute-load-label')).toHaveTextContent('Load')
+    // Past an hour the clock reads h:mm:ss, the widest the header gets
+    await expect(canvas.getByTestId('execute-clock')).toHaveTextContent('1:02:09')
+    await expect(canvas.getByLabelText('Workout time 1 hour 2 minutes')).toBeVisible()
+    assertNoBoard(canvasElement)
+  },
+}
+
+/** A bodyweight lift with no load: "+ Add load" over "Bodyweight", the exercise tab on the edge. */
+export const ExecuteBodyweight: Story = {
+  render: () => <ExecuteBodyweightStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Copenhagen Plank', 'Add load', 'Bodyweight', '3/3'])
+    await expect(canvas.getByRole('button', { name: 'Add load, bodyweight' })).toBeTruthy()
+    await expect(
+      canvas.getByRole('button', { name: 'Exercises, 3 of 3. Open list to reorder.' })
+    ).toBeTruthy()
     assertNoBoard(canvasElement)
   },
 }
@@ -213,7 +255,12 @@ export const ExecuteLastLiftDone: Story = {
   play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
-    assertCopy(canvasElement, ['Copenhagen Plank', 'All 2 sets logged', 'Bodyweight', 'Finish Workout'])
+    assertCopy(canvasElement, [
+      'Copenhagen Plank',
+      'All 2 sets logged',
+      'Bodyweight',
+      'Finish Workout',
+    ])
     assertNeutralPrimaryCta(canvas.getByTestId('execute-primary'), sport, scheme)
     assertNoBoard(canvasElement)
   },
@@ -223,8 +270,13 @@ export const ExecuteExerciseQueueDrawerLongestName: Story = {
   render: () => <ExecuteQueueWorstStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const drawer = canvas.getByRole('dialog', { name: 'Workout queue' })
-    assertCopy(drawer, ['0 of 3 done', workout.LONGEST_NAME, 'Current · Set 3 of 3 · 3 × 8-10', 'Tap to jump'])
+    const drawer = canvas.getByRole('dialog', { name: 'Exercises' })
+    assertCopy(drawer, [
+      '0 of 3 done',
+      workout.LONGEST_NAME,
+      'Current · Set 3 of 3 · 3 × 8-10',
+      'Tap to jump',
+    ])
     assertNoBoard(canvasElement)
   },
 }
@@ -233,7 +285,9 @@ export const SetEditNoWeight: Story = {
   render: () => <SetEditNoWeightStory />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(page.getByTestId('set-edit-load-value')).toHaveValue('0'), { timeout: 3000 })
+    await waitFor(() => expect(page.getByTestId('set-edit-load-value')).toHaveValue('0'), {
+      timeout: 3000,
+    })
     expect(page.getByTestId('set-edit-load-decrement')).toHaveAttribute('aria-disabled', 'true')
     assertNoBoard(canvasElement.ownerDocument.body)
   },
@@ -242,7 +296,13 @@ export const SetEditNoWeight: Story = {
 export const FinishStripPartial: Story = {
   render: () => <FinishStripPartialStory />,
   play: async ({ canvasElement }) => {
-    assertCopy(canvasElement, ['Session complete', '4 of 6 planned sets logged.', 'Not logged', '50 lb', 'top set'])
+    assertCopy(canvasElement, [
+      'Session complete',
+      '4 of 6 planned sets logged.',
+      'Not logged',
+      '50 lb',
+      'top set',
+    ])
     assertNoForbiddenCopy(canvasElement)
   },
 }
