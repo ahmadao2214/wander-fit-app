@@ -272,6 +272,27 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.getByTestId('today-up-next')).toBeTruthy()
   })
 
+  it('shows the next session once on a rest day: on the board, where a tap opens it, and not again in the list', () => {
+    const onOpenUpNext = jest.fn()
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} onOpenUpNext={onOpenUpNext} />, { wrapper })
+    const next = TODAY_REST_DAY.upcoming?.[0] ?? TODAY_REST_DAY.upNext!
+    // On the board: the ticker names it and is the button
+    const ticker = rendered.getByTestId('today-up-next')
+    expect(within(rendered.getByTestId('today-rest')).getByText(next.name)).toBeTruthy()
+    expect(ticker.props.accessibilityRole).toBe('button')
+    fireEvent.press(ticker)
+    expect(onOpenUpNext).toHaveBeenCalledWith(next.templateId)
+    // Named once on the whole screen
+    expect(rendered.getAllByText(next.name)).toHaveLength(1)
+    // The list under the board starts at the session after it
+    if ((TODAY_REST_DAY.upcoming?.length ?? 0) > 1) {
+      expect(rendered.getByText('After that')).toBeTruthy()
+      expect(rendered.getByTestId('today-up-next-2')).toBeTruthy()
+    } else {
+      expect(rendered.queryByTestId('today-schedule')).toBeNull()
+    }
+  })
+
   it('keeps a rest day with nothing ahead calm', () => {
     const rendered = render(<TodayScreen {...TODAY_REST_DAY} upNext={null} upcoming={[]} />, { wrapper })
     expect(rendered.getByText('Off day')).toBeTruthy()

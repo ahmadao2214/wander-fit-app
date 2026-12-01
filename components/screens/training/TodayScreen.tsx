@@ -286,8 +286,22 @@ function TodayInner({
       <Scoreboard
         status="off"
         title="Rest day"
+        note="No session today. Recover and come back for the next one."
         cells={offDayCells(schedule[0], testID)}
-        ticker={{ key: 'Today', text: 'No session today. Recover and come back for the next one.' }}
+        // The next session sits on the board and opens its workout; the list
+        // under the board then starts at the session after it.
+        ticker={
+          schedule[0]
+            ? {
+                key: 'Next',
+                text: schedule[0].name,
+                sub: schedule[0].meta.split(' · ').find((part) => /\bmin\b/.test(part)) ?? null,
+                testID: `${testID}-up-next`,
+                onPress: () => onOpenUpNext?.(schedule[0].templateId),
+                accessibilityLabel: `Up next: ${schedule[0].dayName} ${schedule[0].date}, ${schedule[0].name}, ${schedule[0].meta}`,
+              }
+            : null
+        }
         cue={status}
         testID={`${testID}-rest`}
         idPrefix={testID}
@@ -320,7 +334,14 @@ function TodayInner({
       {/* The one action is there from the first frame: only the board makes an entrance. */}
       {action}
 
-      {scorebug ? <ScheduleRows upcoming={schedule} onOpen={onOpenUpNext} idPrefix={testID} /> : null}
+      {scorebug ? (
+        <ScheduleRows
+          upcoming={schedule}
+          onOpen={onOpenUpNext}
+          idPrefix={testID}
+          shownOnBoard={status === 'off' ? 1 : 0}
+        />
+      ) : null}
     </TrainingScreen>
   )
 }

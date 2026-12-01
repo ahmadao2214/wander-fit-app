@@ -270,7 +270,15 @@ export interface ScoreboardProps {
   titleAccessory?: ReactNode
   cells: readonly ReadoutCell[]
   /** One key and one line; `sub` is a quiet second line (a lift's load), so a number never wraps away from its unit. */
-  ticker?: { key: string; text: string; sub?: string | null; testID?: string } | null
+  ticker?: {
+    key: string
+    text: string
+    sub?: string | null
+    testID?: string
+    /** Makes the ticker a button (the rest day's next session opens its workout). */
+    onPress?: () => void
+    accessibilityLabel?: string
+  } | null
   /** PRE-GAME's warm-up row: "~10 min · 15 exercises", opening the warm-up sheet. */
   warmup?: { summary: string; onPress?: () => void } | null
   /** Text under the readouts when there are none (no plan yet). */
@@ -388,21 +396,53 @@ export function Scoreboard({
           </XStack>
         ) : null}
 
-        {ticker ? (
-          <XStack px="$4" py="$2.5" minH={48} gap="$3" items="center" borderTopWidth={1} borderColor={hairline}>
-            <Overline minW={64}>{ticker.key}</Overline>
-            <YStack flex={1}>
-              <Body fontWeight="600" testID={ticker.testID}>
-                {ticker.text}
-              </Body>
-              {ticker.sub ? (
-                <Supporting numeric testID={ticker.testID ? `${ticker.testID}-load` : undefined}>
-                  {ticker.sub}
-                </Supporting>
-              ) : null}
-            </YStack>
-          </XStack>
-        ) : null}
+        {ticker
+          ? (() => {
+              const pressable = Boolean(ticker.onPress)
+              const row = (
+                <XStack
+                  px="$4"
+                  py="$2.5"
+                  minH={48}
+                  gap="$3"
+                  items="center"
+                  borderTopWidth={1}
+                  borderColor={hairline}
+                  pointerEvents={pressable ? 'none' : 'auto'}
+                >
+                  <Overline minW={64}>{ticker.key}</Overline>
+                  <YStack flex={1}>
+                    <Body fontWeight="600" testID={pressable ? undefined : ticker.testID}>
+                      {ticker.text}
+                    </Body>
+                    {ticker.sub ? (
+                      <Supporting numeric testID={ticker.testID ? `${ticker.testID}-load` : undefined}>
+                        {ticker.sub}
+                      </Supporting>
+                    ) : null}
+                  </YStack>
+                  {pressable ? (
+                    <YStack aria-hidden>
+                      <ChevronRight size={20} color={roles.words} />
+                    </YStack>
+                  ) : null}
+                </XStack>
+              )
+              return pressable ? (
+                <Pressable
+                  onPress={ticker.onPress}
+                  testID={ticker.testID}
+                  accessibilityRole="button"
+                  accessibilityLabel={ticker.accessibilityLabel ?? `${ticker.key}: ${ticker.text}`}
+                  style={ROW_PRESS}
+                >
+                  {row}
+                </Pressable>
+              ) : (
+                row
+              )
+            })()
+          : null}
 
         {warmup ? (
           <Pressable
@@ -434,21 +474,30 @@ export function Scoreboard({
 
 /** The next sessions after today, at most two: "Up next", then the one after. */
 export function ScheduleRows({
-  upcoming,
+  upcoming: all,
   onOpen,
   idPrefix,
+  shownOnBoard = 0,
 }: {
   upcoming: readonly UpNextData[]
   onOpen?: (templateId?: string) => void
   idPrefix: string
+  /**
+   * How many sessions the board above already shows. On a rest day the board
+   * carries the next session, so the list starts at the one after it.
+   */
+  shownOnBoard?: number
 }) {
   const roles = useSystemRoles()
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
+  const upcoming = all.slice(shownOnBoard)
   if (upcoming.length === 0) return null
   return (
     <YStack testID={`${idPrefix}-schedule`}>
-      <Overline pb="$1">Up next</Overline>
-      {upcoming.map((u, i) => (
+      <Overline pb="$1">{shownOnBoard > 0 ? 'After that' : 'Up next'}</Overline>
+      {upcoming.map((u, at) => {
+        const i = at + shownOnBoard
+        return (
         <Pressable
           key={`${u.dayShort}-${u.date}`}
           onPress={() => onOpen?.(u.templateId)}
@@ -473,7 +522,8 @@ export function ScheduleRows({
             </YStack>
           </XStack>
         </Pressable>
-      ))}
+        )
+      })}
     </YStack>
   )
 }

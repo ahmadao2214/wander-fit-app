@@ -118,7 +118,7 @@ The board's face is `boardSurface` with one 1px hairline in the words at 0.72 an
 | Session running | LIVE (filled) | the workout | Clock (ticking) · Exercise 3/5 | Now · the next lift | Resume Workout, Discard workout (asks first) |
 | Session paused | PAUSED | the workout | Clock (still) · Exercise 3/5 | Next · the next lift | Resume Workout, Discard workout (asks first) |
 | Done today | FINAL | the workout, and Done | Time · Exercises 5/5 | none | View Workout, then Up next |
-| Rest day | OFF DAY | Rest day | Next · FRI 27 · Exercises | Today · “No session today. Recover and come back for the next one.” | Up next |
+| Rest day | OFF DAY | Rest day, with “No session today. Recover and come back for the next one.” under it | Next · FRI 27 · Exercises | Next · the next session's name and minutes; the ticker is a button that opens it | After that: the session after it. The next session is on the board, so the list doesn't repeat it. |
 | Locked phase | PREVIEW | the workout | Exercises · Minutes | Locked · the reason | View Workout, the check-in as text |
 | No program | NO PLAN YET | Complete your setup | none | none (one line under the title) | Get Started |
 

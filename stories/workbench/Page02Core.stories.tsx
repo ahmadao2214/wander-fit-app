@@ -649,9 +649,12 @@ export const TodayRestDay: Story = {
       'Today',
       'Thursday, Nov 26',
       'Rest day',
-      'Up next',
+      // The next session sits on the board; the list starts at the one after it
       'Upper Push/Pull',
+      'After that',
     ])
+    expect(canvasElement.textContent).not.toContain('Up next')
+    expect(canvasElement.textContent?.split('Upper Push/Pull')).toHaveLength(2)
     expect(canvas.queryByTestId('today-primary')).toBeNull()
     assertNoForbiddenCopy(canvasElement)
   },
