@@ -1,13 +1,13 @@
 import React from 'react'
-import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Dimensions, Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { SAMPLE_MAXES } from '../maxes'
+import { SAMPLE_MAXES, maxTilesFit } from '../maxes'
 import { MaxSheet } from '../MaxSheet'
-import { ProfileScreen } from '../ProfileScreen'
-import { SettingsScreen } from '../SettingsScreen'
+import { ProfileScreen, SAMPLE_UNSET_MAXES } from '../ProfileScreen'
+import { ADDRESS_HINT, SettingsScreen } from '../SettingsScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen, workingLoad } from '../UnderstandingNumbersScreen'
 
@@ -67,6 +67,93 @@ describe('ProfileScreen', () => {
     expect(rendered.queryByTestId('profile-email-value')).toBeNull()
     fireEvent.press(rendered.getByTestId('profile-email'))
     expect(rendered.getByTestId('profile-email-value')).toBeTruthy()
+  })
+
+  /** Renders at a phone width and text size (React Native's Jest setup reports a font scale of 2). */
+  function atSize<T>(fontScale: number, width: number, body: () => T): T {
+    const dims = jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 874, scale: 3, fontScale })
+    try {
+      return body()
+    } finally {
+      dims.mockRestore()
+    }
+  }
+
+  it('keeps three max tiles across at the default text size, and lists them one per row at large sizes', () => {
+    const layout = (fontScale: number, width: number) =>
+      atSize(fontScale, width, () => {
+        const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" maxes={SAMPLE_UNSET_MAXES} />, {
+          wrapper: AllTheProviders,
+        })
+        return rendered.queryByTestId('profile-maxes-tiles') ? 'tiles' : 'rows'
+      })
+    expect(layout(1, 402)).toBe('tiles')
+    expect(layout(1, 375)).toBe('tiles')
+    expect(layout(1.35, 402)).toBe('rows')
+    expect(layout(3.1, 402)).toBe('rows')
+  })
+
+  it('never splits "+ Add max" or a value from its unit: each stays one unbroken group', () => {
+    atSize(3.1, 375, () => {
+      const rendered = render(
+        <ProfileScreen
+          sport="soccer"
+          scheme="chalkboard"
+          maxes={[
+            { slug: 'back_squat', name: 'Back squat', value: 1995 },
+            { slug: 'bench_press', name: 'Bench press', value: null },
+            { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235 },
+          ]}
+        />,
+        { wrapper: AllTheProviders },
+      )
+      expect(rendered.getByTestId('profile-maxes-rows')).toBeTruthy()
+      // The value and "lb" sit in a row that never shrinks, so the number can't break across lines
+      const value = rendered.getByTestId('profile-max-back_squat-value')
+      expect(value.props.children).toBe('1995')
+      expect(flatStyle(value.parent?.parent as never).flexShrink ?? 0).toBe(0)
+      const add = rendered.getByTestId('profile-max-bench_press-value')
+      expect(add.props.children).toBe('Add max')
+      // The lift name takes the rest of the row and wraps by word; it is never clipped to two lines here
+      expect(rendered.getByTestId('profile-max-trap_bar_deadlift-label').props.numberOfLines).toBeUndefined()
+      // Each row still opens the Max sheet, and says what it holds
+      expect(rendered.getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe('Add Bench press max')
+    })
+  })
+
+  it('lists the maxes one per row when a lift name would not fit a tile, even at the default size', () => {
+    expect(
+      maxTilesFit([{ name: 'Single-arm landmine Romanian deadlift variation', value: 100 }], {
+        innerWidth: 368,
+        fontScale: 1,
+      }),
+    ).toBe(false)
+    expect(maxTilesFit([{ name: 'Supercalifragilisticexpialidocious', value: 100 }], { innerWidth: 368, fontScale: 1 })).toBe(
+      false,
+    )
+    // A long value at the default size: "1999.5 lb" doesn't fit a third of the card
+    expect(maxTilesFit([{ name: 'Back squat', value: 1999.5 }], { innerWidth: 368, fontScale: 1 })).toBe(false)
+    expect(maxTilesFit(SAMPLE_MAXES, { innerWidth: 341, fontScale: 1 })).toBe(true)
+  })
+
+  it('lets a fact row put its value under its label when they do not fit on one line, instead of squeezing the label', () => {
+    const rendered = render(
+      <ProfileScreen
+        sport="soccer"
+        scheme="chalkboard"
+        profile={{ name: 'Jordan', category: 'Explosive power and change of direction', experience: 'More than ten years' }}
+      />,
+      { wrapper: AllTheProviders },
+    )
+    const sides = flatStyle(rendered.getByTestId('profile-category-sides'))
+    expect(sides.flexWrap).toBe('wrap')
+    // The label can take the whole width, so it wraps by word, never mid-word
+    const value = rendered.getByTestId('profile-category-value')
+    expect(value.props.numberOfLines).toBeUndefined()
+    expect(flatStyle(value).flexShrink).toBe(1)
+    expect(flatStyle(value).textAlign).toBe('left')
+    // The icon and the row's other end never shrink
+    expect(flatStyle(rendered.getByTestId('profile-category-icon', { hidden: true })).flexShrink).toBe(0)
   })
 
   it('centres a row icon on the row, like the chevron at its other end', () => {
@@ -402,14 +489,12 @@ describe('SettingsScreen', () => {
   })
 
   it('works with any assistant: no Claude-only steps, the address, and a setup prompt to copy', () => {
-    const onCopyAddress = jest.fn()
     const onCopyPrompt = jest.fn()
     const rendered = render(
       <SettingsScreen
         sport="basketball"
         scheme="chalkboard"
         connectorAddress="https://happy-otter-123.convex.site/mcp"
-        onCopyAddress={onCopyAddress}
         onCopyPrompt={onCopyPrompt}
         promptStatus=""
       />,
@@ -422,10 +507,25 @@ describe('SettingsScreen', () => {
     expect(rendered.getByTestId('settings-copy-prompt-icon', { hidden: true })).toBeTruthy()
     expect(rendered.getByTestId('settings-copy-prompt-status')).toBeTruthy()
 
-    fireEvent.press(rendered.getByTestId('settings-copy'))
-    expect(onCopyAddress).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByLabelText('Copy setup prompt'))
     expect(onCopyPrompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('has one copy action in the connector card: the address is selectable text, the prompt is the action', () => {
+    const rendered = render(
+      <SettingsScreen sport="basketball" scheme="chalkboard" connectorAddress="https://happy-otter-123.convex.site/mcp" />,
+      { wrapper: AllTheProviders },
+    )
+    const address = rendered.getByTestId('settings-address')
+    // React Native's Text reads userSelect from the style as `selectable`
+    expect(flatStyle(address).userSelect).toBe('text')
+    // The hint says how to copy it by hand, in plain words
+    expect(rendered.getByTestId('settings-address-hint').props.children).toBe(ADDRESS_HINT)
+    expect(rendered.queryByTestId('settings-copy')).toBeNull()
+    const actions = rendered
+      .getByTestId('settings-connector')
+      .findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
+    expect(actions.map((node) => node.props.testID)).toEqual(['settings-copy-prompt'])
   })
 
   it('says the build has no address, and offers nothing to copy, when there is none', () => {

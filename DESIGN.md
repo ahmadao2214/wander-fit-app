@@ -49,6 +49,29 @@ Sizes are `TYPE_SCALE` in `lib/typeScale.ts`, in points:
 
 Numbers the athlete counts (the scorebug, a load, reps, a set index) use tabular figures. In code that is `numeric` in `components/Typography.tsx` (`fontVariant: ['tabular-nums']`).
 
+## Text size
+
+Text follows the phone's text size, up to a cap per role. The caps are `MAX_FONT_SCALE` in `lib/typeScale.ts`, and every system type component (`components/system/Typography.tsx`), button and text-action label, tab label, sheet title and text input carries its cap as `maxFontSizeMultiplier` by default.
+
+| Role | Cap | At the cap |
+|---|---|---|
+| Body, Supporting, Caption, text inputs | 1.5 | Body 24pt |
+| Title, Section, a sheet's title | 1.35 | Title 32pt |
+| Button and text-action labels | 1.35 | 22pt |
+| Display, Overline | 1.25 | Display 35pt |
+| Tab labels | 1.15 | 14pt |
+| Execute's reps and load, the Today board's workout name | 1.6 | Title 38pt, Display 45pt |
+
+Why a cap: iOS's accessibility sizes run from 1.79 to 3.57 times. Uncapped, a 375pt phone cannot hold a lift name or a label at those sizes, and words break letter by letter (“anonym / ous”, “Ad / d / m”). Running text grows the most because it carries the meaning; titles and labels sit in fixed rows and are already large.
+
+What the caps mean, plainly. The standard sizes go up to 1.35 (xL 1.12, xxL 1.24, xxxL 1.35). Body, Supporting, Caption, headings and button labels follow all of them. Display and Overline stop just short of the largest standard size, and tab labels at the second largest. No role follows the accessibility sizes: someone on one gets text 1.5 times the default (1.6 on the workout's numbers), not their full setting. This is a deliberate limit, not full Dynamic Type support. Long reading text that wraps freely (Training Science, a sheet's body copy) could take a higher cap than a row label; that is not done yet.
+
+Shrink-to-fit labels (a tab label, a filled button's label) stop at 0.8 and 0.7 of their size on iOS. Android has no such floor in this React Native version (it reads `minimumFontSize`, which is not set), so a much longer label there would keep shrinking; today's labels fit.
+
+The rule: at the capped size, no word breaks mid-word. A layout that can't hold its words changes shape instead of shrinking or clipping them. A label and its value that no longer fit on one line put the value under the label (`RecordRow`). Profile's three max tiles become one row per lift. A value and its unit, and “+ Add max”, never split. The only things that may shrink to fit are a tab label and a filled button's label, which stay on one line. A single token longer than its line (an address, a very long name) wraps inside its container. Truncation is allowed only where the whole string can still be read (the email row: tap to see all of it).
+
+A caller passes its own `maxFontSizeMultiplier` only with a reason in a comment. Storybook can't simulate the phone's text size: wrap a story in `TextScalePreview` (`components/system/textScale.tsx`) to draw the system type at `min(scale, cap)`.
+
 ## Which screen
 
 A board screen answers yes to “is the athlete looking at the play?” Its ground is `boardSurface`. The parametric board renderer is `SportBoard` (`components/board/SportBoard.tsx` + `lib/sportBoards/`), built on the basketball play route grammar in `renderOriginalPlay` from `lib/originalPlay.ts`. The stroke is `marker` at width 2.8. The athlete’s mark is a plain dot filled with `marker` and no number.

@@ -1,5 +1,6 @@
+import { TYPE_SCALE } from '../../../lib/typeScale'
 import React, { type ReactNode } from 'react'
-import { Text } from 'react-native'
+import { Platform, Text } from 'react-native'
 import {
   ChartNoAxesColumn,
   Clipboard,
@@ -27,6 +28,10 @@ export const CONNECTOR_STEPS = [
   'Ask “What’s my workout today?” A change to a day waits for you to accept it.',
 ] as const
 
+/** How to copy the address by hand: a long press on a phone, a selection on the web. */
+export const ADDRESS_HINT =
+  Platform.OS === 'web' ? 'Select the address to copy it.' : 'Touch and hold the address to copy it.'
+
 export const ANALYTICS_ON_COPY = 'Helps us make workouts better. Never includes your name or email.'
 export const ANALYTICS_OFF_COPY = "Off. AsraFit doesn't send usage data from this account."
 const REPLAY_COPY =
@@ -46,12 +51,6 @@ export interface SettingsScreenProps {
    * URL; `null` says the build has none. Defaults to a sample for stories.
    */
   connectorAddress?: string | null
-  /** The address action: "Copy" (web), "Copied", or "Share" (native). */
-  copyLabel?: string
-  copyAccessibilityLabel?: string
-  /** Read by screen readers after a copy. Set (even to '') to mount the live region. */
-  copyStatus?: string
-  onCopyAddress?: () => void
   /** The setup-prompt action: "Copy setup prompt" (web), "Copied", or "Share setup prompt" (native). */
   promptLabel?: string
   promptAccessibilityLabel?: string
@@ -89,10 +88,6 @@ export function SettingsScreen({
   sport,
   scheme,
   connectorAddress = 'https://example.convex.site/mcp',
-  copyLabel = 'Copy',
-  copyAccessibilityLabel,
-  copyStatus,
-  onCopyAddress,
   promptLabel = 'Copy setup prompt',
   promptAccessibilityLabel,
   promptCopied = false,
@@ -171,21 +166,20 @@ export function SettingsScreen({
             <YStack gap="$4">
               <YStack gap="$1">
                 <Overline>Connector address</Overline>
-                <Body fontWeight="600" selectable testID={`${testID}-address`}>
+                {/*
+                  Selectable, so the manual steps can copy it by hand. The one
+                  share action is the setup prompt below, which has the address in it.
+                */}
+                <Body
+                  fontWeight="600"
+                  style={SELECTABLE}
+                  // Touch-and-hold isn't the gesture with a screen reader on
+                  accessibilityHint="To send it somewhere, use Share setup prompt below."
+                  testID={`${testID}-address`}
+                >
                   {connectorAddress}
                 </Body>
-                <TextAction
-                  label={copyLabel}
-                  accessibilityLabel={copyAccessibilityLabel}
-                  onPress={onCopyAddress}
-                  testID={`${testID}-copy`}
-                />
-                {copyStatus !== undefined ? (
-                  // Mounted before the copy so screen readers pick up the change
-                  <Text role="status" testID={`${testID}-copy-status`} style={SR_ONLY}>
-                    {copyStatus}
-                  </Text>
-                ) : null}
+                <Supporting testID={`${testID}-address-hint`}>{ADDRESS_HINT}</Supporting>
               </YStack>
 
               <Divider sport={sport} scheme={scheme} />
@@ -204,6 +198,7 @@ export function SettingsScreen({
                   testID={`${testID}-copy-prompt`}
                 />
                 {promptStatus !== undefined ? (
+                  // Mounted before the copy so screen readers pick up the change
                   <Text role="status" testID={`${testID}-copy-prompt-status`} style={SR_ONLY}>
                     {promptStatus}
                   </Text>
@@ -216,7 +211,10 @@ export function SettingsScreen({
                 <Overline>Or add it yourself</Overline>
                 {CONNECTOR_STEPS.map((step, index) => (
                   <XStack key={step} gap="$3" items="flex-start" testID={`${testID}-step-${index + 1}`}>
-                    <Supporting numeric shrink={0}>{String(index + 1)}</Supporting>
+                    {/* Body's line height, so the number sits on the step's first line at any text size */}
+                    <Supporting numeric shrink={0} lineHeight={TYPE_SCALE.body.lineHeight}>
+                      {String(index + 1)}
+                    </Supporting>
                     <Body flex={1}>{step}</Body>
                   </XStack>
                 ))}
@@ -276,6 +274,10 @@ export function SettingsScreen({
     </RecordShell>
   )
 }
+
+// React Native's Text reads userSelect from its style as `selectable`; Tamagui's
+// own `selectable` prop ends up as a style key that React Native ignores
+const SELECTABLE = { userSelect: 'text' } as const
 
 // Visually hidden, still read by screen readers
 const SR_ONLY = {

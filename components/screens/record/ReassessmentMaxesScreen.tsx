@@ -3,6 +3,7 @@ import { TextInput } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { MAX_FONT_SCALE } from '../../../lib/typeScale'
 import {
   ActionButton,
   Body,
@@ -148,6 +149,8 @@ export function ReassessmentMaxesScreen({
                     accessibilityLabel={`${max.name} one-rep max in pounds`}
                     aria-label={`${max.name} one-rep max in pounds`}
                     selectTextOnFocus
+                    // A Display-face number in a fixed 128pt field: the Display cap
+                    maxFontSizeMultiplier={MAX_FONT_SCALE.display}
                     style={{
                       flex: 1,
                       minWidth: 0,

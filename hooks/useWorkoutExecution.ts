@@ -168,8 +168,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [session, isInitialized, loadQueue, loadSetLog, loadWarmup])
 
   // The phone doesn't lock mid-set or mid-rest: the screen stays on while the
-  // workout screen is focused and the session isn't finished.
-  useKeepScreenAwake(session?.status === 'in_progress')
+  // workout screen is focused and the session runs. Not while it's paused (an
+  // Exit on another device): a second phone left on the bench may lock.
+  useKeepScreenAwake(session?.status === 'in_progress' && session.pausedAt === undefined)
 
   // While this screen is open and the session runs, the server knows it's
   // live. Its beats also retry a resume that was put off or failed.
@@ -180,7 +181,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     onPaused: () => resumeIfPausedRef.current(),
   })
 
-  const { pause, resumeIfPaused } = usePauseResume({
+  const { pause, resumeIfPaused, claim: claimPause } = usePauseResume({
     session,
     endedRef,
     cancelPendingSave: setLog.cancelPendingSave,
@@ -253,12 +254,14 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const { finishWarmup: saveWarmupDone } = setLog
   const finishWarmup = useCallback(
     (result?: { skipped?: boolean }) => {
+      // Acting on the workout here ends a pause from another device first
+      claimPause()
       finishWarmupSequence()
       void claimStart()
       if (result && !result.skipped) trackStart('warmup_completed')
       void saveWarmupDone()
     },
-    [finishWarmupSequence, saveWarmupDone, claimStart, trackStart]
+    [finishWarmupSequence, saveWarmupDone, claimStart, trackStart, claimPause]
   )
 
   /** The slot in the set log for a position in the athlete's order. */
@@ -281,21 +284,42 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     if (isInitialized) dropExtras(currentSlot)
   }, [isInitialized, currentSlot, dropExtras])
 
+  // Moving to another lift (a swipe, the drawer) or reordering them is the
+  // athlete acting here too: it ends a pause from another device. The value
+  // the session loaded with is not a move.
+  const queueKey = `${queue.position}:${queue.order.join(',')}`
+  const queueKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isInitialized) return
+    if (queueKeyRef.current === null || queueKeyRef.current === queueKey) {
+      queueKeyRef.current = queueKey
+      return
+    }
+    queueKeyRef.current = queueKey
+    claimPause()
+  }, [isInitialized, queueKey, claimPause])
+
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog
   const addSet = useCallback(
-    (set: SetData) => appendSetTo(currentSlot, set),
-    [appendSetTo, currentSlot]
+    (set: SetData) => {
+      claimPause()
+      appendSetTo(currentSlot, set)
+    },
+    [appendSetTo, currentSlot, claimPause]
   )
 
   /** Write one set of the exercise in hand. */
   const { logSet } = setLog
   const updateSet = useCallback(
     (setIndex: number, data: SetData) => {
+      // A set logged, edited, skipped or un-logged here: the athlete is on
+      // this device, so a pause (an Exit elsewhere) ends before the save
+      claimPause()
       if (data.completed && !data.skipped) trackStart('first_set_logged')
       logSet(completionSlotAt(queue.order, templateExercises, queue.position), setIndex, data)
     },
-    [logSet, queue.order, queue.position, templateExercises, trackStart]
+    [logSet, queue.order, queue.position, templateExercises, trackStart, claimPause]
   )
 
   /**
@@ -306,6 +330,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const { stepForward } = queue
   const next = useCallback(async (): Promise<boolean> => {
     if (endedRef.current) return false
+    claimPause()
     // Cancel any debounced autosave so it cannot race with this explicit save or completion.
     cancelPendingSave()
     if (sessionId) {
@@ -316,7 +341,15 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       })
     }
     return stepForward()
-  }, [sessionId, updateProgress, currentPayload, cancelPendingSave, exerciseOrder, stepForward])
+  }, [
+    sessionId,
+    updateProgress,
+    currentPayload,
+    cancelPendingSave,
+    exerciseOrder,
+    stepForward,
+    claimPause,
+  ])
 
   /**
    * Complete the session and advance the program. workout_completed goes

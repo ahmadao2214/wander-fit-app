@@ -32,6 +32,7 @@ import {
   Caption,
   DIVIDER_OPACITY,
   Display,
+  MAX_FONT_SCALE,
   GRAB_OPACITY,
   MUTED_OPACITY,
   Overline,
@@ -51,8 +52,9 @@ export interface ExecuteViewProps {
   /**
    * The session's clock fields. The header shows active workout time from
    * them, ticking in its own leaf component. No clock when left out.
+   * `paused`: the session reads paused, and the clock says so.
    */
-  clock?: SessionClockFields
+  clock?: SessionClockFields & { paused?: boolean }
   onExit?: () => void
   /**
    * The exercise drawer: every lift in this workout, to jump to or reorder.
@@ -100,7 +102,7 @@ const SET_STATUS: Record<ExecuteSetRow['state'], string> = {
  * The hero row's numbers are already Title size. Past this text scale
  * "Bodyweight" no longer fits its line on a 375pt screen and breaks mid-word.
  */
-const HERO_MAX_FONT_SCALE = 1.6
+const HERO_MAX_FONT_SCALE = MAX_FONT_SCALE.instrument
 
 /** The size change of a set row: brief, strong ease-out. */
 const ROW_TWEEN_MS = MOTION.instrumentMs
@@ -618,6 +620,7 @@ export function ExecuteView({
                   startedAt={clock.startedAt}
                   pausedAt={clock.pausedAt}
                   pausedSeconds={clock.pausedSeconds}
+                  paused={clock.paused}
                   testID={`${testID}-clock`}
                 />
               ) : null}

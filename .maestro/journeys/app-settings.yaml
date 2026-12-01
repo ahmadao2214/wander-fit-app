@@ -54,9 +54,14 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - assertVisible: "Connector address"
-# The address comes from this build's Convex deployment.
+# The address comes from this build's Convex deployment. It is selectable
+# text with no action of its own; the one copy action is the setup prompt.
 - assertVisible:
     id: settings-address
+- assertVisible:
+    id: settings-address-hint
+- assertNotVisible:
+    id: settings-copy
 - assertVisible: "Connect your AI assistant"
 - assertVisible:
     id: "settings-copy-prompt|Copy setup prompt"

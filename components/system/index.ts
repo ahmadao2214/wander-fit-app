@@ -19,9 +19,12 @@ export {
   Overline,
   SectionTitle,
   Supporting,
+  MAX_FONT_SCALE,
   Title,
   numeric,
 } from './Typography'
+
+export { TextScalePreview, useFontScale, useScaledType, useTextScalePreview } from './textScale'
 
 export { ActionButton, TextAction, type TextActionIcon } from './Button'
 export { SWITCH_HEIGHT, SWITCH_WIDTH, SwitchMark, type SwitchMarkProps } from './Switch'

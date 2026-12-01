@@ -107,6 +107,43 @@ export function RecordRow({
           ? `${label}, ${value}`
           : label)
 
+  const icon = Icon ? (
+    <YStack
+      testID={`${testID}-icon`}
+      width={ICON_BOX}
+      height={ICON_BOX}
+      items="center"
+      justify="center"
+      shrink={0}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+    >
+      <Icon size={RECORD_ROW_ICON_SIZE} color={roles.words} />
+    </YStack>
+  ) : null
+
+  const words = (
+    <>
+      {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
+      <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
+        {label}
+      </Body>
+      {supporting ? (
+        <Supporting text="left" testID={`${testID}-supporting`}>
+          {supporting}
+        </Supporting>
+      ) : null}
+    </>
+  )
+
+  const valueProps = {
+    testID: `${testID}-value`,
+    numeric: numericValue,
+    fontWeight: strongValue ? ('600' as const) : ('400' as const),
+    opacity: strongValue ? 1 : MUTED_OPACITY,
+  }
+
   const content = (
     <XStack
       minH={RECORD_ROW_MIN_HEIGHT}
@@ -119,50 +156,44 @@ export function RecordRow({
       {/*
         The icon is centred on the row, like the chevron at the other end. On a
         two-line row an icon riding the first line looked too high beside it.
-        A clipped value takes the room, so the label keeps its own width.
       */}
-      <XStack flex={clipValue ? undefined : 1} shrink={clipValue ? 0 : 1} items="center" gap="$3">
-        {Icon ? (
-          <YStack
-            testID={`${testID}-icon`}
-            width={ICON_BOX}
-            height={ICON_BOX}
-            items="center"
-            justify="center"
-            shrink={0}
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            aria-hidden
-          >
-            <Icon size={RECORD_ROW_ICON_SIZE} color={roles.words} />
+      {icon}
+      {clipValue && value ? (
+        // A clipped value takes the room, so the label keeps its own width
+        <>
+          <YStack shrink={0} gap="$0.5" testID={`${testID}-sides`}>
+            {words}
           </YStack>
-        ) : null}
-        <YStack flex={clipValue ? undefined : 1} shrink={clipValue ? 0 : 1} gap="$0.5">
-          {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
-          <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
-            {label}
+          <Body {...valueProps} text="right" flex={1} shrink={1} minW={0} numberOfLines={1} ellipsizeMode="middle">
+            {value}
           </Body>
-          {supporting ? (
-            <Supporting text="left" testID={`${testID}-supporting`}>
-              {supporting}
-            </Supporting>
-          ) : null}
-        </YStack>
-      </XStack>
-      {value && !isSwitch ? (
-        <Body
-          testID={`${testID}-value`}
-          numeric={numericValue}
-          fontWeight={strongValue ? '600' : '400'}
-          opacity={strongValue ? 1 : MUTED_OPACITY}
-          text="right"
-          {...(clipValue
-            ? { flex: 1, shrink: 1, minW: 0, numberOfLines: 1, ellipsizeMode: 'middle' as const }
-            : { shrink: 0 })}
+        </>
+      ) : (
+        // Label and value share a line while both fit; when they don't, the
+        // value drops under the label instead of squeezing it into a column
+        // (a squeezed label breaks mid-word at large text sizes)
+        <XStack
+          testID={`${testID}-sides`}
+          flex={1}
+          shrink={1}
+          minW={0}
+          flexWrap="wrap"
+          items="center"
+          columnGap="$3"
+          rowGap="$0.5"
         >
-          {value}
-        </Body>
-      ) : null}
+          <YStack grow={1} shrink={1} minW={0} maxW="100%" gap="$0.5">
+            {words}
+          </YStack>
+          {value && !isSwitch ? (
+            // Left-aligned: on the label's line it sits at the end anyway (the
+            // label takes the free space), and under the label it lines up with it
+            <Body {...valueProps} text="left" shrink={1} minW={0} maxW="100%">
+              {value}
+            </Body>
+          ) : null}
+        </XStack>
+      )}
       {isSwitch ? (
         // The row dims itself when disabled, so the mark doesn't dim twice
         <SwitchMark checked={Boolean(checked)} testID={`${testID}-switch`} />
@@ -170,6 +201,7 @@ export function RecordRow({
       {onPress && !isSwitch && !hideTrail ? (
         <YStack
           testID={`${testID}-trail`}
+          shrink={0}
           opacity={MUTED_OPACITY}
           accessible={false}
           importantForAccessibility="no-hide-descendants"

@@ -32,6 +32,7 @@ import {
   Caption,
   DIVIDER_OPACITY,
   Display,
+  MAX_FONT_SCALE,
   Overline,
   SectionTitle,
   Supporting,
@@ -323,8 +324,9 @@ export function Scoreboard({
   )
 
   const titleText = (
-    // Capped: at the largest text sizes "Conditioning" is wider than the title column and would break mid-word
-    <Display testID={`${idPrefix}-workout-name`} flex={1} accessibilityRole="text" maxFontSizeMultiplier={1.6}>
+    // Capped (MAX_FONT_SCALE.instrument, not Display's 1.25): it is the one thing on the board.
+    // Past it "Conditioning" is wider than the title column and would break mid-word
+    <Display testID={`${idPrefix}-workout-name`} flex={1} accessibilityRole="text" maxFontSizeMultiplier={MAX_FONT_SCALE.instrument}>
       {title}
     </Display>
   )

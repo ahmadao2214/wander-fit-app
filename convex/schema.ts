@@ -483,6 +483,13 @@ export default defineSchema({
     // in progress. A session left without Exit (app closed, reloaded,
     // crashed) is paused from here when Today next shows it.
     lastActiveAt: v.optional(v.number()),
+    // Why the session is paused, set with pausedAt and cleared with it:
+    // 'exit' when the athlete tapped Exit, 'left_open' when the server paused
+    // a session nobody had open (pauseAbandonedSession, or Start on the same
+    // workout). A workout screen open on another device resumes a left_open
+    // pause by itself, but not an Exit. A paused session without one is an
+    // Exit (it predates the field).
+    pauseReason: v.optional(v.union(v.literal('exit'), v.literal('left_open'))),
 
     // Target intensity for this session (affects all prescription variables)
     // Defaults to "Moderate" if not specified

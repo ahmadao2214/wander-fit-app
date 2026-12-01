@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react'
-import { Platform, Pressable } from 'react-native'
+import { Platform, Pressable, useWindowDimensions } from 'react-native'
 import {
   Bug,
   CalendarDays,
@@ -26,9 +26,10 @@ import {
   Title,
   hexWithAlpha,
   systemRoles,
+  useFontScale,
   type SystemTabId,
 } from '../../system'
-import { SAMPLE_MAXES, type CoreMax } from './maxes'
+import { SAMPLE_MAXES, maxTilesFit, type CoreMax } from './maxes'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
@@ -132,6 +133,147 @@ function EmailRow({ email, testID }: { email: string; testID: string }) {
   )
 }
 
+/** The page's side padding on each side ($4). */
+const PAGE_GUTTER = 16
+
+function maxLabel(max: ProfileMax) {
+  return max.value === null ? `Add ${max.name} max` : `Edit ${max.name} max, ${max.value} pounds`
+}
+
+/**
+ * The three core-lift maxes, each a button that opens the Max sheet. Three
+ * tiles across while each fits; at a large text size (or with a long lift
+ * name or a long value) they become one row each, the name on the left and
+ * the max on the right, so nothing breaks mid-word.
+ */
+function MaxesCard({
+  sport,
+  scheme,
+  maxes,
+  onEditMax,
+  testID,
+}: {
+  sport: Sport | string
+  scheme: Scheme
+  maxes: readonly ProfileMax[]
+  onEditMax?: (slug: CoreMax['slug']) => void
+  testID: string
+}) {
+  const roles = systemRoles(sport, scheme)
+  const hairline = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const fontScale = useFontScale()
+  const { width: windowWidth } = useWindowDimensions()
+  const [cardWidth, setCardWidth] = useState<number | null>(null)
+  // Measured inside the card's borders; before the first layout, the same
+  // width worked out from the window, so the first frame and the next agree
+  const tiles = maxTilesFit(maxes, {
+    innerWidth: cardWidth ?? windowWidth - PAGE_GUTTER * 2 - 2,
+    fontScale,
+  })
+
+  const amount = (max: ProfileMax, layout: 'tile' | 'row') =>
+    max.value === null ? (
+      // An empty max is an action, not a status: "+ Add max" in the marker.
+      // minH matches the Title line so empty and set tiles line up.
+      <XStack minH={layout === 'tile' ? 30 : undefined} items="center" gap="$0.5" shrink={0}>
+        <Plus size={16} strokeWidth={2.5} color={roles.marker} testID={`${testID}-max-${max.slug}-add`} />
+        <Body fontWeight="600" color={roles.marker} testID={`${testID}-max-${max.slug}-value`}>
+          Add max
+        </Body>
+      </XStack>
+    ) : (
+      // The value and its unit stay together on one line
+      <XStack items="baseline" gap="$1" shrink={0}>
+        <Title numeric testID={`${testID}-max-${max.slug}-value`}>
+          {String(max.value)}
+        </Title>
+        <Caption>lb</Caption>
+      </XStack>
+    )
+
+  const press = (max: ProfileMax, layout: 'tile' | 'row', index: number, children: ReactNode) => (
+    <Pressable
+      key={max.slug}
+      accessibilityRole="button"
+      accessibilityLabel={maxLabel(max)}
+      onPress={onEditMax ? () => onEditMax(max.slug) : undefined}
+      testID={`${testID}-max-${max.slug}`}
+      style={({ pressed }) => ({
+        flex: layout === 'tile' ? 1 : undefined,
+        minHeight: layout === 'tile' ? 72 : 52,
+        backgroundColor: 'transparent',
+        opacity: pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+        // A hairline between tiles (left) or rows (top)
+        ...(index > 0
+          ? layout === 'tile'
+            ? { borderLeftWidth: 1, borderColor: hairline }
+            : { borderTopWidth: 1, borderColor: hairline }
+          : null),
+      })}
+    >
+      {children}
+    </Pressable>
+  )
+
+  return (
+    <SurfaceCard sport={sport} scheme={scheme} padded={false} testID={`${testID}-maxes`}>
+      <YStack
+        onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
+        testID={`${testID}-maxes-${tiles ? 'tiles' : 'rows'}`}
+      >
+        {tiles ? (
+          <XStack>
+            {maxes.map((max, index) =>
+              press(
+                max,
+                'tile',
+                index,
+                <YStack flex={1} minH={72} px="$3" py="$3" gap="$0.5" justify="center">
+                  {amount(max, 'tile')}
+                  <Caption numberOfLines={2} testID={`${testID}-max-${max.slug}-label`}>
+                    {max.name}
+                  </Caption>
+                </YStack>,
+              ),
+            )}
+          </XStack>
+        ) : (
+          maxes.map((max, index) =>
+            press(
+              max,
+              'row',
+              index,
+              // Name and max share the row while both fit; past that the max drops under the name
+              <XStack
+                minH={52}
+                px="$4"
+                py="$2.5"
+                items="center"
+                flexWrap="wrap"
+                columnGap="$3"
+                rowGap="$1"
+              >
+                <Body
+                  fontWeight="500"
+                  grow={1}
+                  shrink={1}
+                  minW={0}
+                  text="left"
+                  testID={`${testID}-max-${max.slug}-label`}
+                >
+                  {max.name}
+                </Body>
+                {amount(max, 'row')}
+              </XStack>,
+            ),
+          )
+        )}
+      </YStack>
+    </SurfaceCard>
+  )
+}
+
 /**
  * Profile, in the arrangement the app already ships, painted with the system.
  * The name is the title. Sport and phase sit with it. Maxes are one card of
@@ -153,8 +295,6 @@ export function ProfileScreen({
   overlay,
   testID = 'profile',
 }: ProfileScreenProps) {
-  const roles = systemRoles(sport, scheme)
-  const hairline = hexWithAlpha(roles.words, MUTED_OPACITY)
   const supporting = [profile.skillLevel, profile.sport].filter(Boolean).join(' · ')
   const hasTrainingInfo = Boolean(
     profile.category || profile.daysPerWeek || profile.experience || profile.lastAssessment || profile.email,
@@ -173,7 +313,7 @@ export function ProfileScreen({
       testID={testID}
     >
       {profile.phase ? (
-        <XStack justify="space-between" gap="$3" testID={`${testID}-phase-line`}>
+        <XStack justify="space-between" columnGap="$3" flexWrap="wrap" testID={`${testID}-phase-line`}>
           <Supporting testID={`${testID}-phase`}>{profile.phase}</Supporting>
           {profile.week ? (
             <Supporting numeric testID={`${testID}-week`}>{`Week ${profile.week}`}</Supporting>
@@ -181,67 +321,7 @@ export function ProfileScreen({
         </XStack>
       ) : null}
 
-      <SurfaceCard sport={sport} scheme={scheme} padded={false} testID={`${testID}-maxes`}>
-        <XStack>
-          {maxes.map((max, index) => (
-            <Pressable
-              key={max.slug}
-              accessibilityRole="button"
-              accessibilityLabel={
-                max.value === null ? `Add ${max.name} max` : `Edit ${max.name} max, ${max.value} pounds`
-              }
-              onPress={onEditMax ? () => onEditMax(max.slug) : undefined}
-              testID={`${testID}-max-${max.slug}`}
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: 72,
-                backgroundColor: 'transparent',
-                opacity: pressed ? MUTED_OPACITY : 1,
-                cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-              })}
-            >
-              <YStack
-                flex={1}
-                minH={72}
-                px="$3"
-                py="$3"
-                gap="$0.5"
-                justify="center"
-                borderLeftWidth={index > 0 ? 1 : 0}
-                borderColor={hairline}
-              >
-                {max.value === null ? (
-                  // An empty max is an action, not a status: "+ Add max" in the marker.
-                  // It measures ~86pt at 16pt SemiBold, inside the ~89pt a third of a
-                  // 375pt screen leaves, so it stays on one line there. minH matches
-                  // the Title line so empty and set tiles line up.
-                  <XStack minH={30} items="center" gap="$0.5">
-                    <Plus size={16} strokeWidth={2.5} color={roles.marker} testID={`${testID}-max-${max.slug}-add`} />
-                    <Body
-                      fontWeight="600"
-                      color={roles.marker}
-                      shrink={1}
-                      testID={`${testID}-max-${max.slug}-value`}
-                    >
-                      Add max
-                    </Body>
-                  </XStack>
-                ) : (
-                  <XStack items="baseline" gap="$1">
-                    <Title numeric testID={`${testID}-max-${max.slug}-value`}>
-                      {String(max.value)}
-                    </Title>
-                    <Caption>lb</Caption>
-                  </XStack>
-                )}
-                <Caption numberOfLines={2} testID={`${testID}-max-${max.slug}-label`}>
-                  {max.name}
-                </Caption>
-              </YStack>
-            </Pressable>
-          ))}
-        </XStack>
-      </SurfaceCard>
+      <MaxesCard sport={sport} scheme={scheme} maxes={maxes} onEditMax={onEditMax} testID={testID} />
 
       {hasTrainingInfo ? (
         <RecordGroup sport={sport} scheme={scheme} label="Training info" testID={`${testID}-training-info`}>

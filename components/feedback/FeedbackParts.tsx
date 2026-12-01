@@ -2,8 +2,16 @@ import React, { useState } from 'react'
 import { Platform, Pressable, TextInput, type TextInputProps } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
-import { TYPE_SCALE } from '../../lib/typeScale'
-import { Caption, MUTED_OPACITY, Supporting, hexWithAlpha, useSystemRoles } from '../system'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import {
+  Caption,
+  MUTED_OPACITY,
+  Supporting,
+  hexWithAlpha,
+  useFontScale,
+  useScaledType,
+  useSystemRoles,
+} from '../system'
 
 /** The words-colour label above a field or a set of choices. */
 export function FieldLabel({ children, nativeID }: { children: string; nativeID?: string }) {
@@ -45,6 +53,7 @@ export function FeedbackField({
   testID,
 }: FeedbackFieldProps) {
   const roles = useSystemRoles()
+  const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
   const [focused, setFocused] = useState(false)
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
@@ -67,6 +76,7 @@ export function FeedbackField({
         textAlignVertical={multiline ? 'top' : 'center'}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         {...inputProps}
         style={{
           minHeight: multiline ? 104 : 48,
@@ -79,8 +89,8 @@ export function FeedbackField({
           backgroundColor: 'transparent',
           color: String(roles.words),
           fontFamily: 'PlusJakartaSans',
-          fontSize: TYPE_SCALE.body.size,
-          lineHeight: TYPE_SCALE.body.lineHeight,
+          fontSize: type.fontSize,
+          lineHeight: type.lineHeight,
           ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
         }}
       />
@@ -117,6 +127,10 @@ export function FeedbackChoices<T extends string>({
 }: FeedbackChoicesProps<T>) {
   const roles = useSystemRoles()
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
+  const type = useScaledType(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
+  // An even split needs room for each label: the narrowest chip grows with the
+  // text, so at a large size the row wraps instead of breaking a word
+  const minChip = Math.round(88 * Math.min(useFontScale(), MAX_FONT_SCALE.running))
 
   return (
     <YStack gap="$2">
@@ -137,7 +151,7 @@ export function FeedbackChoices<T extends string>({
               style={({ pressed }) => ({
                 flexGrow: layout === 'fill' ? 1 : 0,
                 flexBasis: layout === 'fill' ? 0 : 'auto',
-                minWidth: layout === 'fill' ? 88 : undefined,
+                minWidth: layout === 'fill' ? Math.max(88, minChip) : undefined,
                 minHeight: 44,
                 paddingHorizontal: SPACE[3] - (stroke - 1),
                 borderRadius: RADIUS_ROLES.container,
@@ -152,8 +166,10 @@ export function FeedbackChoices<T extends string>({
             >
               <Text
                 fontFamily="$body"
-                fontSize={TYPE_SCALE.supporting.size}
-                lineHeight={TYPE_SCALE.supporting.lineHeight}
+                fontSize={type.fontSize}
+                lineHeight={type.lineHeight}
+                maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+                text="center"
                 fontWeight={selected ? '700' : '500'}
                 color={selected ? roles.marker : roles.words}
                 selectable={false}

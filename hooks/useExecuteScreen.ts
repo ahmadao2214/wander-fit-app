@@ -397,12 +397,15 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
             rest: rest.reading,
           }),
           // Active workout time in the header. Its tick lives in a leaf
-          // component, so only the readout re-renders each second.
+          // component, so only the readout re-renders each second. While the
+          // session reads paused (an Exit on another device, until the
+          // athlete logs a set here) it reads "Paused 12:04".
           clock: session
             ? {
                 startedAt: session.startedAt,
                 pausedAt: session.pausedAt,
                 pausedSeconds: session.pausedSeconds,
+                paused: session.pausedAt !== undefined,
               }
             : undefined,
           busy: moving,

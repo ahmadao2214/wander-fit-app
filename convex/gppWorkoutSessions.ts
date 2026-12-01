@@ -943,7 +943,9 @@ export const startSession = mutation({
       const now = Date.now()
       const left = abandonedPause(existingSession, now)
       await ctx.db.patch(existingSession._id, {
-        ...(left && 'pausedAt' in left ? { pausedAt: left.pausedAt } : {}),
+        ...(left && 'pausedAt' in left
+          ? { pausedAt: left.pausedAt, pauseReason: 'left_open' as const }
+          : {}),
         lastActiveAt: now,
       })
       return {
@@ -1433,6 +1435,7 @@ export const completeSession = mutation({
       totalDurationSeconds: number
       status: 'completed'
       pausedAt: undefined
+      pauseReason: undefined
       exerciseOrder?: number[]
     } = {
       exercises: args.exercises,
@@ -1440,6 +1443,7 @@ export const completeSession = mutation({
       totalDurationSeconds,
       status: 'completed',
       pausedAt: undefined,
+      pauseReason: undefined,
     }
 
     if (args.exerciseOrder) {
@@ -1506,14 +1510,21 @@ export const pauseSession = mutation({
   handler: async (ctx, args) => {
     const session = await getOwnInProgressSession(ctx, args.sessionId)
     const now = Date.now()
+    const alreadyPaused = session.pausedAt !== undefined
+    const pausedAt = alreadyPaused ? session.pausedAt! : now
     await ctx.db.patch(args.sessionId, {
-      // A second pause keeps the first pausedAt
-      pausedAt: session.pausedAt ?? now,
+      // A second pause keeps the first pausedAt (the clock stopped then). The
+      // reason is always 'exit': the athlete's own Exit outranks an earlier
+      // left-open pause, so no other device un-does it.
+      pausedAt,
+      pauseReason: 'exit',
       lastActiveAt: now,
       ...(args.exercises ? { exercises: args.exercises } : {}),
       ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
     })
-    return { success: true }
+    // The pause it wrote: a workout screen whose Exit timed out and landed
+    // late claims this one to end, before its session query reads it
+    return { success: true, pausedAt }
   },
 })
 
@@ -1533,6 +1544,7 @@ export const resumeSession = mutation({
     await ctx.db.patch(args.sessionId, {
       pausedSeconds: pausedSecondsAfterResume(session, now),
       pausedAt: undefined,
+      pauseReason: undefined,
       lastActiveAt: now,
     })
     return { success: true }
@@ -1601,7 +1613,7 @@ export const pauseAbandonedSession = mutation({
     if (decision === null || !('pausedAt' in decision)) {
       return { paused: false }
     }
-    await ctx.db.patch(args.sessionId, { pausedAt: decision.pausedAt })
+    await ctx.db.patch(args.sessionId, { pausedAt: decision.pausedAt, pauseReason: 'left_open' })
     return { paused: true }
   },
 })

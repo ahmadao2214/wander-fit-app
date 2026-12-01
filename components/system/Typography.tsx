@@ -1,10 +1,17 @@
 import React from 'react'
 import { Text, type ColorTokens, type GetProps } from 'tamagui'
 import type { Scheme, Sport } from '../../lib/sportTokens'
-import { MIN_FONT_SIZE, TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, MIN_FONT_SIZE, TYPE_SCALE } from '../../lib/typeScale'
+import { useTextScalePreview } from './textScale'
 import { MUTED_OPACITY, useSystemRoles, type SystemColorRoles } from './tokens'
 
-export { MIN_FONT_SIZE, TYPE_SCALE }
+export { MAX_FONT_SCALE, MIN_FONT_SIZE, TYPE_SCALE }
+
+/*
+ * Every role takes a default `maxFontSizeMultiplier` from MAX_FONT_SCALE
+ * (lib/typeScale.ts, DESIGN.md "Text size"): text follows the phone's text
+ * size up to that multiple. A caller's own `maxFontSizeMultiplier` wins.
+ */
 
 /** Fixed-width digits for values the athlete counts (scorebug, loads, reps, sets). */
 export const numeric = { fontVariant: ['tabular-nums' as const] }
@@ -44,6 +51,31 @@ function mergeNumericStyle(
   return (Array.isArray(style) ? [numeric, ...style] : [numeric, style]) as SystemTextProps['style']
 }
 
+type TypeRole = keyof typeof TYPE_SCALE
+
+/**
+ * The size, leading and cap a role draws with. In the app these are the
+ * role's own numbers (the OS scales them, up to the cap). Under a story's
+ * TextScalePreview they are multiplied as iOS would, a caller's own
+ * fontSize or lineHeight included, so a story can show the capped size.
+ */
+function useRoleType(
+  role: TypeRole,
+  cap: SystemTextProps['maxFontSizeMultiplier'],
+  fontSize: SystemTextProps['fontSize'],
+  lineHeight: SystemTextProps['lineHeight'],
+) {
+  const preview = useTextScalePreview()
+  const size = fontSize ?? TYPE_SCALE[role].size
+  const leading = lineHeight ?? TYPE_SCALE[role].lineHeight
+  if (preview === null) return { fontSize: size, lineHeight: leading }
+  const factor = cap ? Math.min(preview, cap) : preview
+  return {
+    fontSize: typeof size === 'number' ? size * factor : size,
+    lineHeight: typeof leading === 'number' ? Math.round(leading * factor) : leading,
+  }
+}
+
 /**
  * Display — Barlow Condensed (`$display`), 28/34, Bold, full opacity.
  * Used for the one screen title and the scorebug week number.
@@ -54,20 +86,25 @@ export function Display({
   sport,
   scheme,
   style,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.display,
+  fontSize,
+  lineHeight,
   accessibilityRole = 'header',
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('display', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$display"
       fontWeight="700"
-      fontSize={TYPE_SCALE.display.size}
-      lineHeight={TYPE_SCALE.display.lineHeight}
       color={resolveTextColor(color, roles)}
       accessibilityRole={accessibilityRole}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -82,18 +119,23 @@ export function Title({
   sport,
   scheme,
   style,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.heading,
+  fontSize,
+  lineHeight,
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('title', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="700"
-      fontSize={TYPE_SCALE.title.size}
-      lineHeight={TYPE_SCALE.title.lineHeight}
       color={resolveTextColor(color, roles)}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -108,20 +150,25 @@ export function SectionTitle({
   sport,
   scheme,
   style,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.heading,
+  fontSize,
+  lineHeight,
   accessibilityRole = 'header',
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('section', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="600"
-      fontSize={TYPE_SCALE.section.size}
-      lineHeight={TYPE_SCALE.section.lineHeight}
       color={resolveTextColor(color, roles)}
       accessibilityRole={accessibilityRole}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -136,18 +183,23 @@ export function Body({
   sport,
   scheme,
   style,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.running,
+  fontSize,
+  lineHeight,
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('body', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="400"
-      fontSize={TYPE_SCALE.body.size}
-      lineHeight={TYPE_SCALE.body.lineHeight}
       color={resolveTextColor(color, roles)}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -163,19 +215,24 @@ export function Supporting({
   scheme,
   style,
   opacity = MUTED_OPACITY,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.running,
+  fontSize,
+  lineHeight,
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('supporting', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="400"
-      fontSize={TYPE_SCALE.supporting.size}
-      lineHeight={TYPE_SCALE.supporting.lineHeight}
       color={resolveTextColor(color, roles)}
       opacity={opacity}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -191,19 +248,24 @@ export function Caption({
   scheme,
   style,
   opacity = MUTED_OPACITY,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.running,
+  fontSize,
+  lineHeight,
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('caption', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="400"
-      fontSize={TYPE_SCALE.caption.size}
-      lineHeight={TYPE_SCALE.caption.lineHeight}
       color={resolveTextColor(color, roles)}
       opacity={opacity}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }
@@ -219,21 +281,26 @@ export function Overline({
   scheme,
   style,
   opacity = MUTED_OPACITY,
+  maxFontSizeMultiplier = MAX_FONT_SCALE.overline,
+  fontSize,
+  lineHeight,
   ...props
 }: SystemTextProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const type = useRoleType('caption', maxFontSizeMultiplier, fontSize, lineHeight)
   return (
     <Text
       fontFamily="$body"
       fontWeight="700"
-      fontSize={TYPE_SCALE.caption.size}
-      lineHeight={TYPE_SCALE.caption.lineHeight}
       letterSpacing={OVERLINE_LETTER_SPACING}
       textTransform="uppercase"
       color={resolveTextColor(color, roles)}
       opacity={opacity}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={mergeNumericStyle(isNumeric, style)}
       {...props}
+      fontSize={type.fontSize}
+      lineHeight={type.lineHeight}
     />
   )
 }

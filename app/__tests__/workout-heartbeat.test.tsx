@@ -32,7 +32,10 @@ import { usePauseResume } from '../../hooks/usePauseResume'
 import { useSessionHeartbeat } from '../../hooks/useSessionHeartbeat'
 import { HEARTBEAT_MS } from '../../lib/sessionTiming'
 
-type Session = { _id: any; status: string; pausedAt?: number } | null | undefined
+type Session =
+  | { _id: any; status: string; pausedAt?: number; pauseReason?: 'exit' | 'left_open' }
+  | null
+  | undefined
 
 const running: Session = { _id: 'session_1', status: 'in_progress' }
 const paused: Session = { _id: 'session_1', status: 'in_progress', pausedAt: 1 }
@@ -251,14 +254,15 @@ describe('the workout heartbeat', () => {
   /** The heartbeat and the pause/resume, wired as useWorkoutExecution wires them. */
   const renderScreen = (session: Session, resumeSession: jest.Mock) => {
     const resumeIfPausedRef = { current: () => {} }
-    return renderHook(
+    const claimRef = { current: () => {} }
+    const hook = renderHook(
       ({ s }: { s: Session }) => {
         const { isLive } = useSessionHeartbeat({
           session: s,
           endedRef,
           onPaused: () => resumeIfPausedRef.current(),
         })
-        const { resumeIfPaused } = usePauseResume({
+        const { resumeIfPaused, claim } = usePauseResume({
           session: s,
           endedRef,
           cancelPendingSave: jest.fn(),
@@ -268,10 +272,18 @@ describe('the workout heartbeat', () => {
           canResume: isLive,
         })
         resumeIfPausedRef.current = resumeIfPaused
+        claimRef.current = claim
       },
       { initialProps: { s: session } }
     )
+    return { ...hook, claim: () => act(() => claimRef.current()) }
   }
+  const leftOpenAt = (pausedAt: number): Session => ({
+    ...running!,
+    pausedAt,
+    pauseReason: 'left_open',
+  })
+  const exitedAt = (pausedAt: number): Session => ({ ...running!, pausedAt, pauseReason: 'exit' })
 
   it('a reload on a workout left overnight: paused at its last save, then resumed the usual way', async () => {
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
@@ -281,7 +293,7 @@ describe('the workout heartbeat', () => {
     expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
     // The server paused it at its last save: the screen resumes it, so the
     // night is left out of the clock
-    rerender({ s: { ...running!, pausedAt: 1_000 } })
+    rerender({ s: leftOpenAt(1_000) })
     await settle()
     expect(resumeSession).toHaveBeenCalledWith({ sessionId: 'session_1' })
     rerender({ s: running })
@@ -290,60 +302,164 @@ describe('the workout heartbeat', () => {
     expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
   })
 
-  it('still resumes a paused session the athlete opens (Resume on Today)', async () => {
+  it('still resumes a paused session the athlete opens (Resume on Today), Exit or not', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    renderScreen(exitedAt(1_000), resumeSession)
+    await settle()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('a legacy pause with no reason resumes on open', async () => {
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
     renderScreen(paused, resumeSession)
     await settle()
     expect(resumeSession).toHaveBeenCalledTimes(1)
   })
 
-  it("an unfocused Execute leaves another device's pause alone, and resumes it when the athlete returns", async () => {
+  it('a left-open pause arriving on an open, visible Execute resumes at once', async () => {
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
     const { rerender } = renderScreen(running, resumeSession)
     await settle()
-    // The athlete moved on; the workout screen sits blurred under the stack
-    mockFocused = false
-    rerender({ s: running })
-    rerender({ s: { ...running!, pausedAt: 2_000 } })
-    await tick(HEARTBEAT_MS * 3)
-    expect(resumeSession).not.toHaveBeenCalled()
-    // Back on it
-    mockFocused = true
-    rerender({ s: { ...running!, pausedAt: 2_000 } })
+    rerender({ s: leftOpenAt(2_000) })
     await settle()
     expect(resumeSession).toHaveBeenCalledTimes(1)
   })
 
-  it('a hidden tab (in the background) leaves the pause alone, and resumes it once shown', async () => {
+  it('an Exit arriving on an open, visible Execute stands: no resume, and beats leave it', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender } = renderScreen(running, resumeSession)
+    await settle()
+    const touchesBefore = mockTouch.mock.calls.length
+    rerender({ s: exitedAt(2_000) })
+    await tick(HEARTBEAT_MS * 10)
+    expect(resumeSession).not.toHaveBeenCalled()
+    // touchSession isn't even sent while it reads paused
+    expect(mockTouch.mock.calls.length).toBe(touchesBefore)
+  })
+
+  it('an Exit elsewhere ends when the athlete acts on this screen', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender, claim } = renderScreen(running, resumeSession)
+    await settle()
+    rerender({ s: exitedAt(2_000) })
+    await settle()
+    expect(resumeSession).not.toHaveBeenCalled()
+    claim()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('an Exit stands through a blur and a refocus: only acting here resumes it', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender, claim } = renderScreen(running, resumeSession)
+    await settle()
+    rerender({ s: exitedAt(2_000) })
+    await settle()
+    mockFocused = false
+    rerender({ s: exitedAt(2_000) })
+    await tick(HEARTBEAT_MS * 3)
+    mockFocused = true
+    rerender({ s: exitedAt(2_000) })
+    await tick(HEARTBEAT_MS * 3)
+    expect(resumeSession).not.toHaveBeenCalled()
+    claim()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('an Exit stands through an iOS inactive → active flip with nobody there (an alert, a call screen, Face ID)', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender } = renderScreen(running, resumeSession)
+    await settle()
+    rerender({ s: exitedAt(2_000) })
+    await settle()
+    for (let flip = 0; flip < 3; flip++) {
+      sendAppState('inactive')
+      sendAppState('active')
+      await settle()
+    }
+    await tick(HEARTBEAT_MS * 5)
+    expect(resumeSession).not.toHaveBeenCalled()
+  })
+
+  it('an unfocused Execute leaves a left-open pause alone, and resumes it when the athlete returns', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender } = renderScreen(running, resumeSession)
+    await settle()
+    mockFocused = false
+    rerender({ s: running })
+    rerender({ s: leftOpenAt(2_000) })
+    await tick(HEARTBEAT_MS * 3)
+    expect(resumeSession).not.toHaveBeenCalled()
+    mockFocused = true
+    rerender({ s: leftOpenAt(2_000) })
+    await settle()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('an Exit stands through a background → active return (a display waking, a tab shown)', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender, claim } = renderScreen(running, resumeSession)
+    await settle()
+    sendAppState('background')
+    // The athlete exited on the phone: this tab must not undo it
+    rerender({ s: exitedAt(3_000) })
+    await tick(HEARTBEAT_MS * 3)
+    sendAppState('active')
+    await tick(HEARTBEAT_MS * 3)
+    expect(resumeSession).not.toHaveBeenCalled()
+    // The athlete logs a set on this tab
+    claim()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('a left-open pause read in the background resumes on the return to the foreground', async () => {
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
     const { rerender } = renderScreen(running, resumeSession)
     await settle()
     sendAppState('background')
-    // The athlete exited on the phone: this tab must not undo it
-    rerender({ s: { ...running!, pausedAt: 3_000 } })
-    await tick(HEARTBEAT_MS * 3)
+    rerender({ s: leftOpenAt(3_500) })
+    await tick(HEARTBEAT_MS * 2)
     expect(resumeSession).not.toHaveBeenCalled()
     sendAppState('active')
     await settle()
     expect(resumeSession).toHaveBeenCalledTimes(1)
   })
 
-  it("a beat resumes an outside pause the screen didn't resume yet, but never the athlete's own Exit", async () => {
+  it('two visible Executes: one exits, the other stays paused until someone acts on it (no ping-pong)', async () => {
+    const resumeSession = jest.fn().mockResolvedValue({ success: true })
+    const { rerender, claim } = renderScreen(running, resumeSession)
+    await settle()
+    // The phone exits: this laptop screen reads the Exit
+    rerender({ s: exitedAt(6_000) })
+    await tick(HEARTBEAT_MS * 20)
+    expect(resumeSession).not.toHaveBeenCalled()
+    expect(mockPauseAbandoned).toHaveBeenCalledTimes(1) // the open-time check only
+    // The athlete picks the laptop up and logs a set
+    claim()
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+    rerender({ s: running })
+    await tick(HEARTBEAT_MS)
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it("a beat retries a failed left-open resume, but never the athlete's own Exit", async () => {
     const resumeSession = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
-    const { rerender } = renderScreen(running, resumeSession)
+    const { rerender, claim } = renderScreen(running, resumeSession)
     await settle()
-    rerender({ s: { ...running!, pausedAt: 4_000 } })
+    rerender({ s: leftOpenAt(4_000) })
     await settle()
     expect(resumeSession).toHaveBeenCalledTimes(1)
     // That resume failed: the next beat sends it again
     await tick(HEARTBEAT_MS)
     expect(resumeSession).toHaveBeenCalledTimes(2)
     expect(error).toHaveBeenCalledWith('Failed to resume workout:', expect.any(Error))
-    // The athlete's own Exit: no beat undoes it
+    // The athlete's own Exit on this screen: nothing undoes it
     rerender({ s: running })
     endedRef.current = true
-    rerender({ s: { ...running!, pausedAt: 5_000 } })
+    rerender({ s: exitedAt(5_000) })
+    claim()
+    sendAppState('background')
+    sendAppState('active')
     await tick(HEARTBEAT_MS * 3)
     expect(resumeSession).toHaveBeenCalledTimes(2)
   })

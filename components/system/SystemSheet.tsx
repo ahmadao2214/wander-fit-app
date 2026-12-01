@@ -11,7 +11,8 @@ import {
   type Scheme,
   type Sport,
 } from '../../lib/sportTokens'
-import { TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { useScaledType } from './textScale'
 
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
@@ -75,6 +76,7 @@ export function SystemSheet({
 }: SystemSheetProps) {
   const insets = useSafeAreaInsets()
   const reducedMotion = useReducedMotion()
+  const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -259,8 +261,9 @@ export function SystemSheet({
                     accessibilityRole="header"
                     fontFamily="$body"
                     fontWeight="600"
-                    fontSize={TYPE_SCALE.section.size}
-                    lineHeight={TYPE_SCALE.section.lineHeight}
+                    fontSize={titleType.fontSize}
+                    lineHeight={titleType.lineHeight}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE.heading}
                     color={wordsColor}
                     flex={1}
                     shrink={1}

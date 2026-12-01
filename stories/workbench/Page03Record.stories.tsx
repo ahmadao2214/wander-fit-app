@@ -28,10 +28,13 @@ import {
   type NextStepChoice,
 } from '../../components/screens/record/ReassessmentScreen'
 import { SettingsScreen } from '../../components/screens/record/SettingsScreen'
+import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
+import { MAX_FONT_SCALE, TextScalePreview } from '../../components/system'
 import { TrainingScienceScreen } from '../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../components/screens/record/UnderstandingNumbersScreen'
 import { SPORT_DISPLAY_NAMES } from '../../components/screens/onboarding/FirstRunSportScreen'
 import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import type { ProfileFacts, ProfileMax } from '../../components/screens/record/ProfileScreen'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
 
@@ -93,6 +96,59 @@ function resolveGlobals(globals: Record<string, unknown>): { sport: SportSlug; s
   const scheme: Scheme = globals.scheme === 'whiteboard' ? 'whiteboard' : 'chalkboard'
   return { sport, scheme }
 }
+
+/**
+ * iOS's largest accessibility text size. TextScalePreview draws the system type
+ * at min(this, each role's cap), which is what the phone shows.
+ */
+const LARGEST_TEXT = 3.1
+
+/**
+ * Nothing on the screen runs past the phone's right edge, and no line of text
+ * is wider than the screen (the hostile-content check).
+ */
+function assertNothingOverflows(root: HTMLElement) {
+  const right = root.getBoundingClientRect().right
+  const wide = Array.from(root.querySelectorAll<HTMLElement>('*')).filter((el) => {
+    if (el.closest('[aria-hidden="true"]')) return false
+    const box = el.getBoundingClientRect()
+    return box.width > 0 && box.right > right + 1
+  })
+  expect(wide.map((el) => el.getAttribute('data-testid') ?? el.textContent?.slice(0, 40))).toEqual([])
+}
+
+/** Scrolls App settings so the connector card starts at the top of the shot. */
+function showConnector(root: HTMLElement) {
+  const scroll = within(root).getByTestId('settings-scroll')
+  const card = within(root).getByTestId('settings-assistant')
+  scroll.scrollTop += card.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 16
+}
+
+/** Real worst cases for Profile: a 60-character name, a long sport, long facts, a long email, a four-digit max. */
+const HOSTILE_PROFILE: ProfileFacts = {
+  name: 'Maximiliana Alexandra Montgomery-Okonkwo de la Fuente-Rivera',
+  sport: 'Track and Field (Sprints, Hurdles and Jumps)',
+  skillLevel: 'Intermediate',
+  phase: 'Sharpen',
+  week: 11,
+  category: 'Explosive power, speed and change of direction',
+  daysPerWeek: 6,
+  experience: 'More than five years of structured training',
+  lastAssessment: 'Sep 28',
+  email: 'maximiliana.alexandra.montgomery-okonkwo@university-athletics.example.edu',
+}
+
+/** One name with no break opportunity at all. */
+const UNBROKEN_NAME = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaft'
+
+const HOSTILE_MAXES: readonly ProfileMax[] = [
+  { slug: 'back_squat', name: 'Back squat', value: 1995 },
+  { slug: 'bench_press', name: 'Bench press', value: null },
+  { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 1105 },
+]
+
+/** A connector address with no hyphen or space to break at. */
+const HOSTILE_ADDRESS = 'https://wanderfitproductiondeploymentwithaverylongname0123456789.convex.site/mcp'
 
 // ---- Story views -------------------------------------------------------------
 
@@ -326,6 +382,79 @@ function UnderstandingNumbersView({ oneRepMax }: { oneRepMax?: number | null }) 
 function SettingsView() {
   const { sport, scheme } = useFrame()
   return <SettingsScreen sport={sport} scheme={scheme} onOpenRow={() => {}} onBack={() => {}} />
+}
+
+function ProfileWorstCaseView({ name, scale }: { name?: string; scale?: number }) {
+  const { sport, scheme } = useFrame()
+  const screen = (
+    <ProfileScreen
+      sport={sport}
+      scheme={scheme}
+      profile={{ ...HOSTILE_PROFILE, name: name ?? HOSTILE_PROFILE.name }}
+      maxes={HOSTILE_MAXES}
+      onEditMax={() => {}}
+      onOpenTrainingScience={() => {}}
+      onOpenFeedback={() => {}}
+      onOpenSettings={() => {}}
+      onSignOut={() => {}}
+    />
+  )
+  return scale ? <TextScalePreview scale={scale}>{screen}</TextScalePreview> : screen
+}
+
+/** The everyday Profile at the largest text size. */
+function ProfileLargeTextView() {
+  return (
+    <TextScalePreview scale={LARGEST_TEXT}>
+      <ProfileView />
+    </TextScalePreview>
+  )
+}
+
+function SettingsWorstCaseView({ scale }: { scale?: number }) {
+  const { sport, scheme } = useFrame()
+  const screen = (
+    <SettingsScreen
+      sport={sport}
+      scheme={scheme}
+      connectorAddress={HOSTILE_ADDRESS}
+      promptStatus=""
+      replay={{ on: true, onToggle: () => {} }}
+      privacyError="Couldn't save your privacy choice. Check your connection and try again."
+      onOpenRow={() => {}}
+      onBack={() => {}}
+    />
+  )
+  return scale ? <TextScalePreview scale={scale}>{screen}</TextScalePreview> : screen
+}
+
+function SettingsLargeTextView() {
+  return (
+    <TextScalePreview scale={LARGEST_TEXT}>
+      <SettingsView />
+    </TextScalePreview>
+  )
+}
+
+/** App settings with the Health & Fitness Disclaimer sheet open, at the largest text size. */
+function DisclaimerLargeTextView() {
+  const { sport, scheme } = useFrame()
+  const [open, setOpen] = useState(true)
+  return (
+    <TextScalePreview scale={LARGEST_TEXT}>
+      <SettingsScreen
+        sport={sport}
+        scheme={scheme}
+        onOpenRow={() => setOpen(true)}
+        onBack={() => {}}
+        overlay={<HealthDisclaimerSheet open={open} onOpenChange={setOpen} sport={sport} scheme={scheme} />}
+      />
+    </TextScalePreview>
+  )
+}
+
+function LargeText({ children }: { children: React.ReactNode }) {
+  return <TextScalePreview scale={LARGEST_TEXT}>{children}</TextScalePreview>
 }
 
 // ---- Meta --------------------------------------------------------------------
@@ -868,6 +997,9 @@ export const Settings: Story = {
     await expect(analytics).toHaveAttribute('aria-checked', 'true')
     expect(canvas.queryByTestId('settings-analytics-value')).toBeNull()
     await expect(canvas.getByTestId('settings-copy-prompt')).toHaveTextContent('Copy setup prompt')
+    // One copy action: the address has none of its own, and says how to copy it by hand
+    expect(canvas.queryByTestId('settings-copy')).toBeNull()
+    await expect(canvas.getByTestId('settings-address-hint')).toHaveTextContent('Select the address to copy it.')
     expect(canvasElement.textContent ?? '').not.toMatch(/claude\.ai|Claude desktop/)
     // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
     expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe(
@@ -887,3 +1019,183 @@ export const Settings: Story = {
     ).toHaveLength(0)
   },
 }
+
+// ---- Worst cases: hostile content and the largest text size ------------------
+// Storybook can't set the phone's text size, so these draw the system type at
+// the capped size (TextScalePreview). Nothing may break mid-word or run off the screen.
+
+export const ProfileWorstCase: Story = {
+  name: 'Profile · worst case',
+  render: () => <ProfileWorstCaseView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertNoForbiddenCopy(canvasElement)
+    await expect(canvas.getByTestId('profile-title')).toHaveTextContent(HOSTILE_PROFILE.name)
+    await expect(canvas.getByTestId('profile-supporting')).toHaveTextContent(
+      'Intermediate · Track and Field (Sprints, Hurdles and Jumps)'
+    )
+    await expect(canvas.getByTestId('profile-category-value')).toHaveTextContent(
+      'Explosive power, speed and change of direction'
+    )
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('1995')
+    // At the default size a four-digit max and its unit still fit a third of the card
+    await expect(canvas.getByTestId('profile-maxes-tiles')).toBeVisible()
+    assertNothingOverflows(canvas.getByTestId('profile'))
+  },
+}
+
+export const ProfileWorstCaseLargeText: Story = {
+  name: 'Profile · worst case, largest text',
+  render: () => <ProfileWorstCaseView scale={LARGEST_TEXT} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('profile-maxes-rows')).toBeVisible()
+    // The title is drawn at the Display cap, not the phone's 3.1
+    const title = canvas.getByTestId('profile-title')
+    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(28 * MAX_FONT_SCALE.display)
+    assertNothingOverflows(canvas.getByTestId('profile'))
+  },
+}
+
+export const ProfileUnbrokenNameLargeText: Story = {
+  name: 'Profile · unbroken name, largest text',
+  render: () => <ProfileWorstCaseView name={UNBROKEN_NAME} scale={LARGEST_TEXT} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('profile-title')).toHaveTextContent(UNBROKEN_NAME)
+    assertNothingOverflows(canvas.getByTestId('profile'))
+  },
+}
+
+export const ProfileLargeText: Story = {
+  name: 'Profile · largest text',
+  render: () => <ProfileLargeTextView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('profile-maxes-rows')).toBeVisible()
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('135')
+    for (const tab of ['Today', 'Program', 'History', 'Profile']) {
+      await expect(canvas.getByRole('tab', { name: tab })).toBeVisible()
+    }
+    assertNothingOverflows(canvas.getByTestId('profile'))
+  },
+}
+
+export const ProfileNewAthleteLargeText: Story = {
+  name: 'Profile · new athlete, largest text',
+  render: () => (
+    <LargeText>
+      <ProfileNewAthleteView />
+    </LargeText>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('profile-max-back_squat-value')).toHaveTextContent('Add max')
+    assertNothingOverflows(canvas.getByTestId('profile'))
+  },
+}
+
+export const MaxSheetLargeText: Story = {
+  name: 'Max sheet · largest text',
+  render: () => (
+    <LargeText>
+      <ProfileView initialSheetOpen />
+    </LargeText>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(), {
+      timeout: 3000,
+    })
+    assertNothingOverflows(page.getByTestId('max-sheet-frame'))
+  },
+}
+
+export const SettingsWorstCase: Story = {
+  name: 'Settings · worst case',
+  render: () => <SettingsWorstCaseView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('settings-address')).toHaveTextContent(HOSTILE_ADDRESS)
+    await expect(canvas.getByTestId('settings-privacy-error')).toBeVisible()
+    await expect(canvas.getByRole('switch', { name: 'Help test with masked screen replays' })).toBeVisible()
+    assertNothingOverflows(canvas.getByTestId('settings'))
+    // The shot is the connector card: the address with no break opportunity wraps inside it
+    showConnector(canvasElement)
+  },
+}
+
+export const SettingsWorstCaseLargeText: Story = {
+  name: 'Settings · worst case, largest text',
+  render: () => <SettingsWorstCaseView scale={LARGEST_TEXT} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByTestId('settings-title')
+    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(28 * MAX_FONT_SCALE.display)
+    // The switch and the row icon stay in view beside a tall row
+    for (const id of ['settings-analytics-switch', 'settings-analytics-icon']) {
+      const box = canvas.getByTestId(id).getBoundingClientRect()
+      expect(box.width).toBeGreaterThan(0)
+      expect(box.right).toBeLessThanOrEqual(canvas.getByTestId('settings').getBoundingClientRect().right)
+    }
+    assertNothingOverflows(canvas.getByTestId('settings'))
+    showConnector(canvasElement)
+  },
+}
+
+export const SettingsLargeText: Story = {
+  name: 'Settings · largest text',
+  render: () => <SettingsLargeTextView />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('settings-copy-prompt')).toHaveTextContent('Copy setup prompt')
+    expect(canvas.queryByTestId('settings-copy')).toBeNull()
+    assertNothingOverflows(canvas.getByTestId('settings'))
+    showConnector(canvasElement)
+  },
+}
+
+export const DisclaimerSheetLargeText: Story = {
+  name: 'Health disclaimer sheet · largest text',
+  render: () => <DisclaimerLargeTextView />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(page.getByTestId('health-disclaimer-sheet-sheet-frame')).toBeVisible(), {
+      timeout: 3000,
+    })
+    assertNothingOverflows(page.getByTestId('health-disclaimer-sheet-sheet-frame'))
+  },
+}
+
+function feedbackLargeTextStory(initial: ProfileFeedback, name: string, frameTestID: string): Story {
+  return {
+    name,
+    render: () => (
+      <LargeText>
+        <ProfileFeedbackView initial={initial} />
+      </LargeText>
+    ),
+    play: async ({ canvasElement }) => {
+      const page = within(canvasElement.ownerDocument.body)
+      await waitFor(() => expect(page.getByTestId(frameTestID)).toBeVisible(), { timeout: 3000 })
+      assertNothingOverflows(page.getByTestId(frameTestID))
+    },
+  }
+}
+
+export const FeedbackRateSheetLargeText = feedbackLargeTextStory(
+  'rate',
+  'Feedback: Rate AsraFit sheet · largest text',
+  'rating-feedback-sheet-sheet-frame',
+)
+export const FeedbackBugSheetLargeText = feedbackLargeTextStory(
+  'bug',
+  'Feedback: Report a bug sheet · largest text',
+  'bug-report-sheet-sheet-frame',
+)
+export const FeedbackFeatureSheetLargeText = feedbackLargeTextStory(
+  'feature',
+  'Feedback: Request a feature sheet · largest text',
+  'feature-request-sheet-sheet-frame',
+)
+

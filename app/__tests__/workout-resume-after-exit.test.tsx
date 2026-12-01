@@ -65,11 +65,12 @@ const mockPause = jest.fn(async (args: any) => {
     exercises: args.exercises,
     exerciseOrder: args.exerciseOrder,
     pausedAt: Date.now(),
+    pauseReason: 'exit',
   })
   return { success: true }
 })
 const mockResume = jest.fn(async () => {
-  const { pausedAt: _pausedAt, ...rest } = mockBackend.session
+  const { pausedAt: _pausedAt, pauseReason: _pauseReason, ...rest } = mockBackend.session
   mockBackend.set(rest)
   return { success: true }
 })
@@ -144,6 +145,14 @@ jest.mock('expo-router', () => {
   }
 })
 
+// What the screen asks of keep-awake on each render (the hook's own tests
+// cover that true → false lets the screen lock)
+const mockKeepAwakeAsks = jest.fn()
+jest.mock('../../hooks/useKeepScreenAwake', () => ({
+  useKeepScreenAwake: (active: boolean) => mockKeepAwakeAsks(active),
+}))
+const keepAwakeNow = () => mockKeepAwakeAsks.mock.calls.at(-1)?.[0]
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -205,6 +214,98 @@ const loggedCount = (session: any, index: number) =>
   session.exercises
     .filter((e: any) => e.exerciseId !== 'foam_roll_quads')
     [index].sets.filter((s: any) => s.completed && !s.skipped).length
+
+describe('a pause from another device, on an open workout screen', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockFocus.clear()
+    mockParams = { id: 'session_1' }
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('an Exit there stands until the athlete logs a set here, which resumes first and then saves', async () => {
+    jest.useFakeTimers()
+    startSession(lifts)
+    const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    await act(async () => {})
+    expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+
+    // The athlete tapped Exit on the phone; this screen is open and visible
+    await act(async () => {
+      mockBackend.set({ ...mockBackend.session, pausedAt: Date.now(), pauseReason: 'exit' })
+    })
+    // Heartbeats come and go: nothing un-pauses it
+    await act(async () => {
+      jest.advanceTimersByTime(5 * 60_000)
+    })
+    expect(mockResume).not.toHaveBeenCalled()
+    expect(mockBackend.session.pausedAt).toBeDefined()
+
+    // The athlete logs a set here: the session resumes, then the set saves
+    const savesBefore = mockUpdateProgress.mock.calls.length
+    await press(screen, 'execute-primary')
+    expect(mockResume).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    expect(mockUpdateProgress.mock.calls.length).toBe(savesBefore + 1)
+    expect(mockResume.mock.invocationCallOrder[0]).toBeLessThan(
+      mockUpdateProgress.mock.invocationCallOrder[savesBefore]
+    )
+    expect(mockBackend.session.pausedAt).toBeUndefined()
+    expect(loggedCount(mockBackend.session, 0)).toBe(1)
+  })
+
+  it('lets the screen lock while an Exit from another device holds, and keeps it on again once resumed', async () => {
+    jest.useFakeTimers()
+    startSession(lifts)
+    const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    await act(async () => {})
+    expect(keepAwakeNow()).toBe(true)
+    await act(async () => {
+      mockBackend.set({ ...mockBackend.session, pausedAt: Date.now(), pauseReason: 'exit' })
+    })
+    expect(keepAwakeNow()).toBe(false)
+    await act(async () => {
+      jest.advanceTimersByTime(5 * 60_000)
+    })
+    expect(keepAwakeNow()).toBe(false)
+    // The athlete logs a set here: resumed, and the screen stays on again
+    await press(screen, 'execute-primary')
+    expect(keepAwakeNow()).toBe(true)
+  })
+
+  it('a pause from Today taking the workout for left open is resumed at once', async () => {
+    jest.useFakeTimers()
+    startSession(lifts)
+    render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    await act(async () => {})
+    await act(async () => {
+      mockBackend.set({ ...mockBackend.session, pausedAt: Date.now(), pauseReason: 'left_open' })
+    })
+    expect(mockResume).toHaveBeenCalledTimes(1)
+    expect(mockBackend.session.pausedAt).toBeUndefined()
+  })
+
+  it('an Exit there stands when this screen regains focus; logging a set here resumes it', async () => {
+    jest.useFakeTimers()
+    startSession(lifts)
+    const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    await act(async () => {})
+    await act(async () => {
+      mockBackend.set({ ...mockBackend.session, pausedAt: Date.now(), pauseReason: 'exit' })
+    })
+    await reopen({ id: 'session_1' })
+    expect(mockResume).not.toHaveBeenCalled()
+    // The header says why the clock stands still
+    expect(screen.getByTestId('execute-clock')).toHaveTextContent(/^Paused /)
+    await press(screen, 'execute-primary')
+    expect(mockResume).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('execute-clock')).not.toHaveTextContent(/Paused/)
+  })
+})
 
 describe('Resume after Back', () => {
   beforeEach(() => {

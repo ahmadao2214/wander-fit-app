@@ -10,7 +10,8 @@ import {
   type Scheme,
   type Sport,
 } from '../../lib/sportTokens'
-import { TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { useScaledType } from './textScale'
 
 const TABULAR_NUMS_STYLE: TextStyle = { fontVariant: ['tabular-nums'] }
 
@@ -132,14 +133,17 @@ export function FactRow({
   testID,
 }: FactRowProps) {
   const colors = resolveCardColors(sport, scheme)
+  const small = useScaledType(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
+  const body = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
 
   return (
     <XStack testID={testID} minH={44} items="center" justify="space-between" gap="$3" py="$2">
       <YStack flex={1} shrink={1} gap="$0.5">
         <Text
           fontFamily="$body"
-          fontSize={TYPE_SCALE.supporting.size}
-          lineHeight={TYPE_SCALE.supporting.lineHeight}
+          fontSize={small.fontSize}
+          lineHeight={small.lineHeight}
+          maxFontSizeMultiplier={MAX_FONT_SCALE.running}
           fontWeight="500"
           color={colors.muted}
         >
@@ -148,8 +152,9 @@ export function FactRow({
         {supporting ? (
           <Text
             fontFamily="$body"
-            fontSize={TYPE_SCALE.supporting.size}
-            lineHeight={TYPE_SCALE.supporting.lineHeight}
+            fontSize={small.fontSize}
+            lineHeight={small.lineHeight}
+            maxFontSizeMultiplier={MAX_FONT_SCALE.running}
             fontWeight="400"
             color={colors.muted}
           >
@@ -160,8 +165,9 @@ export function FactRow({
       <Text
         testID={testID ? `${testID}-value` : undefined}
         fontFamily="$body"
-        fontSize={TYPE_SCALE.body.size}
-        lineHeight={TYPE_SCALE.body.lineHeight}
+        fontSize={body.fontSize}
+        lineHeight={body.lineHeight}
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         fontWeight="600"
         color={colors.words}
         text="right"
@@ -203,6 +209,8 @@ export function ChoiceRow({
   testID,
 }: ChoiceRowProps) {
   const colors = resolveCardColors(sport, scheme)
+  const small = useScaledType(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
+  const body = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
   const reducedMotion = useReducedMotion()
   const [isPressed, setIsPressed] = useState(false)
   const rowRef = useRef<unknown>(null)
@@ -328,8 +336,9 @@ export function ChoiceRow({
           <Text
             testID={testID ? `${testID}-label` : undefined}
             fontFamily="$body"
-            fontSize={TYPE_SCALE.body.size}
-            lineHeight={TYPE_SCALE.body.lineHeight}
+            fontSize={body.fontSize}
+            lineHeight={body.lineHeight}
+            maxFontSizeMultiplier={MAX_FONT_SCALE.running}
             fontWeight={selected ? '700' : '500'}
             color={labelColor}
           >
@@ -338,8 +347,9 @@ export function ChoiceRow({
           {supporting ? (
             <Text
               fontFamily="$body"
-              fontSize={TYPE_SCALE.supporting.size}
-              lineHeight={TYPE_SCALE.supporting.lineHeight}
+              fontSize={small.fontSize}
+              lineHeight={small.lineHeight}
+              maxFontSizeMultiplier={MAX_FONT_SCALE.running}
               fontWeight="400"
               color={colors.muted}
             >

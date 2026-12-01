@@ -554,4 +554,112 @@ describe('a workout left without Exit', () => {
       expect(await read()).toEqual(before)
     })
   })
+
+  describe('pauseReason: why the session is paused', () => {
+    const stored = (t: any, id: any) => t.run((ctx: any) => ctx.db.get(id))
+
+    it("Exit sets 'exit', and a second Exit keeps the first pausedAt and reason", async () => {
+      const { asAthlete, ids, t } = await setup()
+      jest.setSystemTime(at(9, 10))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      expect(await stored(t, ids.sessionId)).toMatchObject({ pausedAt: at(9, 10), pauseReason: 'exit' })
+      jest.setSystemTime(at(9, 12))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      expect(await stored(t, ids.sessionId)).toMatchObject({ pausedAt: at(9, 10), pauseReason: 'exit' })
+    })
+
+    it('Exit returns the pausedAt it wrote, the first one on a second Exit', async () => {
+      const { asAthlete, ids } = await setup()
+      jest.setSystemTime(at(9, 10))
+      expect(
+        await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      ).toEqual({ success: true, pausedAt: at(9, 10) })
+      jest.setSystemTime(at(9, 12))
+      expect(
+        await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      ).toEqual({ success: true, pausedAt: at(9, 10) })
+    })
+
+    it("Today's pause of a session left open sets 'left_open'", async () => {
+      const { asAthlete, ids, t } = await setup()
+      jest.setSystemTime(at(9, 20))
+      await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+        sessionId: ids.sessionId,
+        exercises: progress(ids, 1),
+      })
+      jest.setSystemTime(at(11, 0))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseAbandonedSession, {
+        sessionId: ids.sessionId,
+      })
+      expect(await stored(t, ids.sessionId)).toMatchObject({
+        pausedAt: at(9, 20),
+        pauseReason: 'left_open',
+      })
+    })
+
+    it("Start on the same workout, left open, sets 'left_open'", async () => {
+      const { asAthlete, ids, t } = await setup()
+      jest.setSystemTime(at(9, 20))
+      await asAthlete.mutation(api.gppWorkoutSessions.touchSession, { sessionId: ids.sessionId })
+      jest.setSystemTime(at(12, 0))
+      await asAthlete.mutation(api.gppWorkoutSessions.startSession, { templateId: ids.templateId })
+      expect(await stored(t, ids.sessionId)).toMatchObject({
+        pausedAt: at(9, 20),
+        pauseReason: 'left_open',
+      })
+    })
+
+    it('an Exit on a session already taken for left open keeps when it stopped, but becomes an Exit', async () => {
+      const { asAthlete, ids, t } = await setup()
+      await t.run((ctx) => ctx.db.patch(ids.sessionId, { lastActiveAt: at(9, 0) }))
+      jest.setSystemTime(at(10, 0))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseAbandonedSession, {
+        sessionId: ids.sessionId,
+      })
+      jest.setSystemTime(at(10, 1))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      // The clock still stopped at the last save; the athlete's own Exit outranks
+      // the left-open guess, so another device's open workout screen leaves it alone
+      expect(await stored(t, ids.sessionId)).toMatchObject({
+        pausedAt: at(9, 0),
+        pauseReason: 'exit',
+      })
+    })
+
+    it('resume clears the reason with the pause', async () => {
+      const { asAthlete, ids, t } = await setup()
+      jest.setSystemTime(at(9, 10))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      jest.setSystemTime(at(9, 30))
+      await asAthlete.mutation(api.gppWorkoutSessions.resumeSession, { sessionId: ids.sessionId })
+      const after = await stored(t, ids.sessionId)
+      expect(after?.pausedAt).toBeUndefined()
+      expect(after?.pauseReason).toBeUndefined()
+    })
+
+    it('finishing a paused session clears the reason with the pause', async () => {
+      const { asAthlete, ids, t } = await setup()
+      jest.setSystemTime(at(9, 10))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      jest.setSystemTime(at(9, 30))
+      await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+        sessionId: ids.sessionId,
+        exercises: progress(ids, 3),
+      })
+      const after = await stored(t, ids.sessionId)
+      expect(after?.pausedAt).toBeUndefined()
+      expect(after?.pauseReason).toBeUndefined()
+    })
+
+    it('the screens read the reason (unlike lastActiveAt)', async () => {
+      const { asAthlete, ids } = await setup()
+      jest.setSystemTime(at(9, 10))
+      await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
+      const byId = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId: ids.sessionId })
+      expect(byId?.pauseReason).toBe('exit')
+      expect(byId).not.toHaveProperty('lastActiveAt')
+      const current = await asAthlete.query(api.gppWorkoutSessions.getCurrentSession, {})
+      expect(current?.pauseReason).toBe('exit')
+    })
+  })
 })

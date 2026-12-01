@@ -28,21 +28,31 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-/**
- * What a screen reader says for the clock: "Workout time 12 minutes". Whole
- * minutes only, so the label doesn't change every second.
- */
-export function workoutClockLabel(seconds: number): string {
+/** "12 minutes", "1 hour 5 minutes", "under a minute": whole minutes only. */
+function durationWords(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds))
   const hours = Math.floor(whole / 3600)
   const minutes = Math.floor((whole % 3600) / 60)
   if (hours > 0) {
     return minutes > 0
-      ? `Workout time ${plural(hours, 'hour')} ${plural(minutes, 'minute')}`
-      : `Workout time ${plural(hours, 'hour')}`
+      ? `${plural(hours, 'hour')} ${plural(minutes, 'minute')}`
+      : plural(hours, 'hour')
   }
-  if (minutes === 0) return 'Workout time under a minute'
-  return `Workout time ${plural(minutes, 'minute')}`
+  if (minutes === 0) return 'under a minute'
+  return plural(minutes, 'minute')
+}
+
+/**
+ * What a screen reader says for the clock: "Workout time 12 minutes". Whole
+ * minutes only, so the label doesn't change every second.
+ */
+export function workoutClockLabel(seconds: number): string {
+  return `Workout time ${durationWords(seconds)}`
+}
+
+/** The clock's label while the session is paused: "Workout paused, 12 minutes". */
+export function workoutPausedLabel(seconds: number): string {
+  return `Workout paused, ${durationWords(seconds)}`
 }
 
 /**

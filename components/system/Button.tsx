@@ -3,7 +3,8 @@ import { Platform, Pressable } from 'react-native'
 import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { Scheme, Sport } from '../../lib/sportTokens'
-import { TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { useScaledType } from './textScale'
 import { useSystemRoles } from './tokens'
 import { Body } from './Typography'
 
@@ -50,6 +51,7 @@ export function ActionButton({
   const [isPressed, setIsPressed] = useState(false)
   const isDisabled = disabled || loading
   const isReducedMotion = reducedMotion !== false
+  const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.control)
 
   return (
     <Pressable
@@ -99,8 +101,10 @@ export function ActionButton({
               testID={testID ? `${testID}-loading-text` : undefined}
               fontFamily="$body"
               fontWeight="700"
-              fontSize={TYPE_SCALE.body.size}
-              lineHeight={TYPE_SCALE.body.lineHeight}
+              fontSize={type.fontSize}
+              lineHeight={type.lineHeight}
+              maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+              text="center"
               color={roles.buttonLabel}
               selectable={false}
             >
@@ -117,8 +121,16 @@ export function ActionButton({
           <Text
             fontFamily="$body"
             fontWeight="700"
-            fontSize={TYPE_SCALE.body.size}
-            lineHeight={TYPE_SCALE.body.lineHeight}
+            fontSize={type.fontSize}
+            lineHeight={type.lineHeight}
+            // The button is 48pt tall (DESIGN.md): the label stays on one line and,
+            // when a long one meets a large text size, shrinks to fit rather than wrap and clip
+            maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            text="center"
+            shrink={1}
             color={roles.buttonLabel}
             selectable={false}
           >
@@ -208,7 +220,9 @@ export function TextAction({
           <Body
             fontWeight="600"
             color={roles.words}
+            maxFontSizeMultiplier={MAX_FONT_SCALE.control}
             selectable={false}
+            shrink={1}
           >
             {label}
           </Body>

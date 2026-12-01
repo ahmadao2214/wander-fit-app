@@ -45,9 +45,10 @@ export function useSessionHeartbeat({
   /** Set once the athlete exits or finishes: no beats after that. */
   endedRef: MutableRefObject<boolean>
   /**
-   * Called on a beat (and when the athlete comes back to the screen) while the
-   * session reads paused and the athlete is here, the exit not taken: a pause
-   * from outside, or a resume that failed or was put off. `resumeIfPaused`.
+   * Called on a beat while the session reads paused and the athlete is here,
+   * the exit not taken: retries a resume that failed or was put off
+   * (`resumeIfPaused`). It must not end a pause the athlete hasn't claimed:
+   * a beat is not the athlete coming back.
    */
   onPaused?: () => void
 }): {
@@ -97,6 +98,10 @@ export function useSessionHeartbeat({
   const start = useCallback(() => {
     // One interval at most, however often the app flips back to active
     stop()
+    // A return to the foreground or to this screen beats at once, which also
+    // retries a resume already claimed. It claims nothing itself: on iOS an
+    // alert, a call screen or Face ID flips the app back to active with no
+    // athlete there, and on the web a display waking shows the tab.
     beat()
     intervalRef.current = setInterval(beat, HEARTBEAT_MS)
   }, [beat, stop])

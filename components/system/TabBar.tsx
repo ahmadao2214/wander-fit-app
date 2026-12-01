@@ -7,7 +7,8 @@ import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { selectionFeedback } from '../../lib/haptics'
 import { SPACE } from '../../lib/spaceScale'
 import { MUTED_ALPHA, resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
-import { TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { useScaledType } from './textScale'
 
 export const SYSTEM_TABS = ['today', 'program', 'history', 'profile'] as const
 export type SystemTabId = (typeof SYSTEM_TABS)[number]
@@ -159,6 +160,7 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
   const words = wordsHex as ColorTokens
   const marker = theme.marker.hex as ColorTokens
   const dividerColor = hexToRgba(wordsHex, MUTED_ALPHA)
+  const labelType = useScaledType(TYPE_SCALE.caption, MAX_FONT_SCALE.tab)
 
   /** A different tab: a selection tap, the icon settles in, then the switch. */
   const select = (id: SystemTabId) => {
@@ -244,8 +246,16 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
               <Text
                 testID={`tab-${id}-label`}
                 fontFamily="$body"
-                fontSize={TYPE_SCALE.caption.size}
-                lineHeight={TYPE_SCALE.caption.lineHeight}
+                fontSize={labelType.fontSize}
+                lineHeight={labelType.lineHeight}
+                // Four labels across: they grow a little with the text size, then
+                // shrink to fit their quarter rather than clip or run into the next
+                maxFontSizeMultiplier={MAX_FONT_SCALE.tab}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                text="center"
+                self="stretch"
                 fontWeight={isActive ? '700' : '500'}
                 color={tint}
                 opacity={opacity}

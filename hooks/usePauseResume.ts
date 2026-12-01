@@ -8,13 +8,33 @@ export const PAUSE_TIMEOUT_MS = 8000
 
 const TIMED_OUT = Symbol('pause timed out')
 
+/** The pausedAt a `pauseSession` result says it wrote, if it says. */
+function pausedAtOf(result: unknown): number | undefined {
+  const pausedAt = (result as { pausedAt?: unknown } | null | undefined)?.pausedAt
+  return typeof pausedAt === 'number' ? pausedAt : undefined
+}
+
 /** Without a `canResume`, the screen counts as always in front of the athlete. */
 const alwaysLive = () => true
+
+/** Why a session is paused (see the schema). None on a paused session means an Exit. */
+export type PauseReason = 'exit' | 'left_open'
 
 /**
  * Pause and resume. Exit pauses the session: the logged sets are saved and
  * Today offers Resume. Opening a paused session ends the pause, so its clock
  * runs again.
+ *
+ * A pause that arrives while this screen is already open is resumed only when
+ * it is the athlete's to end here:
+ * - `left_open` (the server paused a session it took for left): resumed as
+ *   soon as the athlete is on this screen, so the clock doesn't freeze.
+ * - an Exit (or a pause with no reason): it stands, even on a focused,
+ *   visible screen, until the athlete acts on the workout here (`claim`) or
+ *   opens the session afresh. Regaining focus or the foreground doesn't
+ *   count: an iOS alert, a call screen or Face ID, or a display waking on
+ *   the web, does that with nobody there. Otherwise a workout screen left
+ *   open on a second device would undo every Exit.
  */
 export function usePauseResume<TSessionId, TProgress>({
   session,
@@ -27,7 +47,7 @@ export function usePauseResume<TSessionId, TProgress>({
   timeoutMs = PAUSE_TIMEOUT_MS,
 }: {
   /** The loaded session, or undefined while it loads. */
-  session: { _id: TSessionId; pausedAt?: number } | null | undefined
+  session: { _id: TSessionId; pausedAt?: number; pauseReason?: PauseReason } | null | undefined
   /** Set here when the athlete exits, so no autosave and no resume follow. */
   endedRef: MutableRefObject<boolean>
   cancelPendingSave: () => void
@@ -48,30 +68,32 @@ export function usePauseResume<TSessionId, TProgress>({
   /** How long a pause may take before it counts as failed. */
   timeoutMs?: number
 }) {
-  // Opening a paused session ends the pause. Not after this screen's own
-  // Exit: that pause must stand until the athlete taps Resume.
-  // A pause from outside while the athlete is on this screen (Today on
-  // another device took the workout for one left open) ends the same way.
-  // Each pause is told apart by its pausedAt, not by a flag: the session can
+  // Pauses are told apart by their pausedAt, not by a flag: the session can
   // jump from one pause straight to another (a phone locked between them gets
-  // only the latest state on unlock), and that second pause must be resumed
-  // too. A resume that fails is forgotten, so the next call tries again.
-  // Only while the athlete is on this screen: an Execute left open in a
-  // hidden tab or on another device must not undo the athlete's Exit there.
+  // only the latest state on unlock), and each is judged on its own.
+  // `claimedPausedAtRef` is the pause the athlete may end here; it is resumed
+  // once the athlete is on this screen (`canResume`: focused, in the
+  // foreground, not a hidden tab). A resume that fails is forgotten, so the
+  // next call (a heartbeat, a return to the screen) tries again. Never after
+  // this screen's own Exit (`endedRef`): that pause stands until Resume.
+  const claimedPausedAtRef = useRef<number | undefined>(undefined)
   const resumedPausedAtRef = useRef<number | undefined>(undefined)
+  const openedRef = useRef(false)
   const sessionId = session?._id
   const pausedAt = session?.pausedAt
+  const pauseReason = session?.pauseReason
   const sessionRef = useRef(session)
   sessionRef.current = session
   const canResumeRef = useRef(canResume)
   canResumeRef.current = canResume
 
-  /** Resume the session if it reads paused and the athlete is here to resume it. */
+  /** Resume the session if it reads paused, the athlete may end that pause, and is here. */
   const resumeIfPaused = useCallback(() => {
     const current = sessionRef.current
     const paused = current?.pausedAt
     if (!current || paused === undefined) return
-    if (endedRef.current || resumedPausedAtRef.current === paused) return
+    if (endedRef.current || claimedPausedAtRef.current !== paused) return
+    if (resumedPausedAtRef.current === paused) return
     if (!canResumeRef.current()) return
     resumedPausedAtRef.current = paused
     resumeSession({ sessionId: current._id }).catch((error) => {
@@ -80,9 +102,34 @@ export function usePauseResume<TSessionId, TProgress>({
     })
   }, [endedRef, resumeSession])
 
-  useEffect(() => {
+  /**
+   * The athlete acted on the workout here (logged, edited, skipped or
+   * un-logged a set, added one, moved or reordered lifts, finished the
+   * warm-up). Any pause, an Exit on another device included, is theirs to
+   * end now. Call it before the action's save, so the work isn't logged into
+   * a paused clock.
+   */
+  const claim = useCallback(() => {
+    const paused = sessionRef.current?.pausedAt
+    if (paused === undefined || endedRef.current) return
+    claimedPausedAtRef.current = paused
     resumeIfPaused()
-  }, [sessionId, pausedAt, resumeIfPaused])
+  }, [endedRef, resumeIfPaused])
+
+  const loaded = session !== undefined
+  useEffect(() => {
+    if (!loaded) return
+    if (!openedRef.current) {
+      // Opening a paused session (Resume on Today, Start on the same workout,
+      // a reload on its URL) is the athlete coming back: whatever the reason
+      openedRef.current = true
+      if (pausedAt !== undefined) claimedPausedAtRef.current = pausedAt
+    } else if (pausedAt !== undefined && pauseReason === 'left_open') {
+      // Taken for left while this screen is open: it isn't, so end it
+      claimedPausedAtRef.current = pausedAt
+    }
+    resumeIfPaused()
+  }, [loaded, sessionId, pausedAt, pauseReason, resumeIfPaused])
 
   // The latest save scheduler and session id, for a pause that lands late.
   const scheduleSaveRef = useRef(scheduleSave)
@@ -93,14 +140,33 @@ export function usePauseResume<TSessionId, TProgress>({
   // that one pauses, it owns the session; if it fails, the athlete stays and
   // the late pause must be undone (see `pause`).
   const latePauseLandedRef = useRef(false)
+  // The pausedAt that late pause wrote, when the server says (see pausedAtOf)
+  const latePausedAtRef = useRef<number | undefined>(undefined)
 
-  const resumeAfterLatePause = useCallback(() => {
-    const id = sessionIdRef.current
-    if (!id) return
-    resumeSession({ sessionId: id }).catch((error) => {
-      console.error('Failed to resume after a late pause:', error)
-    })
-  }, [resumeSession])
+  const resumeAfterLatePause = useCallback(
+    (latePausedAt: number | undefined) => {
+      const id = sessionIdRef.current
+      if (!id) return
+      // The athlete stayed: the pause is theirs to end. Claimed by the
+      // pausedAt the server wrote, not by what the session reads here: inside
+      // the pause's callback this screen hasn't re-rendered, so it still
+      // reads running. A resume that fails is then retried like any other
+      // once the pause reads here (the next render or beat).
+      if (latePausedAt !== undefined) {
+        claimedPausedAtRef.current = latePausedAt
+        resumedPausedAtRef.current = latePausedAt
+      } else {
+        claim()
+      }
+      resumeSession({ sessionId: id }).catch((error) => {
+        if (latePausedAt !== undefined && resumedPausedAtRef.current === latePausedAt) {
+          resumedPausedAtRef.current = undefined
+        }
+        console.error('Failed to resume after a late pause:', error)
+      })
+    },
+    [resumeSession, claim]
+  )
 
   /**
    * Pause with the given progress. Resolves true when the pause is saved.
@@ -136,13 +202,15 @@ export function usePauseResume<TSessionId, TProgress>({
         }
         console.warn(`Pause didn't settle within ${timeoutMs} ms`)
         request.then(
-          () => {
+          (result) => {
+            const latePausedAt = pausedAtOf(result)
             // A later Exit is pausing: it decides (see the failure path below)
             if (endedRef.current) {
               latePauseLandedRef.current = true
+              latePausedAtRef.current = latePausedAt
               return
             }
-            resumeAfterLatePause()
+            resumeAfterLatePause(latePausedAt)
             scheduleSaveRef.current()
           },
           () => {}
@@ -157,7 +225,8 @@ export function usePauseResume<TSessionId, TProgress>({
       // athlete is still here, so the session mustn't stay paused
       if (latePauseLandedRef.current) {
         latePauseLandedRef.current = false
-        resumeAfterLatePause()
+        resumeAfterLatePause(latePausedAtRef.current)
+        latePausedAtRef.current = undefined
       }
       scheduleSaveRef.current()
       return false
@@ -165,5 +234,5 @@ export function usePauseResume<TSessionId, TProgress>({
     [endedRef, cancelPendingSave, pauseSession, timeoutMs, resumeAfterLatePause]
   )
 
-  return { pause, resumeIfPaused }
+  return { pause, resumeIfPaused, claim }
 }

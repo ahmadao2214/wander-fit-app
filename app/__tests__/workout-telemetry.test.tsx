@@ -435,11 +435,11 @@ describe('Workout execution telemetry', () => {
         workoutStartedAt: NOW - 60_000,
         pausedAt: NOW - 3 * 60_000,
       })
-      expect(getByTestId('execute-clock')).toHaveTextContent('5:00')
+      expect(getByTestId('execute-clock')).toHaveTextContent('Paused 5:00')
       act(() => {
         jest.advanceTimersByTime(5000)
       })
-      expect(getByTestId('execute-clock')).toHaveTextContent('5:00')
+      expect(getByTestId('execute-clock')).toHaveTextContent('Paused 5:00')
     })
   })
 })

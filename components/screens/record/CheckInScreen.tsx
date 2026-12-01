@@ -3,7 +3,7 @@ import { Platform, Pressable, TextInput } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { TYPE_SCALE } from '../../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import {
   EFFORT_LABELS,
   ENERGY_LABELS,
@@ -181,6 +181,7 @@ export function CheckInScreen({
                   fontFamily="$body"
                   fontSize={TYPE_SCALE.body.size}
                   lineHeight={TYPE_SCALE.body.lineHeight}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE.running}
                   fontWeight={selected ? '700' : '500'}
                   color={labelColor}
                   selectable={false}
@@ -206,6 +207,7 @@ export function CheckInScreen({
           aria-label="Notes"
           multiline
           textAlignVertical="top"
+          maxFontSizeMultiplier={MAX_FONT_SCALE.running}
           style={{
             minHeight: 72,
             paddingHorizontal: SPACE[4],

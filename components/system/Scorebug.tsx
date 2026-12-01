@@ -10,13 +10,11 @@ import {
   type Scheme,
   type Sport,
 } from '../../lib/sportTokens'
-import { TYPE_SCALE } from '../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { useScaledType } from './textScale'
 
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 const LABEL_TRACKING = 0.96
-/** The week numeral: the headline face at the Display size, the one big number on the screen. */
-const WEEK_VALUE_SIZE = TYPE_SCALE.display.size
-const WEEK_VALUE_LINE_HEIGHT = TYPE_SCALE.display.lineHeight
 /** The readout's height on both tabs, so switching between Today and Program moves nothing. */
 export const SCOREBUG_HEIGHT = 44
 const CHEVRON = 18
@@ -39,6 +37,8 @@ export interface ScorebugProps {
  */
 export function Scorebug({ sport, scheme, week, onPress, testID }: ScorebugProps) {
   const reducedMotion = useReducedMotion()
+  const labelType = useScaledType(TYPE_SCALE.caption, MAX_FONT_SCALE.overline)
+  const valueType = useScaledType(TYPE_SCALE.display, MAX_FONT_SCALE.display)
   const theme = sportTheme(resolveSportSlug(sport), scheme)
   const words = (scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex) as ColorTokens
   const marker = theme.marker.hex as ColorTokens
@@ -61,8 +61,9 @@ export function Scorebug({ sport, scheme, week, onPress, testID }: ScorebugProps
       <XStack testID={`${baseId}-week`} items="baseline" gap="$2">
         <Text
           fontFamily="$body"
-          fontSize={TYPE_SCALE.caption.size}
-          lineHeight={TYPE_SCALE.caption.lineHeight}
+          fontSize={labelType.fontSize}
+          lineHeight={labelType.lineHeight}
+          maxFontSizeMultiplier={MAX_FONT_SCALE.overline}
           fontWeight="700"
           letterSpacing={LABEL_TRACKING}
           color={words}
@@ -74,8 +75,9 @@ export function Scorebug({ sport, scheme, week, onPress, testID }: ScorebugProps
           testID={`${baseId}-week-value`}
           fontFamily="$display"
           fontWeight="700"
-          fontSize={WEEK_VALUE_SIZE}
-          lineHeight={WEEK_VALUE_LINE_HEIGHT}
+          fontSize={valueType.fontSize}
+          lineHeight={valueType.lineHeight}
+          maxFontSizeMultiplier={MAX_FONT_SCALE.display}
           color={marker}
           style={TABULAR_NUMS}
         >

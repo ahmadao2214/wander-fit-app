@@ -1,6 +1,6 @@
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import React from 'react'
-import { Platform, Share } from 'react-native'
+import { Platform, Share, StyleSheet } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -59,57 +59,26 @@ describe('App settings', () => {
     delete process.env.EXPO_PUBLIC_CONVEX_URL
     const { getByText, queryByTestId } = render(<AthleteSettingsScreen />, { wrapper })
     expect(queryByTestId('settings-address')).toBeNull()
-    expect(queryByTestId('settings-copy')).toBeNull()
+    expect(queryByTestId('settings-copy-prompt')).toBeNull()
     expect(getByText('This build has no connector address.')).toBeTruthy()
   })
 
-  it('opens the share sheet with the address on native', async () => {
+  it('has one share action, the setup prompt; the address is selectable text with no action of its own', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const share = jest
-      .spyOn(Share, 'share')
-      .mockResolvedValue({ action: 'sharedAction', activityType: undefined })
-    const { getByLabelText } = render(<AthleteSettingsScreen />, { wrapper })
-    await act(async () => {
-      fireEvent.press(getByLabelText('Share connector address'))
+    const { getByTestId, queryByTestId, queryByLabelText, getAllByRole } = render(<AthleteSettingsScreen />, {
+      wrapper,
     })
-    expect(share).toHaveBeenCalledWith({
-      message: 'https://accomplished-tapir-54.convex.site/mcp',
-    })
-    share.mockRestore()
+    // React Native's Text reads userSelect from the style as `selectable`
+    expect(StyleSheet.flatten(getByTestId('settings-address').props.style).userSelect).toBe('text')
+    expect(queryByTestId('settings-copy')).toBeNull()
+    expect(queryByTestId('settings-copy-status')).toBeNull()
+    expect(queryByLabelText('Share connector address')).toBeNull()
+    expect(queryByLabelText('Copy connector address')).toBeNull()
+    // Native: the share sheet opens with the prompt, which has the address in it
+    const shares = getAllByRole('button').filter((node) => /share|copy/i.test(String(node.props.accessibilityLabel)))
+    expect(shares.map((node) => node.props.accessibilityLabel)).toEqual(['Share setup prompt'])
   })
 
-  it('copies the address on web and announces it', async () => {
-    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const os = Platform.OS
-    Platform.OS = 'web'
-    const writeText = jest.fn().mockResolvedValue(undefined)
-    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { clipboard: { writeText } },
-      configurable: true,
-    })
-    try {
-      jest.useFakeTimers()
-      const { getByLabelText, getByTestId, getByText } = render(<AthleteSettingsScreen />, {
-        wrapper,
-      })
-      await act(async () => {
-        fireEvent.press(getByLabelText('Copy connector address'))
-      })
-      expect(writeText).toHaveBeenCalledWith('https://accomplished-tapir-54.convex.site/mcp')
-      expect(getByTestId('settings-copy-status').props.children).toBe('Connector address copied')
-      expect(getByText('Copied')).toBeTruthy()
-      await act(async () => {
-        jest.advanceTimersByTime(2000)
-      })
-      expect(getByTestId('settings-copy-status').props.children).toBe('')
-      expect(getByText('Copy')).toBeTruthy()
-    } finally {
-      jest.useRealTimers()
-      Platform.OS = os
-      if (nav) Object.defineProperty(globalThis, 'navigator', nav)
-    }
-  })
   it('shares the setup prompt, with the address in it, on native', async () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
     const share = jest

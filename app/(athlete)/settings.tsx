@@ -87,7 +87,8 @@ function useCopyAction(
 /**
  * App settings: the record SettingsScreen with the live behaviours. Privacy
  * preferences, the AI assistant connector (its address from this build's
- * Convex URL, and a setup prompt to paste into any MCP-capable assistant),
+ * Convex URL, selectable for the manual steps, and one action: a setup prompt
+ * with the address in it, to paste into any MCP-capable assistant),
  * support and legal links, the disclaimer, and delete account. Sign out is on
  * Profile.
  */
@@ -101,14 +102,6 @@ export default function AthleteSettingsScreen() {
     sessionReplayOptIn: user?.sessionReplayOptIn === true,
     hasCompletedIntake,
     ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
-  })
-  const addressAction = useCopyAction(address, {
-    copy: 'Copy',
-    share: 'Share',
-    copyLabel: 'Copy connector address',
-    shareLabel: 'Share connector address',
-    copied: 'Connector address copied',
-    failed: "Couldn't copy. Select the address to copy it.",
   })
   const promptAction = useCopyAction(address ? connectorSetupPrompt(address) : null, {
     copy: 'Copy setup prompt',
@@ -134,10 +127,6 @@ export default function AthleteSettingsScreen() {
         sport={sport}
         scheme={scheme}
         connectorAddress={address}
-        copyLabel={addressAction.label}
-        copyAccessibilityLabel={addressAction.accessibilityLabel}
-        copyStatus={addressAction.status}
-        onCopyAddress={addressAction.onPress}
         promptLabel={promptAction.label}
         promptAccessibilityLabel={promptAction.accessibilityLabel}
         promptCopied={promptAction.copied}
