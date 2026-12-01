@@ -1,5 +1,5 @@
 # Native sign-in journey (#83): an onboarded persona signs in, reaches Today
-# with its workout card, opens Profile, signs out, and lands on the First Run.
+# with its workout board, opens Profile, signs out, and lands on the First Run.
 # Same steps as .maestro/journeys/sign-in.yaml, which signs out through a web
 # URL; native scrolls the Profile list to the button instead, and hides the
 # keyboard before Sign In.
@@ -31,7 +31,7 @@ appId: com.offseason.asrafit
     visible:
       id: today-heading
     timeout: 90000
-# The card is missing while Today still says "Complete your setup".
+# The workout board (today-workout-card) is missing while Today still says "Complete your setup".
 - extendedWaitUntil:
     visible:
       id: today-workout-card

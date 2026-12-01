@@ -2,7 +2,7 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
-# The card's title row opens the workout detail (Start Workout starts it)
+# The scoreboard's title row opens the workout detail (Start Workout starts it)
 - tapOn:
     id: today-open-workout
 - assertVisible:

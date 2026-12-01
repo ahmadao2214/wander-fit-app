@@ -97,6 +97,10 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Resume Workout"
 - assertNotVisible: "Start Workout"
+# The scoreboard reads PAUSED (the athlete paused it), its clock still. The tag
+# is labelled, so web reports it by its label.
+- assertVisible:
+    id: "today-paused-status|Paused"
 - takeScreenshot: 03-today-paused
 
 # Resume opens the same exercise with set 1 still logged

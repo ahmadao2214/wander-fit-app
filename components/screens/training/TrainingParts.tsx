@@ -15,7 +15,6 @@ import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
   DIVIDER_OPACITY,
-  GRAB_OPACITY,
   MUTED_OPACITY,
   SCRIM_OPACITY,
   Supporting,
@@ -185,46 +184,6 @@ export function ListCard({
     >
       {children}
     </YStack>
-  )
-}
-
-/** Thin progress segments in the words colour. Decorative; the words carry the count. */
-export function ProgressSegments({
-  total,
-  filled,
-  current,
-  testID,
-}: {
-  total: number
-  filled: number
-  /** Index drawn at full opacity as the current one. */
-  current?: number
-  testID?: string
-}) {
-  const roles = useSystemRoles()
-  return (
-    <XStack
-      testID={testID}
-      gap="$1.5"
-      aria-hidden
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {Array.from({ length: total }, (_, index) => {
-        const isCurrent = index === current
-        const isFilled = index < filled
-        return (
-          <View
-            key={index}
-            flex={1}
-            height={4}
-            rounded={2}
-            bg={roles.words}
-            opacity={isCurrent ? 1 : isFilled ? MUTED_OPACITY : GRAB_OPACITY / 2}
-          />
-        )
-      })}
-    </XStack>
   )
 }
 

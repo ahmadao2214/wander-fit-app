@@ -5,7 +5,7 @@ Regression for X → Exit losing the session. Exit now pauses the session: it st
 ## Sub-features
 
 - `workout-exit-pause`: Exit (`execute-exit`, then `execute-pause-primary`, "Pause and exit") saves logged sets and exercise order and sets `pausedAt` while keeping the session `in_progress`. A pause that fails, or hasn't settled in 8 seconds, keeps the athlete on the workout with a "Couldn't pause" alert and arms the autosave again, so the sets of the last debounce window still save. A pause that lands after the 8 seconds is resumed at once (the athlete stayed), and the save is armed again so its older sets don't stand; if it lands while a second Exit is in flight, it stands only if that Exit pauses, and is resumed if that Exit fails too. On the web the "Couldn't pause" message is the browser's alert.
-- `workout-today-paused`: Today renders `TodayPausedScreen` (`today-paused`) with "In progress · Paused", workout name, progress/elapsed summary, next lift, session lift status list, `Resume Workout`, and `Discard workout` (`today-paused-discard`).
+- `workout-today-paused`: Today renders `TodayPausedScreen` (`today-paused`), the Today scoreboard for a session under way: `PAUSED` (`today-paused-status`) with the active-time clock standing still (`today-paused-clock`) once the athlete paused it, or `LIVE` with it ticking for a session left running; the workout name, `Exercise 3/5` (`today-paused-exercise`), the next lift on the ticker (`today-paused-next`), `Resume Workout`, and `Discard workout` (`today-paused-discard`). No lift list, no progress bars.
 - `workout-discard-confirm`: Discard asks for confirmation (`today-paused-discard-confirm`; `Keep it` cancels), marking the session abandoned while keeping its record in Convex.
 - `workout-resume-intact`: Opening a paused session calls `resumeSession`, adds the pause interval to `pausedSeconds`, clears `pausedAt`, and restores logged sets and exercise order.
 - `workout-warmup-stays-done`: Skipping or finishing the warm-up saves the session at once with the warm-up records completed and skipped; a session opened again (Resume, a refocus, or the app reopened) skips the warm-up when those records are done or a lift has a logged set. A Back from the warm-up before finishing it saves the records open, so the warm-up shows again.
@@ -14,7 +14,7 @@ Regression for X → Exit losing the session. Exit now pauses the session: it st
 
 ## How to get to it (user POV)
 
-Start a workout, log at least one set, tap **Exit** in the top bar, choose **Pause and exit**, verify Today shows the paused workout card, and tap **Resume Workout** (or **Discard workout** → **Discard**).
+Start a workout, log at least one set, tap **Exit** in the top bar, choose **Pause and exit**, verify Today's scoreboard reads PAUSED, and tap **Resume Workout** (or **Discard workout** → **Discard**).
 
 ## Driving it with Maestro
 

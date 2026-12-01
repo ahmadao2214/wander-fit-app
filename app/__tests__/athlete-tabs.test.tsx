@@ -41,17 +41,7 @@ describe('athlete tab layout', () => {
     render(<AthleteLayout />)
     const { Tabs } = jest.requireMock('expo-router')
     const names = Tabs.Screen.mock.calls.map(([props]: [{ name: string }]) => props.name)
-    // today-lab is the dev-only design lab: it has to be declared or a push to it goes nowhere
-    expect(names).toEqual([
-      'index',
-      'program',
-      'history',
-      'profile',
-      'workout',
-      'training-science',
-      'settings',
-      'today-lab',
-    ])
+    expect(names).toEqual(['index', 'program', 'history', 'profile', 'workout', 'training-science', 'settings'])
     const props = Tabs.mock.calls[0][0]
     expect(props.screenOptions.headerShown).toBe(false)
     expect(typeof props.tabBar).toBe('function')

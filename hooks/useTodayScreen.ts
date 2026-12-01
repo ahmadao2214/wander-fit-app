@@ -33,7 +33,8 @@ export interface TodayActions {
   onOpenWorkout: () => void
   /** The warm-up row: the warm-up sheet, over Today. */
   onOpenWarmup: () => void
-  onOpenUpNext: () => void
+  /** A schedule row under the board (Up next is the first): that workout's detail. */
+  onOpenUpNext: (templateId?: string) => void
   onOpenCheckIn: () => void
   onGetStarted: () => void
   onSelectTab: (tab: AthleteTabId) => void
@@ -215,8 +216,9 @@ export function useTodayScreen(): TodayScreenModel {
       },
       onOpenWorkout: openWorkout,
       onOpenWarmup: () => setWarmupOpen(true),
-      onOpenUpNext: () => {
-        if (data.upNext?.templateId) router.push(`/(athlete)/workout/${data.upNext.templateId}`)
+      onOpenUpNext: (templateId?: string) => {
+        const id = templateId ?? data.upNext?.templateId
+        if (id) router.push(`/(athlete)/workout/${id}`)
       },
       onOpenCheckIn: () => router.push('/(reassessment)/celebration' as never),
       onGetStarted: () => router.replace('/'),

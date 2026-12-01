@@ -27,6 +27,9 @@ import {
   todayPausedFrom,
   todayWorkoutDone,
   todayWorkoutFrom,
+  todayFinalFrom,
+  firstLiftOf,
+  upcomingFrom,
   upNextFrom,
   weekRangeLabel,
   weekScheduleFrom,
@@ -279,6 +282,7 @@ describe('Today', () => {
       name: 'Power & Conditioning',
       meta: '35 min · 5 exercises',
       templateId: 't5',
+      exerciseCount: 5,
     })
     expect(upNextFrom(WEEK, NOW, 't3')?.date).toBe(27)
     expect(upNextFrom(null, NOW)).toBeNull()
@@ -292,8 +296,20 @@ describe('Today', () => {
       scorebug: null,
       workout: null,
       upNext: null,
+      upcoming: [],
       checkIn: null,
     })
+  })
+
+  it('lists the next two sessions under the board, the first being Up next', () => {
+    const today = todayFrom({ now: NOW, state: STATE, workout: null, todaySession: null, calendar: WEEK })
+    expect(today.upcoming?.map((u) => `${u.dayShort} ${u.date}`)).toEqual(
+      upcomingFrom(WEEK, NOW).map((u) => `${u.dayShort} ${u.date}`)
+    )
+    expect(today.upcoming?.length).toBeLessThanOrEqual(2)
+    expect(today.upcoming?.[0]).toEqual(today.upNext)
+    expect(upcomingFrom(WEEK, NOW, undefined, 5).length).toBeGreaterThanOrEqual(today.upcoming!.length)
+    expect(upcomingFrom(null, NOW)).toEqual([])
   })
 
   it('is a rest day when there is no workout, and carries the check-in in words', () => {
@@ -346,6 +362,23 @@ describe('todayPausedFrom', () => {
     expect(paused.elapsedMinutes).toBe(18)
     expect(paused.workoutName).toBe('Lower Body Foundation')
     expect(paused.scorebug?.week).toBe(4)
+  })
+
+  it('carries the clock honestly: paused when pausedAt is set, running when it is not', () => {
+    const paused = todayPausedFrom({ now: NOW, state: STATE, session, workout: template })
+    expect(paused.clock).toEqual({
+      startedAt: session.startedAt,
+      pausedAt: session.pausedAt,
+      pausedSeconds: 7 * 60,
+    })
+    const running = todayPausedFrom({
+      now: NOW,
+      state: STATE,
+      session: { ...session, pausedAt: undefined },
+      workout: template,
+    })
+    expect(running.clock).toEqual({ startedAt: session.startedAt, pausedSeconds: 7 * 60 })
+    expect(running.clock && 'pausedAt' in running.clock).toBe(false)
   })
 
   it("falls back to the session's own name when today's workout is another one", () => {
@@ -1405,5 +1438,51 @@ describe('redesign regression fixes (Workstream 2)', () => {
       ['Upper Body', 'scheduled', true],
       ['Locked Next Phase', 'scheduled', false],
     ])
+  })
+})
+
+describe('the scoreboard\'s workout fields', () => {
+  const template = { _id: 't3', name: 'Lower Body A - Build', estimatedDurationMinutes: 45, exercises: PRESCRIPTIONS }
+
+  it('names the first main lift in the order the session runs', () => {
+    // The template's order puts Single-Leg RDL first among the main lifts.
+    expect(firstLiftOf(template)).toBe('Single-Leg RDL')
+    // A saved order wins.
+    expect(firstLiftOf(template, { exerciseOrder: [0, 2, 3, 1] })).toBe('Back Squat')
+    expect(firstLiftOf({ exercises: [PRESCRIPTIONS[0]] })).toBeNull()
+  })
+
+  it('totals a completed session: time taken and main lifts logged, skips left out', () => {
+    expect(todayFinalFrom(template, { status: 'in_progress' })).toBeNull()
+    expect(todayFinalFrom(template, null)).toBeNull()
+    expect(
+      todayFinalFrom(template, {
+        status: 'completed',
+        totalDurationSeconds: 2830,
+        exercises: [
+          { completed: true },
+          { completed: true },
+          { completed: true, skipped: true },
+          { completed: true },
+        ],
+      })
+    ).toEqual({ durationSeconds: 2830, exercisesDone: 2, exercisesTotal: 3 })
+    expect(
+      todayFinalFrom(template, {
+        status: 'completed',
+        startedAt: 1_000_000,
+        completedAt: 1_000_000 + 40 * 60_000,
+        exercises: [],
+      })
+    ).toEqual({ durationSeconds: 2400, exercisesDone: 0, exercisesTotal: 3 })
+  })
+
+  it('puts the first lift and, once done, the totals on Today\'s workout', () => {
+    const ready = todayWorkoutFrom(template, STATE, null, null)
+    expect(ready.firstLift).toBe('Single-Leg RDL')
+    expect(ready.final).toBeNull()
+    const done = todayWorkoutFrom(template, STATE, { status: 'completed', totalDurationSeconds: 60, exercises: [] }, null)
+    expect(done.done).toBe(true)
+    expect(done.final?.durationSeconds).toBe(60)
   })
 })

@@ -1,5 +1,42 @@
 # Today: three directions
 
+## Decision (2026-11-30)
+
+**Scoreboard.** The owner tried all three directions on the simulator, and the
+Poster's tuning tool (one dial per bent rule, presets, hold-to-compare), then
+chose: "I think scoreboard is the best." The Scoreboard is now the Today screen
+in every state, and the system's Today pattern: DESIGN.md, "The Today
+scoreboard". My earlier recommendation (Play) and his first reaction to stills
+(the Poster) both lost to what he chose after using them.
+
+What shipped (`components/screens/training/TodayScoreboard.tsx`, used by
+`TodayScreen` and `TodayPausedScreen`, fed by the real `useTodayScreen` model):
+
+- PRE-GAME, LIVE (filled, clock ticking), PAUSED (clock still), FINAL, OFF DAY,
+  PREVIEW (locked phase) and NO PLAN YET, on one board under the date row.
+- LIVE versus PAUSED is read from the session's `pausedAt`, so a session left
+  running when the app closed now reads LIVE (the old card said "Paused").
+  Server behaviour is unchanged; the auto-pause question is still open.
+- The sport's start word stays in the ticker ("Tip-off · Back Squat first");
+  the button says Start Workout.
+- The title is the screen's Display in its own case (the lab's uppercase
+  title broke the sentence-case rule), and a logged workout carries the word
+  Done beside it, as every done thing in the app does.
+- Two written allowances, Today's board only: readout numerals above 28pt (to
+  88pt), and the filled LIVE tag while a session runs.
+
+Kept from the lab: the board, the readouts over unlit 8s, the ticker, the
+schedule rows (the next two sessions), the entrance (under 600 ms, nothing
+moving at rest but a running clock).
+
+Dropped: the phase word on the board's strip (BUILD), the Poster and the Play
+(the court and the route stay off Today), the week ruler, the tuning tool, the
+paused card's lift list and progress bars, the "See the exercises" link (the
+title row opens the workout), and the button's fade-in (the one action is there
+from the first frame). The lab itself (route, picker, Tune panel, stories) was
+removed; what follows is the record of the exploration.
+
+
 **This test decides which hero idea carries Today.** The winner becomes the
 Today screen in every state (a workout day, a session under way, done for the
 day, a rest day). Good parts of the other two can be folded in. Each direction
@@ -235,6 +272,8 @@ board's own play grammar yet).
   Storybook toolbar switch sport; proto:check ran basketball in both schemes).
 
 ## Files
+
+*Removed on 2026-11-30, when the Scoreboard shipped as Today. Everything listed below is gone from the code; this section is kept as the record of what the lab was.*
 
 Tuning tool: `lib/todayLab.ts` (`PosterSettings`, presets, `rulesBroken`,
 `settingsSummary`, `parsePosterSettings`, `posterLight`),

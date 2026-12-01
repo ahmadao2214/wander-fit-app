@@ -13,7 +13,7 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-# The card's title row opens Workout detail. Web reports the accessibility
+# The scoreboard's title row opens Workout detail. Web reports the accessibility
 # label as the id, so the row is matched by testID or label.
 - tapOn:
     id: "today-open-workout|.*Open workout\\."

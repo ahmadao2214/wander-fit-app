@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useMutation, useQuery } from 'convex/react'
 import { getFunctionName } from 'convex/server'
 import { useIsFocused, useRouter } from 'expo-router'
-import { expect, fn, mocked, within } from 'storybook/test'
+import { expect, fn, mocked, waitFor, within } from 'storybook/test'
 import AthleteDashboard from '../../app/(athlete)/index'
 import { SignOutButton } from '../../components/SignOutButton'
 import { useAuth } from '../../hooks/useAuth'
@@ -95,7 +95,10 @@ export default meta
 export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByTestId('today-workout-card')).toBeVisible()
+    // The scoreboard rises in (under 600 ms); let it land before checking what shows.
+    await canvas.findByTestId('today-workout-card')
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    await waitFor(() => expect(canvas.getByTestId('today-workout-card')).toBeVisible(), { timeout: 3000 })
     await expect(canvas.getByText('Upper Push/Pull')).toBeVisible()
     // The plan week sits on the date row; the card no longer names the week in the phase.
     await expect(canvas.getByText('Wednesday, Nov 25')).toBeVisible()

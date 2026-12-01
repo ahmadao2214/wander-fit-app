@@ -1,9 +1,7 @@
-import { useRouter } from 'expo-router'
 import { Spinner, YStack } from 'tamagui'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
-import { LabEntryButton } from '../../components/screens/training/todayLab'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen } from '../../hooks/useTodayScreen'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
@@ -37,17 +35,13 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 }
 
 /**
- * Today tab. The redesigned Today screen (components/screens/training),
- * fed by useTodayScreen. A paused session shows Today paused instead.
+ * Today tab: the scoreboard (components/screens/training/TodayScreen), fed by
+ * useTodayScreen. A session under way shows Today in progress instead (LIVE or
+ * PAUSED, from the session).
  */
 export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
-  const router = useRouter()
-  // Dev builds only: the "Today lab" pill, or a long-press on the date, opens
-  // the Today lab (design exploration). Production builds pass nothing and
-  // draw no pill, so there is no way in.
-  const openLab = __DEV__ ? () => router.push('/(athlete)/today-lab' as never) : undefined
 
   if (model.status === 'loading' || model.status === 'signed-out') {
     return (
@@ -59,35 +53,27 @@ export default function TodayRoute() {
 
   if (model.status === 'paused') {
     return (
-      <>
-        <TodayPausedScreen
-          sport={model.sport}
-          scheme={scheme}
-          {...model.data}
-          busy={model.busy}
-          confirmingDiscard={model.confirmingDiscard}
-          {...model.actions}
-          onLongPressDate={openLab}
-        />
-        {openLab ? <LabEntryButton onPress={openLab} /> : null}
-      </>
+      <TodayPausedScreen
+        sport={model.sport}
+        scheme={scheme}
+        {...model.data}
+        busy={model.busy}
+        confirmingDiscard={model.confirmingDiscard}
+        {...model.actions}
+      />
     )
   }
 
   return (
-    <>
-      <TodayScreen
-        sport={model.sport}
-        scheme={scheme}
-        {...model.data}
-        starting={model.starting}
-        startPending={model.startPending}
-        locked={model.locked}
-        warmupSheet={model.warmupSheet}
-        {...model.actions}
-        onLongPressDate={openLab}
-      />
-      {openLab ? <LabEntryButton onPress={openLab} /> : null}
-    </>
+    <TodayScreen
+      sport={model.sport}
+      scheme={scheme}
+      {...model.data}
+      starting={model.starting}
+      startPending={model.startPending}
+      locked={model.locked}
+      warmupSheet={model.warmupSheet}
+      {...model.actions}
+    />
   )
 }

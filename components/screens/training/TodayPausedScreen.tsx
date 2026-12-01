@@ -1,17 +1,14 @@
 import React from 'react'
-import { ArrowRight, Check, Circle } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
+import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { PausedLift, ScorebugData } from '../../../lib/trainingScreens'
+import type { PausedLift, ScorebugData, SessionClockData } from '../../../lib/trainingScreens'
 import {
   ActionButton,
   Body,
   DIVIDER_OPACITY,
-  Divider,
-  Overline,
   SectionTitle,
-  Supporting,
   SystemThemeProvider,
   TextAction,
   hexWithAlpha,
@@ -19,15 +16,10 @@ import {
   type SystemTabId,
 } from '../../system'
 import { TodayHeader } from './TodayScreen'
-import { ListCard, Scrim, TrainingScreen } from './TrainingParts'
+import { Scoreboard, type ReadoutCell } from './TodayScoreboard'
+import { Scrim, TrainingScreen } from './TrainingParts'
 
 const DISCARD_TITLE = 'Discard this workout?'
-
-const STATUS_WORD: Record<PausedLift['status'], string> = {
-  done: 'Done',
-  next: 'Next',
-  later: 'Up later',
-}
 
 export interface TodayPausedScreenProps {
   sport?: Sport | string
@@ -36,13 +28,19 @@ export interface TodayPausedScreenProps {
   dateLabel: string
   scorebug: ScorebugData | null
   workoutName: string
-  /** Lifts logged before the pause. */
+  /** Lifts logged so far. */
   doneCount: number
   /** Lifts in the session. */
   total: number
   elapsedMinutes: number
   /** The session's lifts in order. The first one not done is next. */
   lifts: readonly PausedLift[]
+  /**
+   * The session's clock. `pausedAt` set: the athlete paused it, the board
+   * reads PAUSED and the clock stands still. Unset: it is running, LIVE.
+   * Without it the board shows the elapsed minutes, still.
+   */
+  clock?: SessionClockData | null
   /** True while Resume or Discard is in flight. */
   busy?: boolean
   /** Shows the dialog that asks before the session is thrown away. */
@@ -53,8 +51,6 @@ export interface TodayPausedScreenProps {
   onConfirmDiscard?: () => void
   onKeepWorkout?: () => void
   onSelectTab?: (tab: SystemTabId) => void
-  /** Dev builds only: long-press on the date opens the Today lab. */
-  onLongPressDate?: () => void
   testID?: string
 }
 
@@ -113,6 +109,7 @@ function TodayPausedInner({
   total,
   elapsedMinutes,
   lifts,
+  clock,
   busy = false,
   confirmingDiscard = false,
   onResumeWorkout,
@@ -120,15 +117,34 @@ function TodayPausedInner({
   onConfirmDiscard,
   onKeepWorkout,
   onSelectTab,
-  onLongPressDate,
   testID,
 }: Required<Pick<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>) {
-  const roles = useSystemRoles()
   const next = lifts.find((lift) => lift.status === 'next')
-  const elapsed = `${elapsedMinutes} min elapsed`
-  const progress =
-    total > 0 ? `${doneCount} of ${total} ${total === 1 ? 'exercise' : 'exercises'} · ${elapsed}` : elapsed
+  // Told from the session itself: paused only when the athlete paused it.
+  const running = Boolean(clock && clock.pausedAt === undefined)
+  const status = running ? 'live' : 'paused'
+  const on = total > 0 ? Math.min(total, doneCount + 1) : 0
+  const cells: ReadoutCell[] = [
+    clock
+      ? { title: 'Clock', value: { clock }, label: 'Clock', testID: `${testID}-clock` }
+      : {
+          title: 'Clock',
+          value: formatWorkoutClock(elapsedMinutes * 60),
+          label: `Clock, ${elapsedMinutes} minutes`,
+          testID: `${testID}-clock`,
+        },
+    ...(total > 0
+      ? [
+          {
+            title: 'Exercise',
+            value: `${on}/${total}`,
+            label: `Exercise ${on} of ${total}`,
+            testID: `${testID}-exercise`,
+          },
+        ]
+      : []),
+  ]
 
   return (
     <TrainingScreen
@@ -153,91 +169,56 @@ function TodayPausedInner({
       }
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} onLongPress={onLongPressDate} testID={testID} />
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
-      <ListCard testID={`${testID}-paused-card`}>
-        <YStack p="$4" gap="$3">
-          <YStack gap="$1">
-            <Overline testID={`${testID}-paused-label`}>In progress · Paused</Overline>
-            <SectionTitle>{workoutName}</SectionTitle>
-            <Supporting numeric testID={`${testID}-progress`}>
-              {progress}
-            </Supporting>
-          </YStack>
+      <Scoreboard
+        status={status}
+        title={workoutName}
+        cells={cells}
+        ticker={
+          next
+            ? {
+                key: running ? 'Now' : 'Next',
+                text: next.name,
+                // The real model carries the prescription; a load joins it when there is one
+                sub: next.load ? `${next.prescription} · ${next.load}` : next.prescription,
+                testID: `${testID}-next`,
+              }
+            : null
+        }
+        cue={status}
+        testID={`${testID}-scoreboard`}
+        idPrefix={testID}
+      />
 
-          {next ? (
-            <YStack gap="$0.5" testID={`${testID}-next`}>
-              <Overline>Next</Overline>
-              <Body fontWeight="600">{next.name}</Body>
-              <Supporting numeric>{next.load ? `${next.prescription} · ${next.load}` : next.prescription}</Supporting>
-            </YStack>
-          ) : null}
-
-          <YStack gap="$1">
-            <ActionButton
-              label="Resume Workout"
-              onPress={onResumeWorkout}
-              disabled={busy || confirmingDiscard}
-              sport={sport}
-              scheme={scheme}
-              testID={`${testID}-primary`}
-            />
-            <TextAction
-              label="Discard workout"
-              onPress={onDiscardWorkout}
-              disabled={busy || confirmingDiscard}
-              sport={sport}
-              scheme={scheme}
-              testID={`${testID}-discard`}
-            />
-          </YStack>
-        </YStack>
-      </ListCard>
-
-      {lifts.length > 0 ? (
-        <YStack gap="$2">
-          <Overline>{"Today's session"}</Overline>
-          <ListCard testID={`${testID}-session-list`}>
-            {lifts.map((lift, index) => {
-              const isDone = lift.status === 'done'
-              const isNext = lift.status === 'next'
-              const Glyph = isDone ? Check : isNext ? ArrowRight : Circle
-              return (
-                <YStack key={lift.id}>
-                  {index > 0 ? <Divider sport={sport} scheme={scheme} inset={16} /> : null}
-                  <XStack
-                    testID={`${testID}-session-${lift.id}`}
-                    minH={44}
-                    px="$4"
-                    py="$2"
-                    gap="$3"
-                    items="center"
-                    accessible
-                    accessibilityLabel={`${lift.name}, ${lift.prescription}, ${STATUS_WORD[lift.status]}`}
-                  >
-                    <YStack aria-hidden width={18} items="center">
-                      <Glyph size={isNext ? 18 : 16} color={isNext ? roles.marker : roles.words} />
-                    </YStack>
-                    <Body flex={1} fontWeight={isNext ? '700' : '400'}>
-                      {lift.name}
-                    </Body>
-                    <Body numeric fontWeight={isNext ? '700' : '400'}>
-                      {isDone ? `${lift.prescription} · Done` : lift.prescription}
-                    </Body>
-                  </XStack>
-                </YStack>
-              )
-            })}
-          </ListCard>
-        </YStack>
-      ) : null}
+      {/* The one action is there from the first frame: only the board makes an entrance. */}
+      <YStack gap="$1">
+          <ActionButton
+            label="Resume Workout"
+            onPress={onResumeWorkout}
+            disabled={busy || confirmingDiscard}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
+          <TextAction
+            label="Discard workout"
+            onPress={onDiscardWorkout}
+            disabled={busy || confirmingDiscard}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-discard`}
+          />
+      </YStack>
     </TrainingScreen>
   )
 }
 
 /**
- * Today with a paused session (Instrument). No play. The one filled button
- * resumes; discarding is a text action.
+ * Today with a session under way (Instrument): the scoreboard reads LIVE with
+ * the active-time clock ticking while the session runs, PAUSED with the clock
+ * still once the athlete paused it, and which exercise is next. The one filled
+ * button resumes; discarding is a text action that asks first.
  */
 export function TodayPausedScreen({
   sport = DEFAULT_SPORT,

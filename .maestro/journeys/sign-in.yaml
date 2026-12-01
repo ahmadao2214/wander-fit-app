@@ -8,7 +8,7 @@ url: ${VERIFY_URL}
       id: today-heading
     timeout: 90000
 - assertVisible: "Today"
-# The card is missing while Today still says "Complete your setup".
+# The workout board (today-workout-card) is missing while Today still says "Complete your setup".
 - extendedWaitUntil:
     visible:
       id: today-workout-card

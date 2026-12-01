@@ -171,8 +171,10 @@ describe('Today route', () => {
       expect(queryByText('Week 2 of 2')).toBeNull()
       expect(getByTestId('today-minutes')).toHaveTextContent('35')
       expect(getByTestId('today-exercises')).toHaveTextContent('2')
-      // Option C: the card lists no lifts; they are one tap away on the title row
-      expect(queryByText('Bench Press')).toBeNull()
+      // The board lists no lifts; the ticker names the first, the rest are one tap away on the title row
+      expect(getByTestId('today-ticker')).toHaveTextContent('Bench Press first')
+      expect(getByText('Tip-off')).toBeTruthy()
+      expect(queryByText('Dumbbell Row')).toBeNull()
       expect(queryByText('4 × 6')).toBeNull()
       expect(queryByText('Foam Roll')).toBeNull()
       expect(getByTestId('today-up-next')).toBeTruthy()
@@ -561,7 +563,10 @@ describe('Today route', () => {
         wrapper: AllTheProviders,
       })
       expect(getByTestId('today-paused')).toBeTruthy()
-      expect(getByText('1 of 2 exercises · 20 min elapsed')).toBeTruthy()
+      // Paused by the athlete at 8:20: PAUSED, the clock still at 20:00, on the second of two lifts.
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Paused')
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('20:00')
+      expect(getByTestId('today-paused-exercise')).toHaveTextContent('2/2')
       expect(getByTestId('today-paused-next')).toHaveTextContent(/Dumbbell Row/)
       fireEvent.press(getByText('Resume Workout'))
       expect(mockPush).toHaveBeenCalledWith({
@@ -569,6 +574,18 @@ describe('Today route', () => {
         params: { id: 'session_1' },
       })
       expect(queryByText('Start Workout')).toBeNull()
+    })
+
+    it('reads LIVE with a running clock for a session that was never paused (the app was closed mid-workout)', () => {
+      mockCurrentSession = { ...paused('template_1', 'Upper Push/Pull'), pausedAt: undefined }
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Live')
+      // Started at 8:00, now 9:00: an hour of active time, still running.
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('1:00:00')
+      act(() => {
+        jest.advanceTimersByTime(2000)
+      })
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('1:00:02')
     })
 
     it('brings back a workout paused on an earlier day instead of starting a new one', () => {

@@ -1,8 +1,8 @@
 import React from 'react'
-import { Pressable } from 'react-native'
-import { ChevronRight } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { formatWorkoutClock } from '../../../hooks/useSessionClock'
+import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { pregameTicker } from '../../../lib/today'
 import type {
   CheckInData,
   ScorebugData,
@@ -12,18 +12,14 @@ import type {
 import {
   ActionButton,
   Body,
-  Caption,
-  Divider,
   Overline,
-  SectionTitle,
   Supporting,
   SystemThemeProvider,
   TextAction,
-  Title,
-  useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import { DoneWord, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import { DoneWord, TrainingScreen } from './TrainingParts'
+import { ScheduleRows, Scoreboard, type ReadoutCell } from './TodayScoreboard'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
@@ -36,6 +32,8 @@ export interface TodayScreenProps {
   /** Null on a rest day. */
   workout: TodayWorkoutData | null
   upNext: UpNextData | null
+  /** The next two sessions (the first is `upNext`): the schedule under the board. */
+  upcoming?: readonly UpNextData[]
   /** A finished phase waiting on the check-in. */
   checkIn?: CheckInData | null
   /** Start Workout is starting the session: the button shows it and takes no second press. */
@@ -47,51 +45,47 @@ export interface TodayScreenProps {
    */
   startPending?: boolean
   /**
-   * Today's workout is in a locked phase: the card reads only. This reason
-   * (the workout detail's notice) takes Start Workout's place, and the one
-   * button opens the workout to preview it.
+   * Today's workout is in a locked phase: the board reads PREVIEW, this reason
+   * (the workout detail's notice) takes the ticker, and the one button opens
+   * the workout to preview it.
    */
   locked?: { text: string; actionLabel?: string } | null
-  /** The warm-up, opened over Today from the card's warm-up row. Reading only. */
+  /** The warm-up, opened over Today from the board's warm-up row. Reading only. */
   warmupSheet?: { open: boolean; data: WarmupSheetData | null; onClose?: () => void } | null
   /** Start Workout: starts the session and opens it. */
   onStartWorkout?: () => void
-  /** The card's title row, and View Workout once done: the workout detail. */
+  /** The board's title row, and View Workout once done: the workout detail. */
   onOpenWorkout?: () => void
-  /** The warm-up row on the card: opens the warm-up sheet. */
+  /** The warm-up row on the board: opens the warm-up sheet. */
   onOpenWarmup?: () => void
-  onOpenUpNext?: () => void
+  /** A row of the schedule under the board; Up next is the first. */
+  onOpenUpNext?: (templateId?: string) => void
   onOpenCheckIn?: () => void
   /** No program yet: start the setup. */
   onGetStarted?: () => void
   onSelectTab?: (tab: SystemTabId) => void
-  /** Dev builds only: long-press on the date opens the Today lab. */
-  onLongPressDate?: () => void
   testID?: string
 }
 
 /**
- * Header shared by Today and Today paused: one row, the date on the left and
- * the plan week on the right, both Overline (the week tabular). It reads as
- * one heading, "Wednesday, Nov 25, week 4". With no program yet the week is
- * absent and the date stays where it is. No screen title; the tab bar
- * already says Today, and the tab bar opens Program.
+ * Header shared by Today and Today in progress: one row, the date on the left
+ * and the plan week on the right, both Overline (the week tabular). It reads
+ * as one heading, "Wednesday, Nov 25, week 4", and it is the screen's only
+ * heading. With no program yet the week is absent and the date stays where it
+ * is. No screen title; the tab bar already says Today.
  */
 export function TodayHeader({
   dateLabel,
   scorebug,
-  onLongPress,
   testID,
 }: {
   dateLabel: string
   scorebug: ScorebugData | null
-  /** Dev builds only: the way into the Today lab. Production passes nothing. */
-  onLongPress?: () => void
   testID: string
 }) {
   const week = scorebug ? `Week ${scorebug.week}` : null
-  const heading = (
-    // One id on both Today screens: the Maestro flows wait for it, paused or not.
+  return (
+    // One id on both Today screens: the Maestro flows wait for it, in progress or not.
     <XStack
       testID="today-heading"
       accessible
@@ -111,142 +105,76 @@ export function TodayHeader({
       ) : null}
     </XStack>
   )
-  if (!onLongPress) return heading
-  return (
-    <Pressable onLongPress={onLongPress} delayLongPress={600} accessible={false} testID={`${testID}-heading-press`}>
-      {heading}
-    </Pressable>
-  )
 }
 
-function WorkoutCard({
-  sport,
-  scheme,
-  workout,
-  starting,
-  startPending,
-  locked,
-  onStartWorkout,
-  onOpenWorkout,
-  onOpenWarmup,
-  onOpenCheckIn,
-  testID,
-}: {
-  sport: Sport | string
-  scheme: Scheme
-  workout: TodayWorkoutData
-  starting: boolean
-  startPending: boolean
-  locked: { text: string; actionLabel?: string } | null
-  onStartWorkout?: () => void
-  onOpenWorkout?: () => void
-  onOpenWarmup?: () => void
-  onOpenCheckIn?: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
+function exercisesWord(n: number): string {
+  return n === 1 ? 'exercise' : 'exercises'
+}
 
-  return (
-    <ListCard testID={`${testID}-workout-card`}>
-      <YStack p="$4" gap="$3">
-        {/* The name and its numbers read as one group; the action keeps its own space. */}
-        <YStack gap="$1">
-          <Pressable
-            onPress={starting ? undefined : onOpenWorkout}
-            testID={`${testID}-open-workout`}
-            accessibilityRole="button"
-            accessibilityLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
-            style={{ ...ROW_PRESS, minHeight: MIN_TOUCH, justifyContent: 'center' }}
-          >
-            <XStack items="center" justify="space-between" gap="$3" pointerEvents="none">
-              <YStack flex={1}>
-                <SectionTitle testID={`${testID}-workout-name`}>{workout.name}</SectionTitle>
-              </YStack>
-              {workout.done ? <DoneWord testID={`${testID}-workout-done`} /> : null}
-              <YStack aria-hidden>
-                <ChevronRight size={20} color={roles.words} />
-              </YStack>
-            </XStack>
-          </Pressable>
-          <XStack gap="$6" testID={`${testID}-workout-stats`}>
-            {workout.minutes !== null ? (
-              <YStack>
-                <Title numeric testID={`${testID}-minutes`}>
-                  {String(workout.minutes)}
-                </Title>
-                <Supporting>min</Supporting>
-              </YStack>
-            ) : null}
-            <YStack>
-              <Title numeric testID={`${testID}-exercises`}>
-                {String(workout.exerciseCount)}
-              </Title>
-              <Supporting>{workout.exerciseCount === 1 ? 'exercise' : 'exercises'}</Supporting>
-            </YStack>
-          </XStack>
-        </YStack>
+/** The workout's readouts: PRE-GAME and PREVIEW count it; FINAL says what it took. */
+function workoutCells(workout: TodayWorkoutData, testID: string): ReadoutCell[] {
+  const final = workout.done ? workout.final : null
+  if (final) {
+    return [
+      ...(final.durationSeconds
+        ? [
+            {
+              title: 'Time',
+              value: formatWorkoutClock(final.durationSeconds),
+              label: `Time, ${Math.round(final.durationSeconds / 60)} minutes`,
+              testID: `${testID}-final-time`,
+            },
+          ]
+        : []),
+      {
+        title: final.exercisesTotal === 1 ? 'Exercise' : 'Exercises',
+        value: `${final.exercisesDone}/${final.exercisesTotal}`,
+        label: `${final.exercisesDone} of ${final.exercisesTotal} ${exercisesWord(final.exercisesTotal)} done`,
+        testID: `${testID}-exercises`,
+      },
+    ]
+  }
+  return [
+    {
+      title: workout.exerciseCount === 1 ? 'Exercise' : 'Exercises',
+      value: String(workout.exerciseCount),
+      label: `${workout.exerciseCount} ${exercisesWord(workout.exerciseCount)}`,
+      testID: `${testID}-exercises`,
+    },
+    ...(workout.minutes !== null
+      ? [
+          {
+            title: 'Minutes',
+            value: String(workout.minutes),
+            label: `About ${workout.minutes} minutes`,
+            testID: `${testID}-minutes`,
+          },
+        ]
+      : []),
+  ]
+}
 
-        {workout.warmup && onOpenWarmup ? (
-          <>
-            <Divider sport={sport} scheme={scheme} />
-            <Pressable
-              onPress={starting ? undefined : onOpenWarmup}
-              testID={`${testID}-warmup`}
-              accessibilityRole="button"
-              accessibilityLabel={`Warm-up, ${workout.warmup.replace(/ · /g, ', ')}. Open warm-up.`}
-              style={{ ...ROW_PRESS, minHeight: MIN_TOUCH, justifyContent: 'center' }}
-            >
-              <XStack items="center" gap="$3" pointerEvents="none">
-                <Body flex={1} fontWeight="600">
-                  Warm-up
-                </Body>
-                <Supporting numeric>{workout.warmup}</Supporting>
-                <YStack aria-hidden>
-                  <ChevronRight size={18} color={roles.words} />
-                </YStack>
-              </XStack>
-            </Pressable>
-          </>
-        ) : null}
-
-        {!workout.done && locked ? (
-          <YStack gap="$1" testID={`${testID}-locked`}>
-            <Body testID={`${testID}-locked-text`}>{locked.text}</Body>
-            {locked.actionLabel && onOpenCheckIn ? (
-              <XStack>
-                <TextAction
-                  label={locked.actionLabel}
-                  onPress={onOpenCheckIn}
-                  testID={`${testID}-locked-action`}
-                />
-              </XStack>
-            ) : null}
-          </YStack>
-        ) : null}
-
-        {workout.done || locked ? (
-          <ActionButton
-            label="View Workout"
-            onPress={onOpenWorkout}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
-        ) : (
-          <ActionButton
-            label="Start Workout"
-            onPress={onStartWorkout}
-            loading={starting}
-            loadingLabel="Starting…"
-            disabled={startPending}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
-        )}
-      </YStack>
-    </ListCard>
-  )
+/** OFF DAY's readouts: the next session's date and its size. */
+function offDayCells(next: UpNextData | undefined, testID: string): ReadoutCell[] {
+  if (!next) return []
+  return [
+    {
+      title: `Next · ${next.dayShort}`,
+      value: String(next.date),
+      label: `Next session ${next.dayName} the ${next.date}`,
+      testID: `${testID}-next-date`,
+    },
+    ...(next.exerciseCount
+      ? [
+          {
+            title: next.exerciseCount === 1 ? 'Exercise' : 'Exercises',
+            value: String(next.exerciseCount),
+            label: `${next.exerciseCount} ${exercisesWord(next.exerciseCount)}`,
+            testID: `${testID}-next-exercises`,
+          },
+        ]
+      : []),
+  ]
 }
 
 function TodayInner({
@@ -256,6 +184,7 @@ function TodayInner({
   scorebug,
   workout,
   upNext,
+  upcoming,
   checkIn,
   starting = false,
   startPending = false,
@@ -267,14 +196,104 @@ function TodayInner({
   onOpenCheckIn,
   onGetStarted,
   onSelectTab,
-  onLongPressDate,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<TodayScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<TodayScreenProps, 'sport' | 'scheme' | 'testID' | 'warmupSheet'> & {
     hiddenFromAccessibility?: boolean
   }) {
-  const roles = useSystemRoles()
+  const schedule = upcoming ?? (upNext ? [upNext] : [])
+  const isLocked = Boolean(workout && !workout.done && locked)
+  const status = !scorebug
+    ? 'setup'
+    : !workout
+      ? 'off'
+      : workout.done
+        ? 'final'
+        : isLocked
+          ? 'preview'
+          : 'pregame'
+
+  let board: React.ReactNode = null
+  let action: React.ReactNode = null
+  if (!scorebug) {
+    board = (
+      <Scoreboard
+        status="setup"
+        title="Complete your setup"
+        note="Answer a few questions and your plan shows up here."
+        cells={[]}
+        cue={status}
+        testID={`${testID}-setup`}
+        idPrefix={testID}
+      />
+    )
+    action = (
+      <ActionButton label="Get Started" onPress={onGetStarted} sport={sport} scheme={scheme} testID={`${testID}-primary`} />
+    )
+  } else if (workout) {
+    const ticker =
+      status === 'preview' && locked
+        ? { key: 'Locked', text: locked.text, testID: `${testID}-locked-text` }
+        : status === 'pregame'
+          ? (() => {
+              const t = pregameTicker(resolveSportSlug(sport), workout.firstLift)
+              return t ? { ...t, testID: `${testID}-ticker` } : null
+            })()
+          : null
+    board = (
+      <Scoreboard
+        status={status}
+        title={workout.name}
+        onOpenTitle={onOpenWorkout}
+        titleDisabled={starting}
+        titleLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
+        titleAccessory={workout.done ? <DoneWord testID={`${testID}-workout-done`} /> : null}
+        cells={workoutCells(workout, testID)}
+        ticker={ticker}
+        warmup={
+          status === 'pregame' && workout.warmup && onOpenWarmup
+            ? { summary: workout.warmup, onPress: starting ? undefined : onOpenWarmup }
+            : null
+        }
+        cue={status}
+        testID={`${testID}-workout-card`}
+        idPrefix={testID}
+      />
+    )
+    action =
+      workout.done || isLocked ? (
+        <YStack gap="$1" testID={isLocked ? `${testID}-locked` : undefined}>
+          <ActionButton label="View Workout" onPress={onOpenWorkout} sport={sport} scheme={scheme} testID={`${testID}-primary`} />
+          {isLocked && locked?.actionLabel && onOpenCheckIn ? (
+            <TextAction label={locked.actionLabel} onPress={onOpenCheckIn} testID={`${testID}-locked-action`} />
+          ) : null}
+        </YStack>
+      ) : (
+        <ActionButton
+          label="Start Workout"
+          onPress={onStartWorkout}
+          loading={starting}
+          loadingLabel="Starting…"
+          disabled={startPending}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-primary`}
+        />
+      )
+  } else {
+    board = (
+      <Scoreboard
+        status="off"
+        title="Rest day"
+        cells={offDayCells(schedule[0], testID)}
+        ticker={{ key: 'Today', text: 'No session today. Recover and come back for the next one.' }}
+        cue={status}
+        testID={`${testID}-rest`}
+        idPrefix={testID}
+      />
+    )
+  }
 
   return (
     <TrainingScreen
@@ -286,105 +305,32 @@ function TodayInner({
       hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} onLongPress={onLongPressDate} testID={testID} />
-
-      {!scorebug ? (
-        <ListCard testID={`${testID}-setup`}>
-          <YStack p="$4" gap="$3">
-            <YStack gap="$1">
-              <SectionTitle>Complete your setup</SectionTitle>
-              <Supporting>Answer a few questions and your plan shows up here.</Supporting>
-            </YStack>
-            <ActionButton
-              label="Get Started"
-              onPress={onGetStarted}
-              sport={sport}
-              scheme={scheme}
-              testID={`${testID}-primary`}
-            />
-          </YStack>
-        </ListCard>
-      ) : null}
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
       {scorebug && checkIn ? (
-        <ListCard testID={`${testID}-check-in`}>
-          <YStack px="$4" pt="$3" pb="$1" gap="$0.5">
-            <Body fontWeight="600">{`Your ${checkIn.phase} block is over`}</Body>
-            <Supporting>{"Check in to choose what's next"}</Supporting>
-            <TextAction
-              label="Check in"
-              onPress={onOpenCheckIn}
-              testID={`${testID}-check-in-action`}
-            />
-          </YStack>
-        </ListCard>
-      ) : null}
-
-      {scorebug && workout ? (
-        <WorkoutCard
-          sport={sport}
-          scheme={scheme}
-          workout={workout}
-          starting={starting}
-          startPending={startPending}
-          locked={locked}
-          onStartWorkout={onStartWorkout}
-          onOpenWorkout={onOpenWorkout}
-          onOpenWarmup={onOpenWarmup}
-          onOpenCheckIn={onOpenCheckIn}
-          testID={testID}
-        />
-      ) : null}
-
-      {scorebug && !workout ? (
-        <ListCard testID={`${testID}-rest`}>
-          <YStack p="$4" gap="$0.5">
-            <SectionTitle>Rest day</SectionTitle>
-            <Supporting>No session today. Recover and come back for the next one.</Supporting>
-          </YStack>
-        </ListCard>
-      ) : null}
-
-      {upNext ? (
-        <YStack gap="$2">
-          <Overline>Up next</Overline>
-          <ListCard testID={`${testID}-up-next`}>
-            <Pressable
-              onPress={onOpenUpNext}
-              accessibilityRole="button"
-              accessibilityLabel={`Up next: ${upNext.dayName} ${upNext.date}, ${upNext.name}${
-                upNext.meta ? `, ${upNext.meta}` : ''
-              }`}
-              style={{ ...ROW_PRESS, minHeight: 64, justifyContent: 'center' }}
-            >
-              <XStack px="$4" py="$2.5" gap="$4" items="center" pointerEvents="none">
-                <YStack items="center" minW={32}>
-                  <Caption>{upNext.dayShort}</Caption>
-                  <SectionTitle numeric accessibilityRole="text">
-                    {String(upNext.date)}
-                  </SectionTitle>
-                </YStack>
-                <YStack flex={1} gap="$0.5">
-                  <Body fontWeight="600">{upNext.name}</Body>
-                  {upNext.meta ? <Supporting numeric>{upNext.meta}</Supporting> : null}
-                </YStack>
-                <YStack aria-hidden>
-                  <ChevronRight size={20} color={roles.words} />
-                </YStack>
-              </XStack>
-            </Pressable>
-          </ListCard>
+        <YStack testID={`${testID}-check-in`} gap="$0.5">
+          <Body fontWeight="600">{`Your ${checkIn.phase} block is over`}</Body>
+          <Supporting>{"Check in to choose what's next"}</Supporting>
+          <TextAction label="Check in" onPress={onOpenCheckIn} testID={`${testID}-check-in-action`} />
         </YStack>
       ) : null}
+
+      {board}
+
+      {/* The one action is there from the first frame: only the board makes an entrance. */}
+      {action}
+
+      {scorebug ? <ScheduleRows upcoming={schedule} onOpen={onOpenUpNext} idPrefix={testID} /> : null}
     </TrainingScreen>
   )
 }
 
 /**
- * Today (Instrument). No play. The scorebug, today's session, and the one
- * filled button: Start Workout. The card names the workout and how long it
- * runs; its lifts are one tap away on the title row. The warm-up row opens
- * the warm-up in a sheet over Today.
+ * Today (Instrument): the date row, then the scoreboard (DESIGN.md, "The Today
+ * scoreboard") and the one filled button. PRE-GAME before the session, FINAL
+ * once it's logged, OFF DAY on a rest day, PREVIEW for a locked phase, and the
+ * setup board before there is a program. The board's title row opens the
+ * workout; its warm-up row opens the warm-up in a sheet over Today.
  */
 export function TodayScreen({
   sport = DEFAULT_SPORT,

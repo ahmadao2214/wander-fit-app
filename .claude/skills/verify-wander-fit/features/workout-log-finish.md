@@ -13,14 +13,14 @@ The workout journey on the redesigned screens: Workout detail, redesigned Warm-u
 
 ## How to get to it (user POV)
 
-From Today, tap **Start Workout** to start straight away, or tap the card's title row to open Workout detail and tap **Start Workout** there; complete or skip the warm-up, log or edit sets, optionally inspect lift info or reorder the queue, advance through the workout, and tap **Done** on the Finish summary.
+From Today, tap **Start Workout** to start straight away, or tap the scoreboard's title row to open Workout detail and tap **Start Workout** there; complete or skip the warm-up, log or edit sets, optionally inspect lift info or reorder the queue, advance through the workout, and tap **Done** on the Finish summary.
 
 ## Driving it with Maestro
 
 Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and the E2E deployment has current functions and generated templates (`node scripts/verify/run.mjs deploy`).
 
 - `node scripts/verify/run.mjs all workout-log-finish` runs `.maestro/web/workout-log-finish.yaml` with an onboarded persona.
-- It opens today's workout from the card's title row (`today-open-workout`), starts it on Workout detail, skips warm-up if shown, logs set 1 (set 2 becomes the large row, and there is no load card), opens the coaching cues from the arrow when the lift has any and checks there is no prescription, opens set 1 in Set edit, adjusts reps and saves, opens set 2 (the set in hand) and taps Save without logging (set 2 stays in hand), opens it again and logs it from the sheet with one rep fewer, adds a set with "+ Add set", completes the remaining exercises via the pinned primary button, and taps Done on the Finish summary.
+- It opens today's workout from the scoreboard's title row (`today-open-workout`), starts it on Workout detail, skips warm-up if shown, logs set 1 (set 2 becomes the large row, and there is no load card), opens the coaching cues from the arrow when the lift has any and checks there is no prescription, opens set 1 in Set edit, adjusts reps and saves, opens set 2 (the set in hand) and taps Save without logging (set 2 stays in hand), opens it again and logs it from the sheet with one rep fewer, adds a set with "+ Add set", completes the remaining exercises via the pinned primary button, and taps Done on the Finish summary.
 - Screenshots: `01-workout-detail`, `02-set-logged`, `02b-coaching-cues` (only when the first lift has cues), `03-set-edit`, `03b-set-added`, `04-finish-summary`, `05-back-on-today`.
 
 ## Gotchas

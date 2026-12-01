@@ -64,8 +64,6 @@ export const WEB_ROUTE_PATTERNS: readonly string[] = [
   '/settings',
   '/sign-in',
   '/sport',
-  // The Today lab: dev builds only (production redirects it to Today).
-  '/today-lab',
   '/training-science',
   '/workout/[id]',
   '/workout/execute/[id]',

@@ -65,7 +65,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | About | Instrument | The about question. No play. |
 | Sign in | Instrument | No play. |
 | Save plan | Instrument | No play. |
-| Today | Instrument | No play and no scorebug. One heading row: the date on the left and “Week 4” on the right, both Overline, the week tabular. The workout card names no week and draws no week bars. The tab bar opens Program. |
+| Today | Instrument | The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in line (“Your Build block is over”) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program. |
 | Program | Board | The scorebug (the week alone), the season as a slider (the play straightened into one line, Build to Sharpen, with no word at its end), and one week card that follows it. The slider and the week card are the one place the phase shows. No court, no total number of weeks, and no "First game". |
 | Workout detail | Instrument | The session’s lifts. No play. |
 | Exercise detail | Instrument | One lift. No play. |
@@ -94,11 +94,46 @@ Program only. The week, alone: the label “WEEK” in the words, then the numbe
 
 - No Phase cell (owner, 2026-11-30: “PHASE · Build 1/3” didn’t explain itself). On Program the phase shows on the season slider and the week card, and nowhere else at the top.
 - No Time cell. Season length and the first-game date are undecided.
-- Today has no scorebug (owner, 2026-11-30). Its week is words on the date row: “Week 4” in the date’s Overline style, read with the date as one heading (“Wednesday, Nov 25, week 4”).
+- Today has no week scorebug (owner, 2026-11-30). Its week is words on the date row: “Week 4” in the date’s Overline style, read with the date as one heading (“Wednesday, Nov 25, week 4”). Today’s board is the Today scoreboard, a different component (below).
 
 The label is uppercase Caption with loosened tracking (`letter-spacing: 0.08em`), in the words at 0.72. The number is tabular. It reads as a plain summary (“Week 4.”). The component still takes an `onPress` (a chevron, “Open Program.”) that no screen uses now. Opening Today plays nothing.
 
 Sport and days-a-week are not shown. The First Run’s scorebug is its own component and keeps its cells.
+
+## The Today scoreboard
+
+Today is one board on the instrument ground that follows the day like a broadcast graphic (owner, 2026-11-30, after trying three directions; `docs/design/today-directions.md`). The component is `Scoreboard` in `components/screens/training/TodayScoreboard.tsx`, used by `TodayScreen` and `TodayPausedScreen`.
+
+The board's face is `boardSurface` with one 1px hairline in the words at 0.72 and the sheet radius (16). It draws no court and no play. Its rows, top to bottom, each split by the same hairline:
+
+1. **Status strip**: one tag, uppercase Overline. The tag is an outline (the hairline) in the words, except LIVE (below).
+2. **Title row**: the workout's name, the screen's one Display (28/34). It wraps by word and is never cut or shrunk. While a workout is there it is a button into the workout detail, with a chevron; a logged workout has the word Done beside it (`DoneWord`).
+3. **Readouts**: one or two numbers side by side, an Overline label over each, the two split by a vertical hairline. Barlow Condensed, tabular, each digit in a fixed cell, over its own unlit “8” at 0.07. Both readouts share one size, set by the wider. One exception: a clock past an hour steps down on its own to stay inside its cell. They don't grow with Dynamic Type (they are already the largest type on the screen). Labels and every other line do.
+4. **Ticker**: one Overline key and one line of Body, SemiBold.
+5. **Warm-up row** (PRE-GAME only): “Warm-up” and its summary, opening the warm-up sheet over Today.
+
+| State | Tag | Title | Readouts | Ticker | Under the board |
+|---|---|---|---|---|---|
+| Workout to do | PRE-GAME | the workout | Exercises · Minutes | the sport's start word and the first lift (“Tip-off · Back Squat first”), or “First up” | Start Workout, then Up next (two sessions) |
+| Session running | LIVE (filled) | the workout | Clock (ticking) · Exercise 3/5 | Now · the next lift | Resume Workout, Discard workout (asks first) |
+| Session paused | PAUSED | the workout | Clock (still) · Exercise 3/5 | Next · the next lift | Resume Workout, Discard workout (asks first) |
+| Done today | FINAL | the workout, and Done | Time · Exercises 5/5 | none | View Workout, then Up next |
+| Rest day | OFF DAY | Rest day | Next · FRI 27 · Exercises | Today · “No session today. Recover and come back for the next one.” | Up next |
+| Locked phase | PREVIEW | the workout | Exercises · Minutes | Locked · the reason | View Workout, the check-in as text |
+| No program | NO PLAN YET | Complete your setup | none | none (one line under the title) | Get Started |
+
+Running or paused is read from the session: `pausedAt` set means the athlete paused it. A session left running (the app was closed mid-workout) reads LIVE.
+
+The sport's word for starting lives in the ticker only (basketball Tip-off, soccer/football/rugby Kickoff, hockey and lacrosse Face-off, track, cross country and swimming On your marks, baseball and softball First pitch). The button always says Start Workout.
+
+Two allowances, on Today's board only:
+
+- **Readout numerals above the Display size.** From 28pt up to 88pt, sized to fit their cell at the phone's width. Only the readouts: the title stays Display, and no other screen sets numbers above 28pt.
+- **The filled LIVE tag.** `marker` fill, with its label and dot in the filled-button label colour, only while a session is running. PAUSED, FINAL and every other tag are outlines. Nothing else on Today is filled with `marker`.
+
+Everything else follows the rules above: the words colour, hairlines, one filled button, tabular digits, no raw hex. The date row is the screen's one heading; the board's title is read as text. The readouts read aloud as words (“Exercise 3 of 5”, “Clock, 18 minutes 42 seconds”). A running clock's label holds minutes only, so it changes once a minute.
+
+Motion: the board rises in (opacity and 10–14pt, strong ease-out, 360 ms, its rows 60 ms apart, all inside 600 ms). The button is there from the first frame. A change of state runs the rise again for the parts that change. Nothing moves at rest except a running clock's digits, which change in place. Reduce Motion shows the final state.
 
 ## Button
 
@@ -132,7 +167,7 @@ Muted text, dividers, the sheet ground, and the tab bar are not tokens. Use the 
 - The sheet ground is `instrumentBackground`. Radius is 16 (`RADIUS_ROLES.sheet` in `lib/spaceScale.ts`). The scrim behind the sheet is not a token: on a chalkboard it is `instrumentBackground` at opacity 0.72, and on a whiteboard it is `ink` at opacity 0.72 (`lib/programHarness.ts`, `lib/run3Harness.ts`). The grab is the words at opacity 0.4.
 - The tab bar is not a token. It has no fill of its own. It sits on the screen’s ground. The four tabs are Today, Program, History, and Profile, and only those screens carry them. The active label is `marker`. An inactive label is the words at opacity 0.72. A tab that becomes active settles its icon in from 84% size and 0.72 opacity in 200 ms (strong ease-out, no overshoot, none under Reduce Motion), with one light selection haptic on iOS.
 
-Status is not a colour role. On the drawing, done is an X in the words colour. In a row, done is the word Done in the words colour. Do not paint a status green, and do not invent an amber or a red. Due and missed stay words until a founder nod adds a role to `sportTheme`.
+Status is not a colour role. The one exception is Today's LIVE tag (see The Today scoreboard). On the drawing, done is an X in the words colour. In a row, done is the word Done in the words colour. Do not paint a status green, and do not invent an amber or a red. Due and missed stay words until a founder nod adds a role to `sportTheme`.
 
 Chalk texture stays at 5% or less. A label that crosses a line gets an opaque halo of `boardSurface`.
 

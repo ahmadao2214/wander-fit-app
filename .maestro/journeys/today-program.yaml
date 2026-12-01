@@ -20,10 +20,14 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "today-heading|.*, week \\d+"
 - assertNotVisible: "Build 1/3"
+# The Today scoreboard: a fresh persona's workout is still to do, so the board
+# reads PRE-GAME. The tag is labelled, so web reports it by its label.
+- assertVisible:
+    id: "today-status|Pre-game"
 - assertVisible: "Start Workout"
 - takeScreenshot: 01-today
-# The warm-up row opens the warm-up over Today, reading only; Close returns to
-# the card. Web reports a labelled element by its label, hence the alternatives.
+# The board's warm-up row opens the warm-up over Today, reading only; Close
+# returns to the board. Web reports a labelled element by its label, hence the alternatives.
 - runFlow:
     when:
       visible: "Warm-up"

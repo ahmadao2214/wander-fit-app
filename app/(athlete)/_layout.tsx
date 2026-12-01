@@ -74,8 +74,6 @@ export default function AthleteLayout() {
         <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
         {/* App Settings - opened from Profile, not a tab. */}
         <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-        {/* Today lab - design exploration, dev builds only (the route redirects in production). */}
-        <Tabs.Screen name="today-lab" options={{ title: 'Today lab' }} />
       </Tabs>
     </AthleteOnlyRoute>
   )

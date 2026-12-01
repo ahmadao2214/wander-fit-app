@@ -32,10 +32,12 @@ import {
   TODAY,
   TODAY_CHECK_IN,
   TODAY_DONE,
+  TODAY_LIVE,
   TODAY_LONGEST_NAME,
   TODAY_NO_PROGRAM,
   TODAY_PAUSED,
   TODAY_PAUSED_AT_START,
+  TODAY_REAL_NAME,
   TODAY_REST_DAY,
   TODAY_WARMUP_SHEET,
   TODAY_WITH_WARMUP,
@@ -91,6 +93,11 @@ function assertCopy(root: HTMLElement, copy: readonly string[]) {
   const text = root.textContent ?? ''
   const missing = copy.filter((line) => !text.includes(line))
   expect(missing).toEqual([])
+}
+
+/** Today's scoreboard rises in under 600 ms: wait for it, so checks and screenshots see the resting state. */
+async function settled() {
+  await new Promise((resolve) => setTimeout(resolve, 700))
 }
 
 /** An instrument screen draws no board. */
@@ -314,6 +321,7 @@ export const Today: Story = {
   parameters: figmaDesign('61:3267'),
   render: () => <TodayStory />,
   play: async ({ canvasElement, globals }) => {
+    await settled()
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     const theme = sportTheme(sport, scheme)
@@ -353,17 +361,20 @@ export const TodayPaused: Story = {
   parameters: figmaDesign('45:1812'),
   render: () => <TodayPausedStory />,
   play: async ({ canvasElement, globals }) => {
+    await settled()
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, [
-      'In progress · Paused',
+      'Paused',
       'Lower Body Foundation',
-      '2 of 5 exercises · 18 min elapsed',
       'Single-Leg Romanian Deadlift',
       'Resume Workout',
       'Discard workout',
-      "Today's session",
     ])
+    // The scoreboard: the clock still at 18:42, on the third of five lifts.
+    await expect(canvas.getByTestId('today-paused-clock')).toHaveTextContent('18:42')
+    await expect(canvas.getByLabelText('Clock, 18 minutes 42 seconds')).toBeTruthy()
+    await expect(canvas.getByLabelText('Exercise 3 of 5')).toBeTruthy()
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     assertNeutralPrimaryCta(canvas.getByTestId('today-paused-primary'), sport, scheme)
@@ -598,6 +609,7 @@ export const ProgramMonthMovingNoFreeDay: Story = {
 export const TodayLongestName: Story = {
   render: () => <TodayStory data={TODAY_LONGEST_NAME} />,
   play: async ({ canvasElement }) => {
+    await settled()
     assertCopy(canvasElement, [
       'Total Body Power, Conditioning & Single-Leg Stability',
       'Start Workout',
@@ -610,6 +622,7 @@ export const TodayLongestName: Story = {
 export const TodayWarmupSheet: Story = {
   render: () => <TodayWarmupStory />,
   play: async ({ canvasElement }) => {
+    await settled()
     const canvas = within(canvasElement)
     assertCopy(canvasElement, [
       'Lower Body Foundation',
@@ -617,7 +630,9 @@ export const TodayWarmupSheet: Story = {
       '~8 min · 6 exercises',
       'Start Workout',
     ])
-    expect(canvasElement.textContent).not.toContain('Back Squat')
+    // The board names the first lift in its ticker and lists no others.
+    await expect(canvas.getByTestId('today-ticker')).toHaveTextContent('Back Squat first')
+    expect(canvasElement.textContent).not.toContain('Trap Bar Deadlift')
     await userEvent.click(canvas.getByTestId('today-warmup'))
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText('Foam Roll Quads')).toBeTruthy()
@@ -628,6 +643,7 @@ export const TodayWarmupSheet: Story = {
 export const TodayRestDay: Story = {
   render: () => <TodayStory data={TODAY_REST_DAY} />,
   play: async ({ canvasElement }) => {
+    await settled()
     const canvas = within(canvasElement)
     assertCopy(canvasElement, [
       'Today',
@@ -644,6 +660,7 @@ export const TodayRestDay: Story = {
 export const TodayDone: Story = {
   render: () => <TodayStory data={TODAY_DONE} />,
   play: async ({ canvasElement }) => {
+    await settled()
     assertCopy(canvasElement, ['Lower Body Foundation', 'Done', 'View Workout'])
     expect(canvasElement.textContent).not.toContain('Start Workout')
   },
@@ -652,6 +669,7 @@ export const TodayDone: Story = {
 export const TodayCheckIn: Story = {
   render: () => <TodayStory data={TODAY_CHECK_IN} />,
   play: async ({ canvasElement, globals }) => {
+    await settled()
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, ['Your Build block is over', 'Check in', 'Start Workout'])
@@ -663,6 +681,7 @@ export const TodayCheckIn: Story = {
 export const TodayNoProgram: Story = {
   render: () => <TodayStory data={TODAY_NO_PROGRAM} />,
   play: async ({ canvasElement }) => {
+    await settled()
     const canvas = within(canvasElement)
     assertCopy(canvasElement, ['Today', 'Complete your setup', 'Get Started'])
     expect(canvas.queryByTestId('today-scorebug')).toBeNull()
@@ -675,22 +694,74 @@ export const TodayNoProgram: Story = {
 export const TodayPausedAtStart: Story = {
   render: () => <TodayPausedStory data={TODAY_PAUSED_AT_START} />,
   play: async ({ canvasElement }) => {
+    await settled()
     assertCopy(canvasElement, [
       'Total Body Power, Conditioning & Single-Leg Stability',
-      '0 of 5 exercises · 0 min elapsed',
       'Back Squat',
       'Resume Workout',
     ])
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('today-paused-clock')).toHaveTextContent('0:00')
+    await expect(canvas.getByLabelText('Exercise 1 of 5')).toBeTruthy()
   },
 }
 
 export const TodayPausedDiscard: Story = {
   render: () => <TodayPausedStory confirmingDiscard />,
   play: async ({ canvasElement, globals }) => {
+    await settled()
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, ['Discard this workout?', 'Discard', 'Keep it'])
     assertNeutralPrimaryCta(canvas.getByTestId('today-paused-discard-confirm'), sport, scheme)
+  },
+}
+
+/** A session under way that was never paused: LIVE, the one filled tag, and the clock running. */
+export const TodayLive: Story = {
+  render: () => <TodayPausedStory data={TODAY_LIVE} />,
+  play: async ({ canvasElement, globals }) => {
+    await settled()
+    const canvas = within(canvasElement)
+    const { sport, scheme } = resolveGlobals(globals)
+    assertCopy(canvasElement, ['Live', 'Now', 'Single-Leg Romanian Deadlift', 'Resume Workout'])
+    const tag = canvas.getByTestId('today-paused-status')
+    expect(window.getComputedStyle(tag).backgroundColor).toBe(hexToRgbString(sportTheme(sport, scheme).marker.hex))
+    await expect(canvas.getByLabelText(/^Clock, \d+ minutes$/)).toBeTruthy()
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+/** A workout in a phase that isn't open yet: PREVIEW, the reason on the ticker, View Workout. */
+export const TodayLocked: Story = {
+  render: () => {
+    const { sport, scheme } = useFrame()
+    return (
+      <TodayScreen
+        sport={sport}
+        scheme={scheme}
+        {...TODAY}
+        locked={{ text: 'Complete your reassessment to unlock Train workouts', actionLabel: 'Take Assessment' }}
+        onOpenCheckIn={() => {}}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    await settled()
+    assertCopy(canvasElement, ['Preview', 'Complete your reassessment to unlock Train workouts', 'View Workout', 'Take Assessment'])
+    expect(canvasElement.textContent).not.toContain('Start Workout')
+  },
+}
+
+/** The real template names run long: the title wraps by word and the button stays on screen. */
+export const TodayRealName: Story = {
+  render: () => <TodayStory data={TODAY_REAL_NAME} />,
+  play: async ({ canvasElement }) => {
+    await settled()
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Power & Conditioning - Foundation', 'Start Workout'])
+    const button = canvas.getByTestId('today-primary').getBoundingClientRect()
+    expect(button.bottom).toBeLessThan(window.innerHeight)
   },
 }
 

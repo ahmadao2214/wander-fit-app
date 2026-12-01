@@ -38,6 +38,20 @@ export interface TodayWorkoutData {
   readonly done: boolean
   /** "~10 min · 15 exercises" for the warm-up row, or null when there is none. */
   readonly warmup?: string | null
+  /** The first main lift, in the order the session will run: the scoreboard's ticker line. */
+  readonly firstLift?: string | null
+  /** Done today: what the logged session took. Null when the calendar says done but no session says how. */
+  readonly final?: TodayFinal | null
+}
+
+/** A logged session's totals, for the FINAL board. */
+export interface TodayFinal {
+  /** Whole seconds the session took, when the server saved it. */
+  readonly durationSeconds: number | null
+  /** Main lifts logged (skipped ones left out). */
+  readonly exercisesDone: number
+  /** Main lifts in the session. */
+  readonly exercisesTotal: number
 }
 
 /** The next session after today's, as on the Up next row. */
@@ -51,6 +65,8 @@ export interface UpNextData {
   /** "40 min · 5 exercises" */
   readonly meta: string
   readonly templateId?: string
+  /** For the OFF DAY readout. */
+  readonly exerciseCount?: number
 }
 
 /** A finished phase waiting on the check-in. */
@@ -65,6 +81,8 @@ export interface TodayData {
   /** Null on a day with no session to do (a rest day). */
   readonly workout: TodayWorkoutData | null
   readonly upNext: UpNextData | null
+  /** The next two sessions after today (the first is `upNext`): the schedule under the board. */
+  readonly upcoming?: readonly UpNextData[]
   readonly checkIn?: CheckInData | null
 }
 
@@ -89,6 +107,18 @@ export interface TodayPausedData {
   readonly total: number
   readonly elapsedMinutes: number
   readonly lifts: readonly PausedLift[]
+  /**
+   * The session's clock, read honestly: `pausedAt` set means the athlete
+   * paused it (the clock stands still); unset means it is running (LIVE).
+   */
+  readonly clock?: SessionClockData | null
+}
+
+/** The fields the active-time clock needs (hooks/useSessionClock.ts). */
+export interface SessionClockData {
+  readonly startedAt: number
+  readonly pausedAt?: number
+  readonly pausedSeconds?: number
 }
 
 export type SeasonWeekStatus = 'done' | 'current' | 'upcoming'
@@ -560,20 +590,111 @@ export function todayWorkoutDone(
   return workoutSlotsDone(calendar, workout._id, state) === true
 }
 
+/** Today's session as the route reads it: its status, and once logged, its totals. */
+export interface TodaySessionInput {
+  status: string
+  startedAt?: number
+  completedAt?: number
+  totalDurationSeconds?: number
+  exercises?: readonly { completed: boolean; skipped?: boolean }[]
+  exerciseOrder?: readonly number[]
+}
+
+/** The first main lift in the order the session runs (a saved order wins over the template's). */
+export function firstLiftOf(
+  workout: Pick<TodayWorkoutInput, 'exercises'>,
+  session?: Pick<TodaySessionInput, 'exerciseOrder'> | null
+): string | null {
+  const order = normalizeExerciseOrder(session?.exerciseOrder, workout.exercises)
+  for (const index of order) {
+    const ex = workout.exercises[index]
+    if (ex && isMain(ex)) return ex.exercise?.name ?? null
+  }
+  return null
+}
+
+/** A completed session's totals: time taken and main lifts logged. Null until it is completed. */
+export function todayFinalFrom(
+  workout: Pick<TodayWorkoutInput, 'exercises'>,
+  session: TodaySessionInput | null | undefined
+): TodayFinal | null {
+  if (session?.status !== 'completed') return null
+  const seconds =
+    session.totalDurationSeconds ??
+    (session.completedAt && session.startedAt
+      ? Math.round((session.completedAt - session.startedAt) / 1000)
+      : null)
+  let done = 0
+  let total = 0
+  workout.exercises.forEach((ex, index) => {
+    if (!isMain(ex)) return
+    total += 1
+    const logged = session.exercises?.[index]
+    if (logged?.completed && !logged.skipped) done += 1
+  })
+  return {
+    durationSeconds: seconds !== null && seconds > 0 ? seconds : null,
+    exercisesDone: done,
+    exercisesTotal: total,
+  }
+}
+
 /** Today's card from the workout, the program state, and today's session for it. */
 export function todayWorkoutFrom(
   workout: TodayWorkoutInput,
   state: ProgramStateInput,
-  session: { status: string } | null | undefined,
+  session: TodaySessionInput | null | undefined,
   calendar?: CalendarDataInput | null
 ): TodayWorkoutData {
   const minutes = workout.estimatedDurationMinutes ?? null
+  const done = todayWorkoutDone(workout, state, session, calendar)
   return {
     name: workout.name,
     minutes: minutes && minutes > 0 ? minutes : null,
     exerciseCount: countMainExercises(workout.exercises),
-    done: todayWorkoutDone(workout, state, session, calendar),
+    done,
+    firstLift: firstLiftOf(workout, session),
+    final: done ? todayFinalFrom(workout, session) : null,
   }
+}
+
+/**
+ * The next sessions after today that are not done, not locked and not today's
+ * workout, from the program calendar: at most `count`, one per date.
+ */
+export function upcomingFrom(
+  calendar: CalendarDataInput | null | undefined,
+  today: Date,
+  excludeTemplateId?: string,
+  count = 2
+): UpNextData[] {
+  if (!calendar) return []
+  const todayISO = isoDate(today)
+  const dates = Object.keys(calendar)
+    .filter((iso) => iso > todayISO)
+    .sort()
+  const out: UpNextData[] = []
+  for (const iso of dates) {
+    const workout = calendar[iso].workouts.find(
+      (w) => !w.isCompleted && !w.isLocked && w.templateId !== excludeTemplateId
+    )
+    if (!workout) continue
+    const date = fromISO(iso)
+    out.push({
+      dayShort: DAY_SHORT[date.getDay()].toUpperCase(),
+      dayName: DAY_NAMES[date.getDay()],
+      date: date.getDate(),
+      name: workout.name,
+      meta: sessionMeta({
+        minutes: workout.estimatedDurationMinutes,
+        exerciseCount: workout.exerciseCount,
+      }),
+      templateId: workout.templateId,
+      exerciseCount: workout.exerciseCount > 0 ? workout.exerciseCount : undefined,
+    })
+    if (out.length >= count) break
+  }
+  return out
 }
 
 /**
@@ -585,30 +706,7 @@ export function upNextFrom(
   today: Date,
   excludeTemplateId?: string
 ): UpNextData | null {
-  if (!calendar) return null
-  const todayISO = isoDate(today)
-  const dates = Object.keys(calendar)
-    .filter((iso) => iso > todayISO)
-    .sort()
-  for (const iso of dates) {
-    const workout = calendar[iso].workouts.find(
-      (w) => !w.isCompleted && !w.isLocked && w.templateId !== excludeTemplateId
-    )
-    if (!workout) continue
-    const date = fromISO(iso)
-    return {
-      dayShort: DAY_SHORT[date.getDay()].toUpperCase(),
-      dayName: DAY_NAMES[date.getDay()],
-      date: date.getDate(),
-      name: workout.name,
-      meta: sessionMeta({
-        minutes: workout.estimatedDurationMinutes,
-        exerciseCount: workout.exerciseCount,
-      }),
-      templateId: workout.templateId,
-    }
-  }
-  return null
+  return upcomingFrom(calendar, today, excludeTemplateId, 1)[0] ?? null
 }
 
 /** Everything Today shows when no session is paused. */
@@ -616,7 +714,7 @@ export function todayFrom(input: {
   now: Date
   state: ProgramStateInput | null
   workout: TodayWorkoutInput | null | undefined
-  todaySession: { status: string } | null | undefined
+  todaySession: TodaySessionInput | null | undefined
   calendar: CalendarDataInput | null | undefined
   checkInPhase?: Phase | string | null
 }): TodayData {
@@ -627,13 +725,16 @@ export function todayFrom(input: {
       scorebug: null,
       workout: null,
       upNext: null,
+      upcoming: [],
       checkIn: null,
     }
+  const upcoming = upcomingFrom(input.calendar, now, workout?._id)
   return {
     dateLabel: todayHeading(now),
     scorebug: scorebugFrom(state),
     workout: workout ? todayWorkoutFrom(workout, state, input.todaySession, input.calendar) : null,
-    upNext: upNextFrom(input.calendar, now, workout?._id),
+    upNext: upcoming[0] ?? null,
+    upcoming,
     checkIn: input.checkInPhase ? { phase: phaseWord(input.checkInPhase) } : null,
   }
 }
@@ -685,6 +786,11 @@ export function todayPausedFrom(input: {
     total: lifts.length,
     elapsedMinutes: Math.floor(activeSeconds(session, now.getTime()) / 60),
     lifts,
+    clock: {
+      startedAt: session.startedAt,
+      ...(typeof session.pausedAt === 'number' ? { pausedAt: session.pausedAt } : null),
+      ...(typeof session.pausedSeconds === 'number' ? { pausedSeconds: session.pausedSeconds } : null),
+    },
   }
 }
 

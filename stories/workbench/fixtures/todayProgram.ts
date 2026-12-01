@@ -39,6 +39,24 @@ export const SCOREBUG_OPEN: ScorebugData = {
   phaseOf: 3,
 }
 
+const UP_NEXT_FRIDAY = {
+  dayShort: 'FRI',
+  dayName: 'Friday',
+  date: 27,
+  name: 'Upper Push/Pull',
+  meta: '40 min · 5 exercises',
+  exerciseCount: 5,
+}
+
+const THEN_SATURDAY = {
+  dayShort: 'SAT',
+  dayName: 'Saturday',
+  date: 28,
+  name: 'Power & Conditioning - Foundation',
+  meta: '35 min · 6 exercises',
+  exerciseCount: 6,
+}
+
 export const TODAY: TodayData = {
   dateLabel: 'Wednesday, Nov 25',
   scorebug: SCOREBUG,
@@ -47,15 +65,17 @@ export const TODAY: TodayData = {
     minutes: 45,
     exerciseCount: 5,
     done: false,
+    firstLift: 'Back Squat',
   },
-  upNext: {
-    dayShort: 'FRI',
-    dayName: 'Friday',
-    date: 27,
-    name: 'Upper Push/Pull',
-    meta: '40 min · 5 exercises',
-  },
+  upNext: UP_NEXT_FRIDAY,
+  upcoming: [UP_NEXT_FRIDAY, THEN_SATURDAY],
   checkIn: null,
+}
+
+/** The real template names, as long as they run ("Lower Body A - Build"). */
+export const TODAY_REAL_NAME: TodayData = {
+  ...TODAY,
+  workout: { ...TODAY.workout!, name: 'Power & Conditioning - Foundation', minutes: 35, exerciseCount: 6 },
 }
 
 /** The longest names the templates carry, at the first week with no set season. */
@@ -67,6 +87,10 @@ export const TODAY_LONGEST_NAME: TodayData = {
     name: 'Total Body Power, Conditioning & Single-Leg Stability',
   },
   upNext: { ...TODAY.upNext!, name: 'Upper Body Push/Pull Strength & Anti-Rotation Core' },
+  upcoming: [
+    { ...UP_NEXT_FRIDAY, name: 'Upper Body Push/Pull Strength & Anti-Rotation Core' },
+    { ...THEN_SATURDAY, name: 'Lower Body A - Build' },
+  ],
 }
 
 /** Today with its warm-up row, as the card shows it before the workout is done. */
@@ -91,8 +115,15 @@ export const TODAY_WARMUP_SHEET: WarmupSheetData = {
 /** A day with no session to do, and the next one on Friday. */
 export const TODAY_REST_DAY: TodayData = { ...TODAY, dateLabel: 'Thursday, Nov 26', workout: null }
 
-/** Today's session is logged. The one button opens it. */
-export const TODAY_DONE: TodayData = { ...TODAY, workout: { ...TODAY.workout!, done: true } }
+/** Today's session is logged (47:10, all five lifts). The one button opens it. */
+export const TODAY_DONE: TodayData = {
+  ...TODAY,
+  workout: {
+    ...TODAY.workout!,
+    done: true,
+    final: { durationSeconds: 2830, exercisesDone: 5, exercisesTotal: 5 },
+  },
+}
 
 /** A finished phase waiting on the check-in. */
 export const TODAY_CHECK_IN: TodayData = { ...TODAY, checkIn: { phase: 'Build' } }
@@ -106,6 +137,13 @@ export const TODAY_NO_PROGRAM: TodayData = {
   checkIn: null,
 }
 
+/** Started at 8:30 on Nov 25, paused after 18:42 of active time. */
+const PAUSED_CLOCK = {
+  startedAt: new Date(2026, 10, 25, 8, 30).getTime(),
+  pausedAt: new Date(2026, 10, 25, 8, 30).getTime() + 1122_000,
+  pausedSeconds: 0,
+}
+
 export const TODAY_PAUSED: TodayPausedData = {
   dateLabel: 'Wednesday, Nov 25',
   scorebug: SCOREBUG,
@@ -113,6 +151,7 @@ export const TODAY_PAUSED: TodayPausedData = {
   doneCount: 2,
   total: 5,
   elapsedMinutes: 18,
+  clock: PAUSED_CLOCK,
   lifts: [
     { id: 'back-squat', name: 'Back Squat', prescription: '4 × 6', status: 'done' },
     { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', prescription: '3 × 5', status: 'done' },
@@ -134,11 +173,21 @@ export const TODAY_PAUSED_AT_START: TodayPausedData = {
   workoutName: 'Total Body Power, Conditioning & Single-Leg Stability',
   doneCount: 0,
   elapsedMinutes: 0,
+  clock: { startedAt: PAUSED_CLOCK.startedAt, pausedAt: PAUSED_CLOCK.startedAt, pausedSeconds: 0 },
   lifts: TODAY_PAUSED.lifts.map((lift, index) => ({
     ...lift,
     load: undefined,
     status: index === 0 ? 'next' : 'later',
   })),
+}
+
+/**
+ * A session under way that was never paused (the app was closed mid-workout):
+ * the board reads LIVE and its clock runs, 18:42 in when the story opens.
+ */
+export const TODAY_LIVE: TodayPausedData = {
+  ...TODAY_PAUSED,
+  clock: { startedAt: Date.now() - 1122_000, pausedSeconds: 0 },
 }
 
 /** The fixtures' today: Wednesday, Nov 25, 2026. */
