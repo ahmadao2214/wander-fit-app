@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
 import { useCurrentDate } from './useCurrentDate'
+import { usePauseAbandonedSession } from './usePauseAbandonedSession'
 import { useStartWorkout } from './useStartWorkout'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
@@ -114,6 +115,8 @@ export function useTodayScreen(): TodayScreenModel {
     todayWorkout ? { templateId: todayWorkout._id } : 'skip'
   )
   const abandonSession = useMutation(api.gppWorkoutSessions.abandonSession)
+  // A session left without Exit stops counting time once Today shows it
+  usePauseAbandonedSession(activeSession)
 
   if (authLoading) return { status: 'loading' }
   if (!user) return { status: 'signed-out' }

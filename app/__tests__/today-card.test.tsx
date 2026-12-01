@@ -89,6 +89,7 @@ let mockSessionForTemplate: any = null
 let mockCurrentSession: any = null
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
+const mockPauseAbandoned = jest.fn().mockResolvedValue({ paused: true })
 const mockStart = jest.fn()
 const mockPush = jest.fn()
 
@@ -104,7 +105,13 @@ jest.mock('convex/react', () => ({
       getSessionForTemplate: mockSessionForTemplate,
     })[name],
   useMutation: (name: string) =>
-    name === 'abandonSession' ? mockAbandon : name === 'startSession' ? mockStart : jest.fn(),
+    name === 'abandonSession'
+      ? mockAbandon
+      : name === 'startSession'
+        ? mockStart
+        : name === 'pauseAbandonedSession'
+          ? mockPauseAbandoned
+          : jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -121,6 +128,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getSessionForTemplate: 'getSessionForTemplate',
       startSession: 'startSession',
       abandonSession: 'abandonSession',
+      pauseAbandonedSession: 'pauseAbandonedSession',
     },
   },
 }))
@@ -129,6 +137,7 @@ const mockNavigate = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, navigate: mockNavigate, replace: mockReplace }),
+  useIsFocused: () => true,
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
@@ -515,12 +524,14 @@ describe('Today route', () => {
     })
 
     it('re-reads the date when the app comes back to the foreground', () => {
-      let onChange: (state: string) => void = () => {}
+      // Today listens in more than one place (the date, a workout left open)
+      const handlers: ((state: string) => void)[] = []
+      const onChange = (state: string) => handlers.forEach((handler) => handler(state))
       jest.spyOn(AppState, 'addEventListener').mockImplementation(((
         _type: string,
         handler: (state: string) => void
       ) => {
-        onChange = handler
+        handlers.push(handler)
         return { remove: jest.fn() }
       }) as any)
       jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
@@ -586,6 +597,34 @@ describe('Today route', () => {
         jest.advanceTimersByTime(2000)
       })
       expect(getByTestId('today-paused-clock')).toHaveTextContent('1:00:02')
+    })
+
+    it('pauses a workout left without Exit, and the board stops at its last save', async () => {
+      mockCurrentSession = { ...paused('template_1', 'Upper Push/Pull'), pausedAt: undefined }
+      const { getByTestId, rerender } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {})
+      expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
+      expect(mockPauseAbandoned).toHaveBeenCalledWith({ sessionId: 'session_1' })
+      // The server paused it at its last save, 8:35: the subscription brings it back paused
+      mockCurrentSession = {
+        ...paused('template_1', 'Upper Push/Pull'),
+        pausedAt: new Date(2026, 10, 14, 8, 35, 0).getTime(),
+      }
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Paused')
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('35:00')
+      act(() => {
+        jest.advanceTimersByTime(5000)
+      })
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('35:00')
+      expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
+    })
+
+    it("doesn't ask to pause a workout the athlete already paused", async () => {
+      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {})
+      expect(mockPauseAbandoned).not.toHaveBeenCalled()
     })
 
     it('brings back a workout paused on an earlier day instead of starting a new one', () => {

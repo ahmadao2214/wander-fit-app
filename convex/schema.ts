@@ -479,6 +479,10 @@ export default defineSchema({
     // it again adds the pause to pausedSeconds, which the duration leaves out
     pausedAt: v.optional(v.number()),
     pausedSeconds: v.optional(v.number()),
+    // The last time the athlete's device saved anything to the session while
+    // in progress. A session left without Exit (app closed, reloaded,
+    // crashed) is paused from here when Today next shows it.
+    lastActiveAt: v.optional(v.number()),
 
     // Target intensity for this session (affects all prescription variables)
     // Defaults to "Moderate" if not specified

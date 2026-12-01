@@ -256,7 +256,10 @@ describe('useWarmupSequence', () => {
 })
 
 describe('usePauseResume', () => {
-  function setup(session: { _id: string; pausedAt?: number } | undefined) {
+  function setup(
+    session: { _id: string; pausedAt?: number } | undefined,
+    { live = { current: true } }: { live?: { current: boolean } } = {}
+  ) {
     const pauseSession = jest.fn().mockResolvedValue({ success: true })
     const resumeSession = jest.fn().mockResolvedValue({ success: true })
     const cancelPendingSave = jest.fn()
@@ -271,10 +274,11 @@ describe('usePauseResume', () => {
           scheduleSave,
           pauseSession,
           resumeSession,
+          canResume: () => live.current,
         }),
       { initialProps: { session } }
     )
-    return { ...hook, pauseSession, resumeSession, cancelPendingSave, scheduleSave, endedRef }
+    return { ...hook, pauseSession, resumeSession, cancelPendingSave, scheduleSave, endedRef, live }
   }
 
   it('ends the pause when a paused session opens', () => {
@@ -282,9 +286,72 @@ describe('usePauseResume', () => {
     expect(resumeSession).toHaveBeenCalledWith({ sessionId: 'session_1' })
   })
 
-  it('resumes once, however often the session reloads', () => {
-    const { resumeSession, rerender } = setup({ _id: 'session_1', pausedAt: NOW - 60_000 })
+  it('resumes a pause once, however often the session reloads', () => {
+    const { result, resumeSession, rerender } = setup({ _id: 'session_1', pausedAt: NOW - 60_000 })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 60_000 } })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 60_000 } })
+    // A heartbeat asking again doesn't resend it either
+    act(() => result.current.resumeIfPaused())
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('resumes a second pause that arrives without the running state between (phone locked across both)', () => {
+    // Locked mid-rest: the laptop's Today pauses at A; the phone unlocks and resumes
+    const { resumeSession, rerender } = setup({ _id: 'session_1' })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 600_000 } })
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+    // Locked again before the running state arrived; the laptop pauses again
+    // at R, and on unlock the phone gets R straight away
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 60_000 } })
+    expect(resumeSession).toHaveBeenCalledTimes(2)
+    expect(resumeSession).toHaveBeenLastCalledWith({ sessionId: 'session_1' })
+  })
+
+  it('a resume that fails is sent again on the next beat', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const pauseSession = jest.fn()
+      const resumeSession = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('token refresh after unlock'))
+        .mockResolvedValue({ success: true })
+      const { result } = renderHook(() =>
+        usePauseResume({
+          session: { _id: 'session_1', pausedAt: NOW - 60_000 },
+          endedRef: { current: false },
+          cancelPendingSave: jest.fn(),
+          scheduleSave: jest.fn(),
+          pauseSession,
+          resumeSession,
+        })
+      )
+      await act(async () => {})
+      expect(resumeSession).toHaveBeenCalledTimes(1)
+      expect(error).toHaveBeenCalledWith('Failed to resume workout:', expect.any(Error))
+      await act(async () => {
+        result.current.resumeIfPaused()
+      })
+      expect(resumeSession).toHaveBeenCalledTimes(2)
+      // Done now: no third
+      await act(async () => {
+        result.current.resumeIfPaused()
+      })
+      expect(resumeSession).toHaveBeenCalledTimes(2)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it("doesn't resume while the athlete isn't on the screen (hidden tab, blurred), and does on return", () => {
+    const live = { current: false }
+    const { result, resumeSession, rerender } = setup({ _id: 'session_1' }, { live })
+    // The athlete exited on the phone; this Execute sits in a hidden tab
     rerender({ session: { _id: 'session_1', pausedAt: NOW - 30_000 } })
+    act(() => result.current.resumeIfPaused())
+    expect(resumeSession).not.toHaveBeenCalled()
+    // The athlete comes back to this tab: its focus/foreground beat resumes it
+    live.current = true
+    act(() => result.current.resumeIfPaused())
     expect(resumeSession).toHaveBeenCalledTimes(1)
   })
 
@@ -312,6 +379,31 @@ describe('usePauseResume', () => {
     })
     rerender({ session: { _id: 'session_1', pausedAt: NOW } })
     expect(resumeSession).not.toHaveBeenCalled()
+  })
+
+  it('resumes every pause from outside while the athlete stays on the workout', () => {
+    // Today on another device took the open workout for one left open, twice
+    const { resumeSession, rerender } = setup({ _id: 'session_1' })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 50_000 } })
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+    rerender({ session: { _id: 'session_1' } })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 10_000 } })
+    expect(resumeSession).toHaveBeenCalledTimes(2)
+    // The same pause read again isn't resumed twice
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 10_000 } })
+    expect(resumeSession).toHaveBeenCalledTimes(2)
+  })
+
+  it("still keeps the athlete's own Exit after an outside pause was resumed", async () => {
+    const { result, resumeSession, rerender } = setup({ _id: 'session_1' })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW - 50_000 } })
+    rerender({ session: { _id: 'session_1' } })
+    expect(resumeSession).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await result.current.pause({ sessionId: 'session_1', exercises: [] })
+    })
+    rerender({ session: { _id: 'session_1', pausedAt: NOW } })
+    expect(resumeSession).toHaveBeenCalledTimes(1)
   })
 
   it('reports a failed pause instead of throwing, and lets saving start again', async () => {

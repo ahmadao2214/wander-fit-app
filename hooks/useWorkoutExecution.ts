@@ -13,6 +13,8 @@ import {
   type SetData,
 } from '../lib/workoutExecution'
 import { useExerciseQueue } from './useExerciseQueue'
+import { useKeepScreenAwake } from './useKeepScreenAwake'
+import { useSessionHeartbeat } from './useSessionHeartbeat'
 import { usePauseResume } from './usePauseResume'
 import { useSetLog } from './useSetLog'
 import { useWarmupSequence } from './useWarmupSequence'
@@ -165,14 +167,29 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     loadWarmup(start.warmupDone)
   }, [session, isInitialized, loadQueue, loadSetLog, loadWarmup])
 
-  const { pause } = usePauseResume({
+  // The phone doesn't lock mid-set or mid-rest: the screen stays on while the
+  // workout screen is focused and the session isn't finished.
+  useKeepScreenAwake(session?.status === 'in_progress')
+
+  // While this screen is open and the session runs, the server knows it's
+  // live. Its beats also retry a resume that was put off or failed.
+  const resumeIfPausedRef = useRef<() => void>(() => {})
+  const { isLive } = useSessionHeartbeat({
+    session,
+    endedRef,
+    onPaused: () => resumeIfPausedRef.current(),
+  })
+
+  const { pause, resumeIfPaused } = usePauseResume({
     session,
     endedRef,
     cancelPendingSave: setLog.cancelPendingSave,
     scheduleSave: setLog.scheduleSave,
     pauseSession,
     resumeSession,
+    canResume: isLive,
   })
+  resumeIfPausedRef.current = resumeIfPaused
 
   const exerciseOrder = queue.order.length > 0 ? queue.order : undefined
 
