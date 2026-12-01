@@ -31,7 +31,7 @@ export interface RecordRowProps {
   numericValue?: boolean
   /** Value at full opacity (a number the athlete lifts) rather than muted. */
   strongValue?: boolean
-  /** Leading icon for a row that opens something. Fact rows leave this off. */
+  /** Leading icon: it names the row at a glance, on rows that open something and on fact rows alike. */
   icon?: RowIcon
   /** A web page: the trailing mark is an external link, and VoiceOver says so. */
   external?: boolean

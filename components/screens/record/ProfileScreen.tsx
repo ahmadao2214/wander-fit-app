@@ -1,6 +1,18 @@
 import React, { type ReactNode } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { Bug, Lightbulb, Plus, Settings, Sparkles, Star } from '@tamagui/lucide-icons'
+import {
+  Bug,
+  CalendarDays,
+  ClipboardCheck,
+  Lightbulb,
+  Mail,
+  Plus,
+  Settings,
+  Sparkles,
+  Star,
+  Target,
+  TrendingUp,
+} from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -202,10 +214,11 @@ export function ProfileScreen({
       {hasTrainingInfo ? (
         <RecordGroup sport={sport} scheme={scheme} label="Training info" testID={`${testID}-training-info`}>
           {profile.category ? (
-            <RecordRow label="Category" value={profile.category} testID={`${testID}-category`} />
+            <RecordRow icon={Target} label="Category" value={profile.category} testID={`${testID}-category`} />
           ) : null}
           {profile.daysPerWeek ? (
             <RecordRow
+              icon={CalendarDays}
               label="Training days"
               value={`${profile.daysPerWeek} a week`}
               numericValue
@@ -213,10 +226,17 @@ export function ProfileScreen({
             />
           ) : null}
           {profile.experience ? (
-            <RecordRow label="Experience" value={profile.experience} numericValue testID={`${testID}-experience`} />
+            <RecordRow
+              icon={TrendingUp}
+              label="Experience"
+              value={profile.experience}
+              numericValue
+              testID={`${testID}-experience`}
+            />
           ) : null}
           {profile.lastAssessment ? (
             <RecordRow
+              icon={ClipboardCheck}
               label="Last assessment"
               value={profile.lastAssessment}
               numericValue
@@ -224,7 +244,7 @@ export function ProfileScreen({
             />
           ) : null}
           {profile.email ? (
-            <RecordRow label="Email" supporting={profile.email} testID={`${testID}-email`} />
+            <RecordRow icon={Mail} label="Email" supporting={profile.email} testID={`${testID}-email`} />
           ) : null}
         </RecordGroup>
       ) : null}

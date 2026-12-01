@@ -95,8 +95,10 @@ describe('ProfileScreen', () => {
     ]) {
       expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
     }
-    expect(rendered.queryByTestId('profile-category-icon')).toBeNull()
-    expect(rendered.queryByTestId('profile-email-icon')).toBeNull()
+    // Training info rows carry an icon too, so each fact is recognisable at a glance
+    for (const id of ['profile-category', 'profile-training-days', 'profile-experience', 'profile-assessment', 'profile-email']) {
+      expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
+    }
     fireEvent.press(rendered.getByTestId('profile-training-science'))
     expect(onOpenTrainingScience).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByTestId('profile-feedback-bug'))
