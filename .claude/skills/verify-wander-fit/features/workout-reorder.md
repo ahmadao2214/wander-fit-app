@@ -6,6 +6,7 @@ Regression for drag-to-reorder on Workout detail and the Execute queue drawer (i
 
 - `workout-detail-drag-reorder`: unlocked, uncompleted `WorkoutDetailScreen` rows expose grip handles wired through `ReorderableList` (`DraggableFlatList` on native, pointer/HTML5 drag on web) and persist the reordered exercise order when starting the workout.
 - `workout-queue-drag-reorder`: `ExecuteQueueScreen` upcoming lifts expose grip handles wired to `queue.reorder` and persist across pause and resume.
+- `workout-queue-reorder-keeps-rows`: after a drag in the Exercises drawer mid-workout, both moved lifts stay in the drawer in their new order and Execute's Next agrees (playtest regression, 2026-11-30: the swap showed, then both lifts vanished). `ReorderableList` keys the native list by the order, so a drop mounts it fresh instead of leaving draggable-flatlist's held drag offsets on the moved rows.
 - `workout-reorder-resume-integrity`: logging set 1 on the reordered first exercise, pausing via Exit, restarting the app, and resuming keeps set 1 logged on that exercise and leaves the second exercise clean.
 
 ## How to get to it (user POV)
@@ -18,6 +19,7 @@ Preconditions: dedicated iOS simulator with a local build targeting `https://mod
 
 - Because Maestro's swipe does not hold a grip long enough for the 150 ms long-press drag, perform the drag first with `agent-device` (`gesture pan`), then run `.maestro/native/workout-reorder.yaml` with `FIRST_EXERCISE` and `SECOND_EXERCISE` set to regexes for the first two rows.
 - The flow checks the reordered rows (`native-workout-reordered`), starts the workout, skips warm-up (`warmup-skip`) if present, logs set 1 (`execute-primary` -> `execute-set-1-done`), checks the second exercise is clean (`native-reorder-second-clean`), exits via pause (`execute-exit` -> `execute-pause-primary` -> `today-paused`), restarts the app, taps `Resume Workout`, and verifies set 1 stayed on `FIRST_EXERCISE` (`native-reorder-resumed`).
+- Drawer reorder regression: open the drawer mid-workout (`execute-queue-tab`), drag the first upcoming lift's grip (`execute-queue-grip-<exerciseId>`) below the second with `agent-device`, then run `.maestro/native/workout-queue-reorder.yaml` with `CURRENT_EXERCISE`, `FIRST_UPCOMING` and `SECOND_UPCOMING` (the two upcoming lifts after the drag, top to bottom).
 
 ## Gotchas
 

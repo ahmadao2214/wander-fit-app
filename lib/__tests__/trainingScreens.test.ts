@@ -6,6 +6,7 @@ import {
   MONTH_NO_FREE_DAY,
   monthScheduleFrom,
   phaseUnlockNote,
+  phaseUnlockWhy,
   phaseWeekOf,
   planWeekSchedule,
   programFrom,
@@ -182,7 +183,7 @@ describe('scorebugFrom', () => {
 })
 
 describe('Today', () => {
-  it('builds the card from the workout, the phase week, and the session', () => {
+  it('builds the card from the workout and the session, with no week on it', () => {
     const template = {
       _id: 't3',
       name: 'Lower Body Foundation',
@@ -192,14 +193,15 @@ describe('Today', () => {
     const card = todayWorkoutFrom(template, STATE, null)
     expect(card).toMatchObject({
       name: 'Lower Body Foundation',
-      weekLabel: 'Week 4 of 4',
-      segments: { total: 4, filled: 3, current: 3 },
       minutes: 45,
       exerciseCount: 3,
       done: false,
     })
     // Option C: the card names the workout and counts its lifts; it lists none
     expect(card).not.toHaveProperty('lifts')
+    // The week is on Today's date row, not the card: no week line, no week bars
+    expect(card).not.toHaveProperty('weekLabel')
+    expect(card).not.toHaveProperty('segments')
     expect(todayWorkoutFrom(template, STATE, { status: 'completed' }).done).toBe(true)
     expect(
       todayWorkoutFrom({ ...template, estimatedDurationMinutes: 0 }, STATE, null).minutes
@@ -418,6 +420,18 @@ describe('Program', () => {
     expect(phaseUnlockNote('SPP')).toBe('Unlocks after your Build check-in.')
     expect(phaseUnlockNote('SSP')).toBe('Unlocks after your Train check-in.')
   })
+
+  it('says why a phase is locked in one plain sentence, naming the phase and its check-in', () => {
+    expect(phaseUnlockWhy('SPP')).toBe(
+      'Each phase builds on the one before, so Train opens once you finish your Build check-in.'
+    )
+    expect(phaseUnlockWhy('SSP')).toBe(
+      'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.'
+    )
+    for (const phase of ['SPP', 'SSP']) {
+      expect(phaseUnlockWhy(phase)).not.toMatch(/\b[GS]PP\b|\bSSP\b|\bweeks?\b/)
+    }
+  })
 })
 
 describe('seasonFrom', () => {
@@ -487,6 +501,7 @@ describe('seasonFrom', () => {
       status: 'current',
       locked: false,
       lockNote: null,
+      lockWhy: null,
       spoken: 'Week 3, Build, this week',
     })
     expect(card.sessions.map((s) => [s.day, s.date, s.name, s.meta, s.status])).toEqual([
@@ -516,6 +531,8 @@ describe('seasonFrom', () => {
       status: 'upcoming',
       locked: true,
       lockNote: 'Unlocks after your Train check-in.',
+      lockWhy:
+        'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.',
       spoken: 'Week 7, Sharpen, locked',
     })
     expect(card.sessions).toHaveLength(3)

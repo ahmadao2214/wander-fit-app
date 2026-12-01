@@ -1,5 +1,10 @@
 import {
+  MAX_EXTRA_SETS,
+  appendSet,
+  canAddSet,
   completionSlotAt,
+  dropUnloggedExtras,
+  withoutUnloggedExtras,
   formatClock,
   logSet,
   moveUpcoming,
@@ -98,14 +103,15 @@ describe('startExecution', () => {
     ])
   })
 
-  it('pads or trims the set log to the scaled prescription', () => {
+  it('pads or trims the set log to the scaled prescription, never trimming a logged set', () => {
     const scaled = [main('goblet_squat', 6, 4), main('romanian_deadlift', 3, 5)]
     const start = startExecution(
       scaled,
-      [record('goblet_squat', done(6)), record('romanian_deadlift', done(3))],
+      [record('goblet_squat', [...done(5), ...fresh(1)]), record('romanian_deadlift', done(3))],
       undefined
     )
-    expect(start.completions.map((c) => c.sets.length)).toEqual([4, 5])
+    // Goblet Squat is now prescribed 4: its 5 logged sets stay, the empty 6th goes
+    expect(start.completions.map((c) => c.sets.length)).toEqual([5, 5])
     expect(start.completions[1].sets[4]).toEqual({ completed: false, skipped: false })
   })
 
@@ -373,5 +379,46 @@ describe('previousSetsFor', () => {
     expect(previousSetsFor(undefined, 'goblet_squat')).toBeUndefined()
     expect(previousSetsFor(last, 'plank')).toBeUndefined()
     expect(previousSetsFor(last, undefined)).toBeUndefined()
+  })
+})
+
+describe('extra sets ("+ Add set")', () => {
+  it('appends an open set, and the lift is no longer completed', () => {
+    const log = [record('goblet_squat', done(3), true)]
+    const added = appendSet(log, 0, { completed: false, skipped: false, weight: 45 }, 3)
+    expect(added[0].sets).toHaveLength(4)
+    expect(added[0].sets[3]).toEqual({ completed: false, skipped: false, weight: 45 })
+    expect(added[0].completed).toBe(false)
+    expect(appendSet(log, 1, { completed: false, skipped: false }, 3)).toBe(log)
+  })
+
+  it(`stops at ${MAX_EXTRA_SETS} extra sets`, () => {
+    expect(canAddSet(3 + MAX_EXTRA_SETS - 1, 3)).toBe(true)
+    expect(canAddSet(3 + MAX_EXTRA_SETS, 3)).toBe(false)
+    const full = [record('goblet_squat', fresh(3 + MAX_EXTRA_SETS))]
+    expect(appendSet(full, 0, { completed: false, skipped: false }, 3)).toBe(full)
+  })
+
+  it('drops an added set left unlogged, and the lift reads completed again', () => {
+    const lift = record('goblet_squat', [...done(3), ...fresh(1)])
+    expect(withoutUnloggedExtras(lift, 3)).toEqual({ ...lift, sets: done(3), completed: true })
+    // A logged extra stays; prescribed sets are never dropped
+    const loggedExtra = record('goblet_squat', [...done(4), ...fresh(1)])
+    expect(withoutUnloggedExtras(loggedExtra, 3).sets).toEqual(done(4))
+    const partial = record('goblet_squat', [...done(1), ...fresh(2)])
+    expect(withoutUnloggedExtras(partial, 3)).toBe(partial)
+    expect(withoutUnloggedExtras(lift, undefined)).toBe(lift)
+  })
+
+  it('drops them on every lift but the one in hand', () => {
+    const log = [
+      record('goblet_squat', [...done(3), ...fresh(1)]),
+      record('romanian_deadlift', [...done(2), ...fresh(1)]),
+    ]
+    const dropped = dropUnloggedExtras(log, [3, 2], 1)
+    expect(dropped.map((c) => c.sets.length)).toEqual([3, 3])
+    expect(dropped[1]).toBe(log[1])
+    const clean = dropUnloggedExtras(dropped, [3, 2], 1)
+    expect(clean).toBe(dropped)
   })
 })

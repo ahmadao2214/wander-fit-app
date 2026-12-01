@@ -43,8 +43,6 @@ export const TODAY: TodayData = {
   scorebug: SCOREBUG,
   workout: {
     name: 'Lower Body Foundation',
-    weekLabel: 'Week 4 of 4',
-    segments: { total: 4, filled: 3, current: 3 },
     minutes: 45,
     exerciseCount: 5,
     done: false,
@@ -66,8 +64,6 @@ export const TODAY_LONGEST_NAME: TodayData = {
   workout: {
     ...TODAY.workout!,
     name: 'Total Body Power, Conditioning & Single-Leg Stability',
-    weekLabel: 'Week 1 of 3',
-    segments: { total: 3, filled: 0, current: 0 },
   },
   upNext: { ...TODAY.upNext!, name: 'Upper Body Push/Pull Strength & Anti-Rotation Core' },
 }

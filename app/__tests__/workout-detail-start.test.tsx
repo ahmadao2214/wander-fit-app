@@ -291,7 +291,7 @@ describe('Workout detail', () => {
     expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')
     expect(getByText('41 min · 4 sets logged')).toBeTruthy()
     expect(getByText('35 lb × 8, 8, 8, 8 · RPE 7')).toBeTruthy()
-    expect(getByText('4/4 sets')).toBeTruthy()
+    expect(queryByText('4/4 sets')).toBeNull()
     expect(getByText('Skipped')).toBeTruthy()
     expect(queryByText('Cat-Cow')).toBeNull()
 
@@ -347,9 +347,9 @@ describe('Workout detail', () => {
     expect(getByText('Goblet Squat')).toBeTruthy()
     expect(getByText('Romanian Deadlift')).toBeTruthy()
     expect(getByText('90/90 Hip Stretch')).toBeTruthy()
-    expect(getByText('1/1 sets')).toBeTruthy()
-    expect(getByText('2/2 sets')).toBeTruthy()
+    // Each lift's own allocated sets are all logged: Done, nothing fell short
     expect(getAllByText('Done')).toHaveLength(2)
+    expect(queryByText(/ of \d+ sets/)).toBeNull()
     expect(getByText('Skipped')).toBeTruthy()
     expect(queryByText('Cat-Cow')).toBeNull()
   })

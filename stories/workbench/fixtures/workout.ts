@@ -61,39 +61,49 @@ export const WORKOUT_DETAIL: WorkoutDetailData = {
 export const WORKOUT_REVIEW: WorkoutReviewData = {
   context: 'Wed, Nov 25 · Done',
   name: 'Lower Body Foundation',
-  meta: '45 min · 16 sets logged',
+  meta: '45 min · 15 sets logged',
   lifts: [
     {
       id: 'back-squat',
       name: 'Back Squat',
       logged: '135 lb × 6, 6, 6, 6 · RPE 7',
-      sets: '4/4 sets',
       status: 'Done',
+      shortfall: null,
+      plan: 'Plan 4 × 6 · 135 lb',
     },
     {
       id: 'trap-bar-deadlift',
       name: 'Trap Bar Deadlift',
       logged: '185 lb × 5, 5, 5 · RPE 8',
-      sets: '3/3 sets',
       status: 'Done',
+      shortfall: null,
+      plan: 'Plan 3 × 5 · 185 lb',
     },
     {
       id: 'single-leg-rdl',
-      name: 'Single-Leg RDL',
-      logged: '30 lb × 8, 8, 8',
-      sets: '3/3 sets',
-      status: 'Done',
+      name: 'Single-Leg Romanian Deadlift',
+      logged: '30 lb × 8, 8',
+      status: 'Partial',
+      shortfall: '2 of 3 sets',
+      plan: 'Plan 3 × 8 · 30 lb',
     },
     {
       id: 'walking-lunge',
       name: 'Walking Lunge',
       logged: '25 lb × 10, 10, 10',
-      sets: '3/3 sets',
       status: 'Done',
+      shortfall: null,
+      plan: 'Plan 3 × 10 · 25 lb',
     },
-    { id: 'plank', name: 'Plank', logged: '30s, 30s, 30s', sets: '3/3 sets', status: 'Done' },
+    {
+      id: 'plank',
+      name: 'Plank',
+      logged: '30s, 30s, 30s',
+      status: 'Done',
+      shortfall: null,
+      plan: 'Plan 3 × 30s',
+    },
   ],
-  preview: WORKOUT_DETAIL.lifts,
 }
 
 export const EXERCISE_DETAIL: ExerciseDetailData = {
@@ -127,7 +137,6 @@ export const EXECUTE_CLOCK_PAST_HOUR = {
 /** Set 2 of 4 of the Back Squat is the set in hand, 74 s into a 2:00 rest. */
 export const EXECUTE: ExecuteData = {
   liftName: 'Back Squat',
-  setLabel: 'Set 2 of 4',
   reps: { value: '6', label: 'reps' },
   load: { value: '135', unit: 'lb', label: 'load · tap to edit' },
   sets: [
@@ -140,6 +149,7 @@ export const EXECUTE: ExecuteData = {
   next: { name: 'Trap Bar Deadlift', prescription: '3 × 5 · 185 lb' },
   primaryLabel: 'Log Set',
   queueTab: { value: '1/5', accessibilityLabel: 'Exercises, 1 of 5. Open list to reorder.' },
+  canAddSet: true,
 }
 
 export const EXECUTE_QUEUE: ExecuteQueueData = {
@@ -403,5 +413,5 @@ export const WORKOUT_REVIEW_PARTIAL: WorkoutReviewData = workoutReviewData({
       sets: [logged(30), { completed: false, skipped: true }],
     },
   ],
-  preview: WORST_EXERCISES,
+  plan: WORST_EXERCISES,
 })

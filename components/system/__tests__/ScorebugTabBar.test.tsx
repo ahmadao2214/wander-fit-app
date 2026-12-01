@@ -1,11 +1,14 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
+import { Animated, StyleSheet } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme } from '../../../lib/sportTokens'
 import { Scorebug } from '../Scorebug'
-import { SYSTEM_TABS, TabBar } from '../TabBar'
+import { selectionFeedback } from '../../../lib/haptics'
+import { SYSTEM_TABS, TAB_ACTIVATE, TabBar, resetTabActivation } from '../TabBar'
+
+jest.mock('../../../lib/haptics', () => ({ selectionFeedback: jest.fn() }))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -29,72 +32,64 @@ describe('Scorebug', () => {
     mockReducedMotion.value = false
   })
 
-  it('renders two cells, week in marker and the phase with no fill, and opens Program as one button', () => {
+  it('reads the week alone: WEEK in the words, the number in the marker, no phase, no box', () => {
     const theme = sportTheme('basketball', 'chalkboard')
     const onPress = jest.fn()
-    const { getByText, getByTestId, queryByText } = render(
-      <Scorebug
-        sport="basketball"
-        scheme="chalkboard"
-        week={4}
-        phase="Build"
-        phaseStep={1}
-        phaseOf={3}
-        onPress={onPress}
-        testID="bug"
-      />,
+    const { getByText, getByTestId, queryByText, queryByTestId } = render(
+      <Scorebug sport="basketball" scheme="chalkboard" week={4} onPress={onPress} testID="bug" />,
       { wrapper: AllTheProviders }
     )
 
     expect(getByText('WEEK')).toBeTruthy()
     expect(getByText('4')).toBeTruthy()
-    expect(getByText('PHASE')).toBeTruthy()
-    expect(getByText('Build 1/3')).toBeTruthy()
+    expect(flatStyle(getByText('WEEK')).color).toBe(theme.chalk.hex)
+    expect(flatStyle(getByText('WEEK')).opacity).toBe(MUTED_ALPHA)
+    // The phase lives on Program's slider and week card, not here.
+    expect(queryByText('PHASE')).toBeNull()
+    expect(queryByText(/Build|Train|Sharpen/)).toBeNull()
+    expect(queryByTestId('bug-phase')).toBeNull()
     // No season slot: season length and the first-game date are undecided.
     expect(queryByText('SEASON')).toBeNull()
     expect(queryByText('1ST GAME')).toBeNull()
-    expect(queryByText('Open')).toBeNull()
 
     const weekStyle = flatStyle(getByTestId('bug-week-value'))
     expect(weekStyle.color).toBe(theme.marker.hex)
     expect(weekStyle.fontFamily).toBe('BarlowCondensedBold')
+    expect(weekStyle.fontVariant).toEqual(['tabular-nums'])
+    // The label and the number share a baseline
+    expect(flatStyle(getByTestId('bug-week')).alignItems).toBe('baseline')
 
-    const phaseCellStyle = flatStyle(getByTestId('bug-phase'))
-    const phaseValueStyle = flatStyle(getByTestId('bug-phase-value'))
-    expect(phaseCellStyle.backgroundColor).toBeUndefined()
-    expect(phaseValueStyle.backgroundColor).toBeUndefined()
-
+    // No box: no border, no fill of its own; 44pt tall, as on Program
     const surfaceStyle = flatStyle(getByTestId('bug-surface'))
-    expect(surfaceStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(surfaceStyle.borderWidth ?? 0).toBe(0)
+    expect(surfaceStyle.backgroundColor).toBeUndefined()
+    expect(surfaceStyle.minHeight).toBe(44)
 
     const pressable = getByTestId('bug')
     expect(pressable.props.accessibilityRole).toBe('button')
-    expect(pressable.props.accessibilityLabel).toBe('Week 4, Build 1 of 3. Open Program.')
+    expect(pressable.props.accessibilityLabel).toBe('Week 4. Open Program.')
+    expect(flatStyle(pressable).minHeight).toBe(44)
+    expect(flatStyle(pressable).alignSelf).toBe('flex-start')
+    expect(getByTestId('bug-chevron', { includeHiddenElements: true })).toBeTruthy()
 
     fireEvent.press(pressable)
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('reads as one summary when it does nothing', () => {
-    const { getByText, getByTestId } = render(
-      <Scorebug
-        sport="basketball"
-        scheme="whiteboard"
-        week={11}
-        phase="Sharpen"
-        phaseStep={3}
-        phaseOf={3}
-        testID="bug-summary"
-      />,
+  it('reads as one summary when it does nothing, with no chevron, at the same height', () => {
+    const theme = sportTheme('basketball', 'whiteboard')
+    const { getByText, getByTestId, queryByTestId } = render(
+      <Scorebug sport="basketball" scheme="whiteboard" week={11} testID="bug-summary" />,
       { wrapper: AllTheProviders }
     )
 
     expect(getByText('11')).toBeTruthy()
-    expect(getByText('Sharpen 3/3')).toBeTruthy()
-
+    expect(flatStyle(getByText('WEEK')).color).toBe(theme.ink.hex)
     const summary = getByTestId('bug-summary')
     expect(summary.props.accessibilityRole).toBe('summary')
-    expect(summary.props.accessibilityLabel).toBe('Week 11, Sharpen 3 of 3.')
+    expect(summary.props.accessibilityLabel).toBe('Week 11.')
+    expect(flatStyle(summary).minHeight).toBe(44)
+    expect(queryByTestId('bug-summary-chevron', { includeHiddenElements: true })).toBeNull()
   })
 })
 
@@ -166,5 +161,100 @@ describe('TabBar', () => {
     expect(flatStyle(getByTestId('tab-history-label')).color).toBe(theme.marker.hex)
     expect(flatStyle(getByTestId('tab-profile-label')).color).toBe(theme.ink.hex)
     expect(flatStyle(getByTestId('tab-profile-label')).opacity).toBe(MUTED_ALPHA)
+  })
+})
+
+describe('TabBar activation', () => {
+  let timing: jest.SpyInstance
+  const bar = (activeTab: 'today' | 'program', onSelect = jest.fn()) => (
+    <TabBar activeTab={activeTab} onSelect={onSelect} sport="basketball" scheme="chalkboard" />
+  )
+
+  beforeEach(() => {
+    resetTabActivation()
+    mockReducedMotion.value = false
+    jest.mocked(selectionFeedback).mockClear()
+    timing = jest.spyOn(Animated, 'timing')
+  })
+  afterEach(() => {
+    timing.mockRestore()
+    jest.restoreAllMocks()
+  })
+
+  it("settles the new tab's icon in with a short ease-out, and gives one selection tap", () => {
+    const onSelect = jest.fn()
+    const rendered = render(bar('today', onSelect), { wrapper: AllTheProviders })
+    fireEvent.press(rendered.getByTestId('tab-program'))
+    expect(onSelect).toHaveBeenCalledWith('program')
+    expect(selectionFeedback).toHaveBeenCalledTimes(1)
+    expect(timing).toHaveBeenCalledTimes(1)
+    const config = timing.mock.calls[0][1] as Animated.TimingAnimationConfig
+    expect(config.toValue).toBe(1)
+    expect(config.duration).toBe(TAB_ACTIVATE.ms)
+    expect(config.duration).toBeLessThanOrEqual(250)
+    // No overshoot: the ease ends at 1 and never passes it
+    const ease = config.easing as (t: number) => number
+    for (let t = 0; t <= 1; t += 0.05) expect(ease(t)).toBeLessThanOrEqual(1.0001)
+    expect(TAB_ACTIVATE.fromScale).toBeGreaterThan(0.8)
+    expect(TAB_ACTIVATE.fromScale).toBeLessThan(1)
+  })
+
+  it('keeps an inactive icon muted and still, and the active one in full', () => {
+    const rendered = render(bar('today'), { wrapper: AllTheProviders })
+    const icon = (id: string) => flatStyle(rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true }))
+    const motion = (id: string) =>
+      flatStyle(rendered.getByTestId(`tab-${id}-icon-motion`, { includeHiddenElements: true }))
+    expect(icon('today').opacity).toBe(1)
+    expect(motion('today').opacity).toBe(1)
+    expect(motion('today').transform).toEqual([{ scale: 1 }])
+    // The muted state is a plain style on the outer view; the motion view rests at full
+    expect(icon('program').opacity).toBe(MUTED_ALPHA)
+    expect(motion('program').opacity).toBe(1)
+    expect(motion('program').transform).toEqual([{ scale: 1 }])
+  })
+
+  it('mutes an icon again when its tab goes inactive, without swapping the animated view', () => {
+    const rendered = render(bar('program'), { wrapper: AllTheProviders })
+    const node = (id: string) => rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true })
+    expect(flatStyle(node('program')).opacity).toBe(1)
+    rendered.rerender(bar('today'))
+    expect(flatStyle(node('program')).opacity).toBe(MUTED_ALPHA)
+    expect(flatStyle(node('today')).opacity).toBe(1)
+  })
+
+  it('does nothing extra when the active tab is tapped again', () => {
+    const onSelect = jest.fn()
+    const rendered = render(bar('program', onSelect), { wrapper: AllTheProviders })
+    fireEvent.press(rendered.getByTestId('tab-program'))
+    expect(onSelect).toHaveBeenCalledWith('program')
+    expect(selectionFeedback).not.toHaveBeenCalled()
+    expect(timing).not.toHaveBeenCalled()
+  })
+
+  it('just switches under Reduce Motion: no animation, the icon at full size', () => {
+    mockReducedMotion.value = true
+    const rendered = render(bar('today'), { wrapper: AllTheProviders })
+    fireEvent.press(rendered.getByTestId('tab-program'))
+    expect(timing).not.toHaveBeenCalled()
+    expect(selectionFeedback).toHaveBeenCalledTimes(1)
+    rendered.rerender(bar('program'))
+    const icon = flatStyle(rendered.getByTestId('tab-program-icon', { includeHiddenElements: true }))
+    const motion = flatStyle(rendered.getByTestId('tab-program-icon-motion', { includeHiddenElements: true }))
+    expect(icon.opacity).toBe(1)
+    expect(motion.opacity).toBe(1)
+    expect(motion.transform).toEqual([{ scale: 1 }])
+  })
+
+  it("plays on a bar that mounts just after the tap (a screen's own bar on its first visit), not later", () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000)
+    const today = render(bar('today'), { wrapper: AllTheProviders })
+    fireEvent.press(today.getByTestId('tab-program'))
+    const calls = timing.mock.calls.length
+    now.mockReturnValue(10_100)
+    render(bar('program'), { wrapper: AllTheProviders })
+    expect(timing.mock.calls.length).toBe(calls + 1)
+    now.mockReturnValue(11_000)
+    render(bar('program'), { wrapper: AllTheProviders })
+    expect(timing.mock.calls.length).toBe(calls + 1)
   })
 })

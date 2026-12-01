@@ -64,6 +64,8 @@ export interface ExecuteViewProps {
   onEditLoad?: () => void
   /** A set row: edit that set. Rows are plain text when this is left out. */
   onEditSet?: (setNumber: number) => void
+  /** "+ Add set" under the sets: one more set like the last. Left out, no row. */
+  onAddSet?: () => void
   onSkipRest?: () => void
   /** The filled button: Log Set, then Next Exercise or Finish Workout. */
   onPrimary?: () => void
@@ -425,6 +427,7 @@ export function ExecuteView({
   onOpenLiftInfo,
   onEditLoad,
   onEditSet,
+  onAddSet,
   onSkipRest,
   onPrimary,
   onNext,
@@ -543,9 +546,6 @@ export function ExecuteView({
                 {data.liftName}
               </Display>
             )}
-            <Body numeric fontWeight="600" testID={`${testID}-set`}>
-              {data.setLabel}
-            </Body>
           </YStack>
 
           <XStack gap="$3">
@@ -562,6 +562,18 @@ export function ExecuteView({
           </XStack>
 
           <SetTracker sets={data.sets} onEditSet={onEditSet} testID={testID} />
+          {onAddSet && data.canAddSet ? (
+            // Quiet, in the words colour: an extra set is opt-in, not the plan
+            <XStack px="$3" mt={-8}>
+              <TextAction
+                label="Add set"
+                icon={Plus}
+                accessibilityLabel={`Add set ${data.sets.length + 1}`}
+                onPress={onAddSet}
+                testID={`${testID}-add-set`}
+              />
+            </XStack>
+          ) : null}
 
           {data.rest ? <RestTimer rest={data.rest} onSkip={onSkipRest} testID={testID} /> : null}
 

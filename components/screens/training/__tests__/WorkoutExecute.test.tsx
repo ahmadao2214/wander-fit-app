@@ -144,23 +144,24 @@ describe('WorkoutReviewScreen', () => {
 
     for (const id of LIFT_IDS) {
       const status = rendered.getByTestId(`workout-review-lift-${id}-status`)
-      expect(status).toHaveTextContent('Done')
+      expect(status).toHaveTextContent(id === 'single-leg-rdl' ? 'Partial' : 'Done')
       expect(flatStyle(status).color).toBe(theme.ink.hex)
       expect(flatStyle(status).backgroundColor).toBeUndefined()
     }
     expect(rendered.getByText('135 lb × 6, 6, 6, 6 · RPE 7')).toBeTruthy()
     expect(rendered.queryByTestId('workout-review-primary')).toBeNull()
 
-    // Review | Preview segments: the chosen one is a marker stroke, never a fill.
-    const review = rendered.getByTestId('workout-review-tabs-review')
-    expect(flatStyle(review).backgroundColor).toBe('transparent')
-    expect(flatStyle(review).borderColor).toBe(theme.marker.hex)
-    fireEvent.press(rendered.getByTestId('workout-review-tabs-preview'))
-    expect(
-      rendered.getByTestId('workout-review-tabs-preview').props.accessibilityState
-    ).toMatchObject({
-      selected: true,
-    })
+    // One list, no Review | Preview tabs: each lift sits beside its plan
+    expect(rendered.queryByTestId('workout-review-tabs')).toBeNull()
+    expect(rendered.queryByText('Preview')).toBeNull()
+    expect(rendered.getByTestId('workout-review-lift-back-squat-plan')).toHaveTextContent(
+      'Plan 4 × 6 · 135 lb'
+    )
+    expect(rendered.getByTestId('workout-review-lift-single-leg-rdl-shortfall')).toHaveTextContent(
+      '2 of 3 sets'
+    )
+    expect(rendered.queryByText('4/4 sets')).toBeNull()
+    expect(rendered.getByLabelText('Back Squat, 135 lb × 6, 6, 6, 6 · RPE 7, Done, Plan 4 × 6 · 135 lb')).toBeTruthy()
 
     fireEvent.press(rendered.getByTestId('workout-review-again'))
     expect(onDoAgain).toHaveBeenCalledTimes(1)
@@ -210,10 +211,15 @@ describe('ExecuteScreen', () => {
         theme.instrumentBackground.hex
       )
       expect(rendered.getByText('Back Squat')).toBeTruthy()
-      expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 2 of 4')
+      // No "Set 2 of 4" under the lift: the current set row says it, and reads it aloud
+      expect(rendered.queryByTestId('execute-set')).toBeNull()
+      expect(rendered.queryByText('Set 2 of 4')).toBeNull()
+      expect(rendered.getByTestId('execute-set-2').props.accessibilityLabel).toBe(
+        'Set 2, 6 reps, 135 lb, Current'
+      )
       expect(rendered.getByTestId('execute-reps-value')).toHaveTextContent('6')
       expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('135')
-      for (const id of ['execute-set', 'execute-reps-value', 'execute-load-value']) {
+      for (const id of ['execute-reps-value', 'execute-load-value']) {
         expect(flatStyle(rendered.getByTestId(id)).fontVariant).toEqual(['tabular-nums'])
       }
       expect(rendered.queryByRole('image')).toBeNull()
@@ -447,19 +453,19 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.queryByTestId('workout-detail-warmup')).toBeNull()
   })
 
-  it('reviews a workout with a partial and a skipped lift, and previews the prescription', () => {
+  it('reviews a workout with a partial and a skipped lift, each beside its plan', () => {
     const rendered = renderIn(<WorkoutReviewScreen data={workout.WORKOUT_REVIEW_PARTIAL} />)
     expect(rendered.getByText('45 lb × 10, 50 lb × 8, 50 lb × 8 · RPE 9')).toBeTruthy()
     expect(rendered.getByText('Skipped')).toBeTruthy()
     expect(rendered.getByText('Partial')).toBeTruthy()
-    expect(rendered.getByText('1/2 sets')).toBeTruthy()
+    // The shortfall is spelled out on the Partial lift only
+    expect(rendered.getByText('1 of 2 sets')).toBeTruthy()
+    expect(rendered.getAllByText(/ of \d+ sets$/)).toHaveLength(1)
+    expect(rendered.getByText('Plan 3 × 8-10')).toBeTruthy()
+    expect(rendered.getByText('Plan 1 × 5 · 225 lb')).toBeTruthy()
+    expect(rendered.getByText('Plan 2 × 30s')).toBeTruthy()
     // Nothing to do again without the callback
     expect(rendered.queryByTestId('workout-review-again')).toBeNull()
-
-    fireEvent.press(rendered.getByTestId('workout-review-tabs-preview'))
-    expect(rendered.getByText('3 × 8-10')).toBeTruthy()
-    expect(rendered.getByText('70% of 1RM')).toBeTruthy()
-    expect(rendered.queryByText('Skipped')).toBeNull()
   })
 
   it('leaves the demo card out of Exercise detail until there is a demo', () => {
@@ -628,15 +634,15 @@ describe('Workout screens with real-shaped data', () => {
     }
   })
 
-  it('shows a one-set exercise as set 1 of 1', () => {
+  it('shows a one-set exercise as one set row, in hand', () => {
     const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_ONE_SET} />)
-    expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 1 of 1')
+    expect(rendered.getByTestId('execute-set-1').props.accessibilityLabel).toMatch(/, Current$/)
     expect(rendered.queryByTestId('execute-set-2')).toBeNull()
   })
 
   it('reopens a paused session on the set that is left', () => {
     const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_PAUSED_SESSION} />)
-    expect(rendered.getByTestId('execute-set')).toHaveTextContent('Set 3 of 3')
+    expect(rendered.getByTestId('execute-set-3').props.accessibilityLabel).toMatch(/, Current$/)
     expect(rendered.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
     expect(rendered.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
   })
@@ -648,7 +654,7 @@ describe('Workout screens with real-shaped data', () => {
       <ExecuteScreen data={workout.EXECUTE_LAST_LIFT_DONE} onPrimary={onPrimary} onNext={onNext} />
     )
     expect(rendered.getAllByRole('button', { name: 'Finish Workout' })).toHaveLength(1)
-    expect(rendered.getByTestId('execute-set')).toHaveTextContent('All 2 sets logged')
+    expect(rendered.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
     fireEvent.press(rendered.getByTestId('execute-primary'))
     expect(onPrimary).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByLabelText('Next: Finish workout'))

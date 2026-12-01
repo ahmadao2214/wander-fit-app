@@ -231,6 +231,83 @@ export function logSet<C extends ExerciseCompletion>(
 }
 
 /**
+ * Sets the athlete can add past a lift's prescription ("+ Add set"). Extra
+ * sets count in the log, the review and the totals; they don't change the
+ * plan.
+ */
+export const MAX_EXTRA_SETS = 4
+
+/** "+ Add set" is offered while the lift has room for another extra set. */
+export function canAddSet(setCount: number, prescribedSets: number): boolean {
+  return setCount < Math.max(1, prescribedSets) + MAX_EXTRA_SETS
+}
+
+/**
+ * Append one open set to the exercise in `slot`. The exercise is no longer
+ * completed: the new set is in hand. Returns the same array when the slot
+ * doesn't exist or the lift is at the cap.
+ */
+export function appendSet<C extends ExerciseCompletion>(
+  completions: readonly C[],
+  slot: number | undefined,
+  set: SetData,
+  prescribedSets: number
+): readonly C[] {
+  if (slot === undefined || !completions[slot]) return completions
+  const current = completions[slot]
+  if (!canAddSet(current.sets.length, prescribedSets)) return completions
+  const updated = [...completions]
+  updated[slot] = { ...current, sets: [...current.sets, set], completed: false }
+  return updated
+}
+
+/**
+ * One exercise without the extra sets the athlete added and didn't log (sets
+ * past the prescription that aren't logged), so an added set left undone
+ * never makes the lift read Partial or holds up the finish. The exercise is
+ * completed again once what is left is all done or skipped. Returns the same
+ * completion when there is nothing to drop.
+ */
+export function withoutUnloggedExtras<C extends ExerciseCompletion>(
+  completion: C,
+  prescribedSets: number | undefined
+): C {
+  if (prescribedSets === undefined) return completion
+  const keep = Math.max(1, prescribedSets)
+  if (completion.sets.length <= keep) return completion
+  const sets = completion.sets.filter(
+    (set, index) => index < keep || (set.completed && !set.skipped)
+  )
+  if (sets.length === completion.sets.length) return completion
+  return {
+    ...completion,
+    sets,
+    completed: sets.every((set) => set.completed || set.skipped),
+  }
+}
+
+/**
+ * `withoutUnloggedExtras` over the main completions (template order), each
+ * against its own prescription, except the exercise in `keepSlot` (the one in
+ * hand, whose added set is still to come). Returns the same array when
+ * nothing changed.
+ */
+export function dropUnloggedExtras<C extends ExerciseCompletion>(
+  completions: readonly C[],
+  prescribedSets: readonly (number | undefined)[],
+  keepSlot?: number
+): readonly C[] {
+  let changed = false
+  const updated = completions.map((completion, slot) => {
+    if (slot === keepSlot) return completion
+    const next = withoutUnloggedExtras(completion, prescribedSets[slot])
+    if (next !== completion) changed = true
+    return next
+  })
+  return changed ? updated : completions
+}
+
+/**
  * Move an upcoming exercise in the athlete's order. Only what comes after the
  * current exercise can move, and only to a place after it. Returns the same
  * array when the move isn't allowed.

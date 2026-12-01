@@ -16,7 +16,7 @@ Season length, price, and the plan after the first game are undecided. Do not wr
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the sport pen. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), and the scorebug week number. One sport colour on a screen, in those places.
+- `marker` — the sport pen. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), and Program’s scorebug week number. One sport colour on a screen, in those places.
 - `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still or a finish strip. It may carry the sport hue.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
@@ -65,8 +65,8 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | About | Instrument | The about question. No play. |
 | Sign in | Instrument | No play. |
 | Save plan | Instrument | No play. |
-| Today | Instrument | No play. The scorebug sits here. |
-| Program | Board | The scorebug, the season as a slider (the play straightened into one line, Build to Sharpen to the first game), and one week card that follows it. No court and no total number of weeks. |
+| Today | Instrument | No play and no scorebug. One heading row: the date on the left and “Week 4” on the right, both Overline, the week tabular. The workout card names no week and draws no week bars. The tab bar opens Program. |
+| Program | Board | The scorebug (the week alone), the season as a slider (the play straightened into one line, Build to Sharpen, with no word at its end), and one week card that follows it. The slider and the week card are the one place the phase shows. No court, no total number of weeks, and no "First game". |
 | Workout detail | Instrument | The session’s lifts. No play. |
 | Exercise detail | Instrument | One lift. No play. |
 | Execute | Instrument | The lift, the set, the reps, the load. No court. |
@@ -90,15 +90,15 @@ Execute and Set edit never get a court. History empty is the only empty state th
 
 ## The scorebug
 
-Today and Program only. Three cells, and each one can change.
+Program only. The week, alone: the label “WEEK” in the words, then the number in `marker`, Barlow Condensed at the Display size, tabular, on one baseline. No box, no fill, and no other cell. It is 44pt tall. The component is `Scorebug` in `components/system/Scorebug.tsx`.
 
-- Week. The number is `marker`, Barlow Condensed, tabular. The label “Week” is the words.
-- Phase. Words, including the position, as in `Build 1/3`. Build, Train, and Sharpen have no fill.
-- Time. Words. With a first-game date, show weeks, and show days in the last two weeks. The readout is `gameReadout` and `thirdCell` in `lib/todayScorebug.ts`. With no set season, the third cell shows plan progress. After the first game, the third cell reads “In season, week 1”. What that season contains is undecided.
+- No Phase cell (owner, 2026-11-30: “PHASE · Build 1/3” didn’t explain itself). On Program the phase shows on the season slider and the week card, and nowhere else at the top.
+- No Time cell. Season length and the first-game date are undecided.
+- Today has no scorebug (owner, 2026-11-30). Its week is words on the date row: “Week 4” in the date’s Overline style, read with the date as one heading (“Wednesday, Nov 25, week 4”).
 
-Labels are uppercase Caption with loosened tracking (`letter-spacing: 0.08em`, as `.lab` in `lib/todayScorebug.ts`). Every number in the bug is tabular. Tapping the bug on Today opens Program. Opening Today plays nothing. At large text the bug wraps to two rows.
+The label is uppercase Caption with loosened tracking (`letter-spacing: 0.08em`), in the words at 0.72. The number is tabular. It reads as a plain summary (“Week 4.”). The component still takes an `onPress` (a chevron, “Open Program.”) that no screen uses now. Opening Today plays nothing.
 
-Sport and days-a-week are not cells.
+Sport and days-a-week are not shown. The First Run’s scorebug is its own component and keeps its cells.
 
 ## Button
 
@@ -130,7 +130,7 @@ Muted text, dividers, the sheet ground, and the tab bar are not tokens. Use the 
 - Muted text is the words at opacity 0.72. Use it for Supporting lines, section labels, and the key in a fact pair. The headline, the filled button’s label, and a number the athlete lifts to stay at full opacity. 0.72 is the secondary opacity in `lib/run3Harness.ts`. On both schemes it stays above 4.5:1 on `boardSurface` and on `instrumentBackground`.
 - A divider is a 1px line in the words at opacity 0.72. Same line weight on a board and on an instrument. It is not a gray.
 - The sheet ground is `instrumentBackground`. Radius is 16 (`RADIUS_ROLES.sheet` in `lib/spaceScale.ts`). The scrim behind the sheet is not a token: on a chalkboard it is `instrumentBackground` at opacity 0.72, and on a whiteboard it is `ink` at opacity 0.72 (`lib/programHarness.ts`, `lib/run3Harness.ts`). The grab is the words at opacity 0.4.
-- The tab bar is not a token. It has no fill of its own. It sits on the screen’s ground. The four tabs are Today, Program, History, and Profile, and only those screens carry them. The active label is `marker`. An inactive label is the words at opacity 0.72.
+- The tab bar is not a token. It has no fill of its own. It sits on the screen’s ground. The four tabs are Today, Program, History, and Profile, and only those screens carry them. The active label is `marker`. An inactive label is the words at opacity 0.72. A tab that becomes active settles its icon in from 84% size and 0.72 opacity in 200 ms (strong ease-out, no overshoot, none under Reduce Motion), with one light selection haptic on iOS.
 
 Status is not a colour role. On the drawing, done is an X in the words colour. In a row, done is the word Done in the words colour. Do not paint a status green, and do not invent an amber or a red. Due and missed stay words until a founder nod adds a role to `sportTheme`.
 

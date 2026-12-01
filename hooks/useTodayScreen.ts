@@ -33,7 +33,6 @@ export interface TodayActions {
   onOpenWorkout: () => void
   /** The warm-up row: the warm-up sheet, over Today. */
   onOpenWarmup: () => void
-  onOpenProgram: () => void
   onOpenUpNext: () => void
   onOpenCheckIn: () => void
   onGetStarted: () => void
@@ -45,7 +44,6 @@ export interface TodayPausedActions {
   onDiscardWorkout: () => void
   onConfirmDiscard: () => void
   onKeepWorkout: () => void
-  onOpenProgram: () => void
   onSelectTab: (tab: AthleteTabId) => void
 }
 
@@ -125,7 +123,6 @@ export function useTodayScreen(): TodayScreenModel {
   const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
   const sport = resolveSportSlug(programState?.sportName)
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
-  const onOpenProgram = () => router.push('/(athlete)/program')
 
   if (programState && activeSession) {
     const session = activeSession
@@ -151,7 +148,6 @@ export function useTodayScreen(): TodayScreenModel {
             setDiscarding(false)
           }
         },
-        onOpenProgram,
         onSelectTab,
       },
     }
@@ -219,7 +215,6 @@ export function useTodayScreen(): TodayScreenModel {
       },
       onOpenWorkout: openWorkout,
       onOpenWarmup: () => setWarmupOpen(true),
-      onOpenProgram,
       onOpenUpNext: () => {
         if (data.upNext?.templateId) router.push(`/(athlete)/workout/${data.upNext.templateId}`)
       },

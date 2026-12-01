@@ -91,20 +91,15 @@ async function playProgram(canvasElement: HTMLElement, sport: SportSlug, scheme:
   const canvas = within(canvasElement)
   const theme = sportTheme(sport, scheme)
   const text = canvasElement.textContent ?? ''
-  const finish = boardSpecFor(sport).firstEvent.toUpperCase()
-  for (const line of [
-    'Program',
-    'Build 1/3',
-    'This week · ',
-    'Week schedule',
-    'BUILD',
-    'SHARPEN',
-    finish,
-  ]) {
+  for (const line of ['Program', 'WEEK', 'This week · ', 'Week schedule', 'BUILD', 'SHARPEN']) {
     expect(text).toContain(line)
   }
+  // The scorebug reads the week alone; the phase is on the slider.
+  expect(text).not.toContain('Build 1/3')
+  // The strip ends with no finish word: no "First game" or "First meet" on Program.
+  expect(text.toUpperCase()).not.toContain(boardSpecFor(sport).firstEvent.toUpperCase())
   assertNoForbiddenCopy(canvasElement)
-  // The season slider, not the court: the sport changes the strip's marker and its finish word.
+  // The season slider, not the court: the sport changes the strip's marker.
   const strip = canvas.getByRole('slider', { name: 'Season' })
   await expect(strip).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
   expect(canvas.queryByTestId(`program-${sport}-board`)).toBeNull()

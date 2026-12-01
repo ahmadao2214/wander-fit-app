@@ -21,7 +21,18 @@ export const Easing = {
 }
 
 export function useSharedValue<T>(initial: T) {
-  return useRef({ value: initial }).current
+  const ref = useRef<{ value: T; get: () => T; set: (next: T) => void } | null>(null)
+  if (!ref.current) {
+    const shared = {
+      value: initial,
+      get: () => shared.value,
+      set: (next: T) => {
+        shared.value = next
+      },
+    }
+    ref.current = shared
+  }
+  return ref.current
 }
 export function useAnimatedStyle<T>(fn: () => T): T {
   return fn()

@@ -188,10 +188,10 @@ describe('Program route', () => {
     expect(getByTestId('program').props.style).toEqual(
       expect.objectContaining({ backgroundColor: theme.boardSurface.hex })
     )
-    // No court and no phase sheet: the Phase cell is plain
+    // No court; the scorebug reads the week alone (the phase is on the slider)
     expect(queryByTestId('program-board')).toBeNull()
-    expect(queryByTestId('program-scorebug-phase-button')).toBeNull()
-    expect(getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 2, Build 1 of 3.')
+    expect(queryByTestId('program-scorebug-phase')).toBeNull()
+    expect(getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 2.')
     // Three-week phases, Build open, Train and Sharpen not unlocked yet
     expect(getByTestId('program-season').props.accessibilityValue).toMatchObject({
       min: 1,

@@ -6,19 +6,21 @@ import { Text, YStack } from 'tamagui'
 import { Scorebug } from '../../components/system/Scorebug'
 import { TabBar, type SystemTabId } from '../../components/system/TabBar'
 import { MUTED_ALPHA } from '../../lib/sportTokens'
-import type { PhaseName } from '../../lib/todayScorebug'
 import { TYPE_SCALE } from '../../lib/typeScale'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
 
 const FORBIDDEN_COPY = [/\b1[23]\s*weeks\b/i, /\$35\b/, /\b[GS]PP\b/, /\bSSP\b/] as const
 
-/** Week and phase only: season length and the first-game date are undecided. */
-const SAMPLES: { caption: string; week: number; phase: PhaseName; phaseStep: number }[] = [
-  { caption: 'First week', week: 1, phase: 'Build', phaseStep: 1 },
-  { caption: 'Build, week 4', week: 4, phase: 'Build', phaseStep: 1 },
-  { caption: 'Train', week: 6, phase: 'Train', phaseStep: 2 },
-  { caption: 'Sharpen, two-digit week', week: 11, phase: 'Sharpen', phaseStep: 3 },
+/**
+ * The week only: the phase lives on Program's slider, and season length and
+ * the first-game date are undecided.
+ */
+const SAMPLES: { caption: string; week: number }[] = [
+  { caption: 'First week', week: 1 },
+  { caption: 'Week 4', week: 4 },
+  { caption: 'Week 6', week: 6 },
+  { caption: 'Two-digit week', week: 11 },
 ]
 
 function ScorebugVariantsView() {
@@ -53,7 +55,7 @@ function ScorebugVariantsView() {
           color={palette.text}
           opacity={MUTED_ALPHA}
         >
-          Week and phase, and Today's press
+          The week alone, and Today's press
         </Text>
       </YStack>
 
@@ -74,10 +76,6 @@ function ScorebugVariantsView() {
             sport={sport}
             scheme={scheme}
             week={input.week}
-            phase={input.phase}
-            phaseStep={input.phaseStep}
-            phaseOf={3}
-            surface={index === 2 ? 'board' : 'instrument'}
             testID={`scorebug-sample-${index}`}
           />
         </YStack>
@@ -99,9 +97,6 @@ function ScorebugVariantsView() {
           sport={sport}
           scheme={scheme}
           week={4}
-          phase="Build"
-          phaseStep={1}
-          phaseOf={3}
           onPress={() => setOpens((count) => count + 1)}
           testID="scorebug-interactive"
         />
@@ -238,9 +233,10 @@ export const ScorebugVariants: StoryObj<typeof meta> = {
     const canvas = within(canvasElement)
 
     await expect(canvas.getAllByText(/^week$/i).length).toBeGreaterThanOrEqual(5)
-    await expect(canvas.getAllByText(/^phase$/i).length).toBeGreaterThanOrEqual(5)
-    await expect(canvas.getByText('Sharpen 3/3')).toBeVisible()
-    // Two cells: no season slot.
+    await expect(canvas.getByText('11')).toBeVisible()
+    // The week alone: no phase cell, no season slot.
+    await expect(canvas.queryByText(/^phase$/i)).toBeNull()
+    await expect(canvas.queryByText(/\b(Build|Train|Sharpen) \d\/\d\b/)).toBeNull()
     await expect(canvas.queryByText(/^season$/i)).toBeNull()
     await expect(canvas.queryByText(/^1st game$/i)).toBeNull()
 
@@ -252,6 +248,12 @@ export const ScorebugVariants: StoryObj<typeof meta> = {
     const interactive = canvas.getByTestId('scorebug-interactive')
     const counter = canvas.getByTestId('scorebug-tap-count')
     await expect(counter).toHaveTextContent('Program opens: 0')
+    await expect(interactive).toHaveAttribute('aria-label', 'Week 4. Open Program.')
+    // A 44pt target that hugs the readout, not a full-width invisible button.
+    const box = interactive.getBoundingClientRect()
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeLessThan(200)
 
     await userEvent.click(interactive)
     await expect(counter).toHaveTextContent('Program opens: 1')

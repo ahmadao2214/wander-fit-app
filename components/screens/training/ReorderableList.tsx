@@ -62,6 +62,8 @@ export function ReorderableList<T>({
   const rowRefs = useRef<Array<unknown>>([])
   const draggingRef = useRef<number | null>(null)
   const hoverRef = useRef<number | null>(null)
+  // Counts drops on the native list; see the key on DraggableFlatList
+  const [drops, setDrops] = useState(0)
 
   const commitReorder = useCallback(
     (from: number, to: number) => {
@@ -165,12 +167,29 @@ export function ReorderableList<T>({
     return (
       <GestureHandlerRootView>
         <View testID={testID}>
+          {/*
+            Keyed by the number of drops, so a drag that moved a row mounts a
+            fresh list. After a drop, draggable-flatlist 4.0.3 holds each moved
+            row at its drag offset until that row reports a new layout. On RN
+            0.88 that doesn't reliably happen, so the two swapped rows stayed
+            shifted by a row: one clipped above the list, one hidden under its
+            neighbour. The athlete saw the swap and then both lifts vanish.
+            A move from a screen reader's "Move up/down" action has no drag
+            offset, so it keeps the mounted list and VoiceOver keeps its place.
+          */}
           <DraggableFlatList<T>
+            key={drops}
             data={[...items]}
+            // Every row at once: a fresh list after a drop never grows in and jumps the scroll
+            initialNumToRender={items.length}
             keyExtractor={keyExtractor}
             scrollEnabled={false}
             activationDistance={8}
-            onDragEnd={({ from, to }) => commitReorder(from, to)}
+            onDragEnd={({ from, to }) => {
+              if (from === to) return
+              commitReorder(from, to)
+              setDrops((count) => count + 1)
+            }}
             ItemSeparatorComponent={() => <View style={{ height: gap }} />}
             renderItem={({ item, getIndex, drag, isActive }: RenderItemParams<T>) => {
               const index = getIndex() ?? 0

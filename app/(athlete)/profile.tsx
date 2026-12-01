@@ -67,6 +67,8 @@ export default function ProfilePage() {
               }}
               trigger="profile_manual"
               screenRoute="/(athlete)/profile"
+              sport={screen.sport}
+              scheme={screen.scheme}
             />
           ) : null}
           {feedbackOpen === 'bug' ? (
@@ -77,6 +79,8 @@ export default function ProfilePage() {
               }}
               source="profile"
               screenRoute="/(athlete)/profile"
+              sport={screen.sport}
+              scheme={screen.scheme}
             />
           ) : null}
           {feedbackOpen === 'feature' ? (
@@ -86,6 +90,8 @@ export default function ProfilePage() {
                 if (!open) setFeedbackOpen(null)
               }}
               screenRoute="/(athlete)/profile"
+              sport={screen.sport}
+              scheme={screen.scheme}
             />
           ) : null}
         </>

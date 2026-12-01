@@ -1,10 +1,11 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, Dimensions, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { ProgramMonthScreen } from '../ProgramMonthScreen'
+import { lockTipPlacement } from '../LockTip'
 import { ProgramScreen } from '../ProgramScreen'
 import { ProgramWeekScheduleScreen } from '../ProgramWeekScheduleScreen'
 import { TodayPausedScreen } from '../TodayPausedScreen'
@@ -119,16 +120,19 @@ describe('TodayScreen', () => {
       expect(rendered.queryByTestId('today-title')).toBeNull()
       expect(rendered.getByText('Wednesday, Nov 25')).toBeTruthy()
       expect(rendered.getByText('Lower Body Foundation')).toBeTruthy()
-      expect(rendered.getByText('Build 1/3')).toBeTruthy()
-      // Two cells, no season slot.
+      // No scorebug: the week sits on the date row, as words. No phase, no season slot.
+      expect(rendered.queryByTestId('today-scorebug')).toBeNull()
+      expect(rendered.getByTestId('today-week')).toHaveTextContent('Week 4')
+      expect(rendered.queryByText('Build 1/3')).toBeNull()
+      expect(rendered.queryByText('PHASE')).toBeNull()
       expect(rendered.queryByText('SEASON')).toBeNull()
-      expect(rendered.getByTestId('today-scorebug').props.accessibilityLabel).toBe(
-        'Week 4, Build 1 of 3.'
-      )
-      expect(rendered.getByTestId('today-scorebug-week-value')).toHaveTextContent('4')
-      expect(flatStyle(rendered.getByTestId('today-scorebug-week-value')).color).toBe(
-        theme.marker.hex
-      )
+      // The date and the week share one Overline style; the week's figures are tabular
+      const date = flatStyle(rendered.getByTestId('today-date'))
+      const week = flatStyle(rendered.getByTestId('today-week'))
+      expect(week.color).toBe(date.color)
+      expect(week.fontSize).toBe(date.fontSize)
+      expect(week.opacity).toBe(date.opacity)
+      expect(week.fontVariant).toEqual(['tabular-nums'])
 
       // Counted numbers are tabular.
       for (const id of ['today-minutes', 'today-exercises']) {
@@ -228,10 +232,10 @@ describe('ProgramScreen', () => {
       )
       // No court, no phase sheet, no list of weeks
       expect(rendered.queryByTestId('program-board')).toBeNull()
-      expect(rendered.queryByTestId('program-scorebug-phase-button')).toBeNull()
-      expect(rendered.getByTestId('program-scorebug').props.accessibilityLabel).toBe(
-        'Week 4, Build 1 of 3.'
-      )
+      expect(rendered.queryByTestId('program-scorebug-phase')).toBeNull()
+      expect(rendered.getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 4.')
+      // The phase is still on the slider, its one place on Program
+      expect(screenText(rendered)).toContain('BUILD')
 
       const slider = rendered.getByTestId('program-season')
       expect(slider.props.accessibilityRole).toBe('adjustable')
@@ -366,12 +370,11 @@ describe('Today worst cases', () => {
     expectNoForbiddenCopy(rendered)
   })
 
-  it('lists no lifts on the card: the name, the week, the minutes and the count (option C)', () => {
+  it('lists no lifts and no week on the card: the name, the minutes and the count (option C)', () => {
     const rendered = render(<TodayScreen {...TODAY} />, wrap)
     const card = rendered.getByTestId('today-workout-card')
-    expect(card).toHaveTextContent(
-      /Lower Body Foundation.*Week 4 of 4.*45.*min.*5.*exercises.*Start Workout/
-    )
+    expect(card).toHaveTextContent(/^Lower Body Foundation45min5exercisesStart Workout$/)
+    expect(card).not.toHaveTextContent(/Week \d/)
     expect(rendered.queryByTestId('today-more')).toBeNull()
     expect(rendered.queryByText(/more ·/)).toBeNull()
   })
@@ -391,7 +394,7 @@ describe('Today worst cases', () => {
     )
     fireEvent.press(
       rendered.getByRole('button', {
-        name: /^Lower Body Foundation, Week 4 of 4\. Open workout\.$/,
+        name: /^Lower Body Foundation\. Open workout\.$/,
       })
     )
     expect(onOpenWorkout).toHaveBeenCalledTimes(1)
@@ -491,10 +494,14 @@ describe('Today worst cases', () => {
     expect(none.queryByTestId('today-warmup')).toBeNull()
   })
 
-  it('has no scorebug and one Get Started button before there is a program', () => {
+  it('has no week and one Get Started button before there is a program', () => {
     const onGetStarted = jest.fn()
     const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, wrap)
-    expect(rendered.queryByTestId('today-scorebug-surface')).toBeNull()
+    // The date row keeps its place; only the week on its right is absent
+    expect(rendered.queryByTestId('today-week')).toBeNull()
+    expect(rendered.getByTestId('today-heading').props.accessibilityLabel).toBe(
+      TODAY_NO_PROGRAM.dateLabel
+    )
     expect(rendered.queryByTestId('today-up-next')).toBeNull()
     expect(rendered.getByText('Complete your setup')).toBeTruthy()
     fireEvent.press(rendered.getByTestId('today-primary'))
@@ -507,6 +514,154 @@ describe('Today worst cases', () => {
     expect(rendered.getByTestId('today-paused-next')).toHaveTextContent(/Back Squat/)
     expect(rendered.queryByText(/· Done/)).toBeNull()
   })
+})
+
+describe('Program: lock tip, the way back, no finish word', () => {
+  const wrap = { wrapper: AllTheProviders }
+
+  it('opens a tip from the lock saying when and why, and closes it on a tap anywhere else', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} week={PROGRAM_LOCKED_WEEK} />, wrap)
+    const button = rendered.getByTestId('program-week-lock-button')
+    expect(button.props.accessibilityRole).toBe('button')
+    expect(button.props.accessibilityLabel).toBe('Why is this week locked?')
+    expect(button.props.accessibilityHint).toBe('Shows when it unlocks.')
+    expect(button.props.accessibilityState).toMatchObject({ expanded: false })
+    // A 44pt target that starts where the title ends (never over it), the glyph 6pt in,
+    // pulled back on the other sides so the row keeps its height
+    const box = flatStyle(button)
+    expect(box.width).toBe(44)
+    expect(box.height).toBe(44)
+    expect(box.marginVertical).toBe(-15)
+    expect(box.marginRight).toBe(-24)
+    expect(box.marginLeft ?? 0).toBe(0)
+    expect(box.paddingLeft).toBe(6)
+    // The title is its own header, so the lock reads as a separate button
+    expect(rendered.getByTestId('program-week-title').props.accessibilityRole).toBe('header')
+    expect(rendered.queryByTestId('program-week-lock-tip')).toBeNull()
+
+    fireEvent.press(button)
+    const tip = rendered.getByTestId('program-week-lock-tip')
+    // One sentence: the unlock line stays under the card, so the tip doesn't say it twice
+    expect(tip.props.accessibilityLabel).toBe(
+      'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.'
+    )
+    expect(rendered.getByText('Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.')).toBeTruthy()
+    expect(
+      rendered.getByTestId('program-week-lock-button').props.accessibilityState
+    ).toMatchObject({ expanded: true })
+    // The tip floats: the line under the card is still there, nothing moved
+    expect(rendered.getByTestId('program-week-locked')).toHaveTextContent(
+      'Unlocks after your Train check-in.'
+    )
+    expectNoForbiddenCopy(rendered)
+
+    fireEvent.press(rendered.getByTestId('program-week-lock-tip-dismiss'))
+    expect(rendered.queryByTestId('program-week-lock-tip')).toBeNull()
+
+    // The screen reader's escape gesture closes it too
+    fireEvent.press(rendered.getByTestId('program-week-lock-button'))
+    act(() => rendered.getByTestId('program-week-lock-tip').props.onAccessibilityEscape())
+    expect(rendered.queryByTestId('program-week-lock-tip')).toBeNull()
+  })
+
+  it('places the tip under the lock inside the gutters, and over it near the bottom', () => {
+    const screen = { width: 402, height: 874 }
+    const under = lockTipPlacement({ x: 200, y: 300, width: 44, height: 44 }, screen)
+    expect(under).toMatchObject({ origin: 'top', top: 348, width: 280 })
+    expect(under.left).toBe(222 - 140)
+    // Near the right edge it stays 16pt in
+    const right = lockTipPlacement({ x: 380, y: 300, width: 44, height: 44 }, screen)
+    expect(right.left).toBe(402 - 16 - 280)
+    // On a narrow screen it narrows to the gutters
+    const narrow = lockTipPlacement({ x: 10, y: 300, width: 44, height: 44 }, { width: 300, height: 600 })
+    expect(narrow).toMatchObject({ width: 268, left: 16 })
+    // Low on the screen it opens upwards
+    const over = lockTipPlacement({ x: 200, y: 700, width: 44, height: 44 }, screen)
+    expect(over).toMatchObject({ origin: 'bottom', bottom: 874 - 700 + 4 })
+  })
+
+  it('keeps the tip inside the screen: never taller than the room under or over the lock', () => {
+    const screen = { width: 402, height: 874 }
+    const under = lockTipPlacement({ x: 200, y: 300, width: 44, height: 44 }, screen)
+    expect(under.maxHeight).toBe(874 - 348 - 16)
+    const over = lockTipPlacement({ x: 200, y: 700, width: 44, height: 44 }, screen)
+    expect(over.maxHeight).toBe(700 - 4 - 16)
+  })
+
+  it('sends screen-reader focus back to the lock only after the tip has gone', () => {
+    jest.useFakeTimers()
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
+    try {
+      const rendered = render(<ProgramScreen {...PROGRAM} week={PROGRAM_LOCKED_WEEK} />, wrap)
+      // Nothing on mount: the tip was never open
+      act(() => jest.advanceTimersByTime(500))
+      expect(focus).not.toHaveBeenCalled()
+      fireEvent.press(rendered.getByTestId('program-week-lock-button'))
+      fireEvent.press(rendered.getByTestId('program-week-lock-tip-dismiss'))
+      // While the modal is still closing the event would be dropped
+      expect(focus).not.toHaveBeenCalled()
+      act(() => jest.advanceTimersByTime(150))
+      expect(focus).toHaveBeenCalledTimes(1)
+      expect(focus.mock.calls[0][1]).toBe('focus')
+    } finally {
+      focus.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  it('puts the way back under the title at large text sizes, where one row would not fit', () => {
+    // React Native's Jest setup reports a font scale of 2, so both sizes are set here
+    const at = (fontScale: number) => {
+      const dims = jest
+        .spyOn(Dimensions, 'get')
+        .mockReturnValue({ width: 375, height: 812, scale: 3, fontScale })
+      try {
+        const rendered = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+        expect(rendered.getByTestId('program-this-week')).toBeTruthy()
+        return flatStyle(rendered.getByTestId('program-week-head')).flexDirection
+      } finally {
+        dims.mockRestore()
+      }
+    }
+    expect(at(1)).toBe('row')
+    expect(at(1.3)).toBe('column')
+  })
+
+  it('puts "Back to this week" at the end of the title row, right under the slider, and Week schedule under the card', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    const tree = screenText(rendered)
+    const at = (id: string) => tree.indexOf(`"testID":"${id}"`)
+    expect(at('program-season')).toBeGreaterThan(-1)
+    expect(at('program-season')).toBeLessThan(at('program-week-title'))
+    expect(at('program-week-title')).toBeLessThan(at('program-this-week'))
+    expect(at('program-this-week')).toBeLessThan(at('program-sessions'))
+    expect(at('program-sessions')).toBeLessThan(at('program-week-locked'))
+    expect(at('program-week-locked')).toBeLessThan(at('program-view-week'))
+    // On the athlete's own week the row has only the title; its 44pt height is the same
+    const home = render(<ProgramScreen {...PROGRAM} />, wrap)
+    expect(home.queryByTestId('program-this-week')).toBeNull()
+    expect(flatStyle(rendered.getByTestId('program-this-week')).minHeight).toBe(44)
+  })
+
+  it('fades the way back in, and just shows it under Reduce Motion', () => {
+    const moving = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    // The first frame of the fade (the stand-in never re-renders mid-animation)
+    expect(flatStyle(moving.getByTestId('program-this-week-fade')).opacity).toBe(0)
+    mockReduced.value = true
+    const still = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    expect(flatStyle(still.getByTestId('program-this-week-fade')).opacity).toBe(1)
+  })
+
+  it.each(['basketball', 'soccer', 'track-sprints-jumps', 'swimming'])(
+    'writes no "First game" or "First meet" at the end of the %s strip',
+    (sport) => {
+      const rendered = render(<ProgramScreen sport={sport} {...PROGRAM} />, wrap)
+      const text = screenText(rendered)
+      expect(text).not.toMatch(/first\s+(game|meet)/i)
+      expect(text).toContain('SHARPEN')
+      expectNoForbiddenCopy(rendered)
+    }
+  )
 })
 
 describe('Program worst cases', () => {

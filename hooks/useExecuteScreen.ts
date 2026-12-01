@@ -3,9 +3,10 @@ import { Alert, Platform, Vibration } from 'react-native'
 import { shouldRestAfter } from '../lib/restTimer'
 import { phaseWord } from '../lib/sportScreen'
 import { nextSetIndex } from '../lib/workout'
-import type { SetData } from '../lib/workoutExecution'
+import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
   WARMUP_QUEUE_ID,
+  addedSet,
   editedSet,
   executeData,
   executeQueueData,
@@ -14,6 +15,8 @@ import {
   plannedSets,
   quickLog,
   setEditData,
+  sheetLoggedSet,
+  sheetLogsSet,
   skippedSet,
   unloggedSet,
   type FinishData,
@@ -75,6 +78,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
+  // Where the sheet was opened: a set's row, or the load card (see `sheetLogsSet`)
+  const [editFrom, setEditFrom] = useState<'row' | 'load'>('row')
   const [moving, setMoving] = useState(false)
   const [pausing, setPausing] = useState(false)
   // The finish summary, frozen at the moment the athlete finished
@@ -113,7 +118,11 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
         now: new Date(),
         elapsedSeconds: elapsedSecondsNow(),
         exercises,
-        completions: exercises.map((_, position) => completionAt(position)),
+        // An added set left unlogged isn't part of the workout (the save drops it too)
+        completions: exercises.map((exercise, position) => {
+          const completion = completionAt(position)
+          return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+        }),
       })
     )
   }, [template, cancelPendingSave, elapsedSecondsNow, exercises, completionAt])
@@ -147,15 +156,24 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     restAfter(sets.map((set, index) => (index === entry.setIndex ? entry.data : set)))
   }, [exercise, sets, goNext, updateSet, restAfter])
 
-  const editSet = useCallback((setIndex: number) => {
+  /** "+ Add set": one more set like the last, which becomes the set in hand. */
+  const { addSet } = execution
+  const onAddSet = useCallback(() => {
+    if (!exercise) return
+    tap()
+    addSet(addedSet(sets, exercise))
+  }, [exercise, sets, addSet])
+
+  const editSet = useCallback((setIndex: number, from: 'row' | 'load' = 'row') => {
     lastEditedSetRef.current = setIndex
+    setEditFrom(from)
     setEditingSet(setIndex)
   }, [])
 
   /** The load card: edit the set in hand, or the last one when all are logged. */
   const onEditLoad = useCallback(() => {
     const current = nextSetIndex(sets)
-    editSet(current === -1 ? Math.max(0, sets.length - 1) : current)
+    editSet(current === -1 ? Math.max(0, sets.length - 1) : current, 'load')
   }, [sets, editSet])
 
   const saveEdit = useCallback(
@@ -165,6 +183,13 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       if (previous?.completed && !previous.skipped) {
         // A logged set: Save corrects what was logged
         updateSet(setIndex, editedSet(previous, edit))
+      } else if (sheetLogsSet(sets, setIndex, editFrom)) {
+        // The set in hand, opened from its row: Log Set logs it as entered,
+        // and the rest starts as it does after the main button
+        const logged = sheetLoggedSet(previous, edit)
+        tap()
+        updateSet(setIndex, logged)
+        restAfter(sets.map((set, index) => (index === setIndex ? logged : set)))
       } else {
         // A set not logged yet: Save plans it (and the sets after it planned
         // at the same load) without logging it or starting the rest. Log Set
@@ -176,7 +201,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       }
       setEditingSet(null)
     },
-    [sets, updateSet, exercise]
+    [sets, updateSet, exercise, editFrom, restAfter]
   )
 
   const unlogEdit = useCallback(() => {
@@ -374,6 +399,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           onOpenLiftInfo: () => setOverlay('info'),
           onEditLoad,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
+          onAddSet,
           onSkipRest: endRest,
           onPrimary,
           onNext: () => void goNext(),
@@ -391,7 +417,12 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
             overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
           setEdit: {
             open: editingSet !== null,
-            data: setEditData({ exercise, sets, setIndex: editingSet ?? lastEditedSetRef.current }),
+            data: setEditData({
+              exercise,
+              sets,
+              setIndex: editingSet ?? lastEditedSetRef.current,
+              logs: sheetLogsSet(sets, editingSet ?? lastEditedSetRef.current, editFrom),
+            }),
             onOpenChange: (open: boolean) => {
               if (!open) setEditingSet(null)
             },

@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { mcpAddress } from '../../lib/mcpAddress'
+import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
@@ -20,12 +21,25 @@ function openLink(url: string) {
 }
 
 /**
- * Copies the address on web. Native has no clipboard module in this build,
- * so it opens the share sheet, which offers Copy.
+ * Copies text on web. Native has no clipboard module in this build
+ * (expo-clipboard isn't a dependency), so it opens the share sheet, which
+ * offers Copy.
  */
-function useAddressAction(address: string | null) {
+function useCopyAction(
+  text: string | null,
+  words: {
+    copy: string
+    share: string
+    copyLabel: string
+    shareLabel: string
+    copied: string
+    /** Announced when the browser refuses the clipboard. */
+    failed: string
+  },
+) {
   const isWeb = Platform.OS === 'web'
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -36,32 +50,44 @@ function useAddressAction(address: string | null) {
   )
 
   const onPress = async () => {
-    if (!address) return
+    if (!text) return
+    const flash = (set: (on: boolean) => void) => {
+      set(true)
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(() => {
+        setCopied(false)
+        setFailed(false)
+      }, 2000)
+    }
     try {
       if (isWeb) {
-        await navigator.clipboard.writeText(address)
-        setCopied(true)
-        if (timer.current) clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), 2000)
+        setCopied(false)
+        setFailed(false)
+        await navigator.clipboard.writeText(text)
+        flash(setCopied)
       } else {
-        await Share.share({ message: address })
+        await Share.share({ message: text })
       }
     } catch (error) {
-      console.error('Failed to copy the connector address:', error)
+      console.error(`Failed to ${isWeb ? 'copy' : 'share'}:`, error)
+      // No clipboard (plain http, or permission denied): say so on the button
+      if (isWeb) flash(setFailed)
     }
   }
 
   return {
-    label: isWeb ? (copied ? 'Copied' : 'Copy') : 'Share',
-    accessibilityLabel: isWeb ? 'Copy connector address' : 'Share connector address',
-    status: isWeb ? (copied ? 'Connector address copied' : '') : undefined,
+    copied,
+    label: isWeb ? (copied ? 'Copied' : failed ? "Couldn't copy" : words.copy) : words.share,
+    accessibilityLabel: isWeb ? words.copyLabel : words.shareLabel,
+    status: isWeb ? (copied ? words.copied : failed ? words.failed : '') : undefined,
     onPress,
   }
 }
 
 /**
  * App settings: the record SettingsScreen with the live behaviours. Privacy
- * preferences, the Claude connector address from this build's Convex URL,
+ * preferences, the AI assistant connector (its address from this build's
+ * Convex URL, and a setup prompt to paste into any MCP-capable assistant),
  * support and legal links, the disclaimer, and delete account. Sign out is on
  * Profile.
  */
@@ -76,7 +102,22 @@ export default function AthleteSettingsScreen() {
     hasCompletedIntake,
     ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
   })
-  const addressAction = useAddressAction(address)
+  const addressAction = useCopyAction(address, {
+    copy: 'Copy',
+    share: 'Share',
+    copyLabel: 'Copy connector address',
+    shareLabel: 'Share connector address',
+    copied: 'Connector address copied',
+    failed: "Couldn't copy. Select the address to copy it.",
+  })
+  const promptAction = useCopyAction(address ? connectorSetupPrompt(address) : null, {
+    copy: 'Copy setup prompt',
+    share: 'Share setup prompt',
+    copyLabel: 'Copy setup prompt',
+    shareLabel: 'Share setup prompt',
+    copied: 'Setup prompt copied',
+    failed: "Couldn't copy the setup prompt. Use the address above instead.",
+  })
   const [disclaimerOpen, setDisclaimerOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -97,6 +138,11 @@ export default function AthleteSettingsScreen() {
         copyAccessibilityLabel={addressAction.accessibilityLabel}
         copyStatus={addressAction.status}
         onCopyAddress={addressAction.onPress}
+        promptLabel={promptAction.label}
+        promptAccessibilityLabel={promptAction.accessibilityLabel}
+        promptCopied={promptAction.copied}
+        promptStatus={promptAction.status}
+        onCopyPrompt={promptAction.onPress}
         showPrivacy={Boolean(user)}
         analyticsOn={telemetry.analyticsOn}
         onToggleAnalytics={telemetry.setAnalytics}
@@ -110,8 +156,15 @@ export default function AthleteSettingsScreen() {
         onBack={() => router.navigate('/(athlete)/profile')}
         overlay={
           <>
-            <HealthDisclaimerSheet open={disclaimerOpen} onOpenChange={setDisclaimerOpen} />
-            {user ? <DeleteAccountSheet open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}
+            <HealthDisclaimerSheet
+              open={disclaimerOpen}
+              onOpenChange={setDisclaimerOpen}
+              sport={sport}
+              scheme={scheme}
+            />
+            {user ? (
+              <DeleteAccountSheet open={deleteOpen} onOpenChange={setDeleteOpen} sport={sport} scheme={scheme} />
+            ) : null}
           </>
         }
       />

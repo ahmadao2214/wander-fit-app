@@ -376,11 +376,10 @@ describe('getCompletedSessionReview: scaled sets', () => {
         ...exercise,
         exerciseId: String(exercise.exerciseId),
       })),
-      preview: [],
+      plan: [],
     })
-    expect(data.lifts.map((lift) => [lift.sets, lift.status])).toEqual([
-      [`${allocated}/${allocated} sets`, 'Done'],
-    ])
+    // Every set the session allocated is logged: Done, with no shortfall
+    expect(data.lifts.map((lift) => [lift.status, lift.shortfall])).toEqual([['Done', null]])
   })
 })
 
@@ -403,7 +402,7 @@ async function bothReviews(
   return { history: history!.exercises, detail: detail!.exercises }
 }
 
-/** The review's lift rows as the screen shows them: name, sets and status. */
+/** The review's lift rows as the screen shows them: name and status. */
 const liftRows = (
   exercises: {
     exerciseId: Id<'exercises'>
@@ -419,8 +418,8 @@ const liftRows = (
       ...exercise,
       exerciseId: String(exercise.exerciseId),
     })),
-    preview: [],
-  }).lifts.map((lift) => [lift.name, lift.sets, lift.status])
+    plan: [],
+  }).lifts.map((lift) => [lift.name, lift.status])
 
 /** One athlete, the exercises below, and a template of the given slots. */
 async function setupReview(
@@ -564,7 +563,7 @@ describe('review rows: sets the session allocated', () => {
     expect(sessionPrescription(session, edited)!.sets).toBeGreaterThan(allocated)
 
     const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
-    const expected = [['Goblet Squat', `${allocated}/${allocated} sets`, 'Done']]
+    const expected = [['Goblet Squat', 'Done']]
     expect(liftRows(history)).toEqual(expected)
     expect(liftRows(detail)).toEqual(expected)
     expect(history.map((lift) => lift.prescribedSets)).toEqual([allocated])
@@ -576,8 +575,8 @@ describe('review rows: sets the session allocated', () => {
       scalingSnapshot: { categoryId: 2, phase: 'GPP', ageGroup: '18-35', yearsOfExperience: 2 },
     })
     const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
-    expect(liftRows(history)).toEqual([['Goblet Squat', '1/1 sets', 'Done']])
-    expect(liftRows(detail)).toEqual([['Goblet Squat', '1/1 sets', 'Done']])
+    expect(liftRows(history)).toEqual([['Goblet Squat', 'Done']])
+    expect(liftRows(detail)).toEqual([['Goblet Squat', 'Done']])
   })
 
   it('falls back to the snapshot only for a record that saved no sets', () => {
@@ -604,8 +603,8 @@ describe('review rows: classified from the session, not the template now', () =>
 
     const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
     const expected = [
-      ['Goblet Squat', '3/3 sets', 'Done'],
-      ['90/90 Hip Stretch', '0/3 sets', 'Skipped'],
+      ['Goblet Squat', 'Done'],
+      ['90/90 Hip Stretch', 'Skipped'],
     ]
     expect(liftRows(history)).toEqual(expected)
     expect(liftRows(detail)).toEqual(expected)
@@ -653,8 +652,8 @@ describe('review rows: classified from the session, not the template now', () =>
       { exerciseOrder: [4, 3] }
     )
     const lifts = [
-      ['Goblet Squat', '3/3 sets', 'Done'],
-      ['Romanian Deadlift', '0/3 sets', 'Skipped'],
+      ['Goblet Squat', 'Done'],
+      ['Romanian Deadlift', 'Skipped'],
     ]
     const before = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
     expect(liftRows(before.history)).toEqual(lifts)
@@ -721,5 +720,54 @@ describe('isMainRecord', () => {
     expect(isMainRecord(session([skippedRecord(id)]), 0)).toBe(true)
     const untouched = { exerciseId: id, completed: false, skipped: false, sets: [] }
     expect(isMainRecord(session([untouched]), 0)).toBe(true)
+  })
+})
+
+describe('an extra set the athlete added ("+ Add set")', () => {
+  it('is saved by pause and complete, and the review counts it as logged, Done', async () => {
+    const { t, ids, asMe } = await setup()
+    // An in-progress session of the same workout (2 sets prescribed)
+    const sessionId = await t.run(async (ctx) => {
+      const latest = await ctx.db.get(ids.latest)
+      if (!latest) throw new Error('missing session')
+      return ctx.db.insert('gpp_workout_sessions', {
+        userId: latest.userId,
+        templateId: latest.templateId,
+        userProgramId: latest.userProgramId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        exercises: latest.exercises.map((record) => ({
+          ...record,
+          completed: false,
+          sets: [
+            { completed: false, skipped: false },
+            { completed: false, skipped: false },
+          ],
+        })),
+      })
+    })
+    const exerciseId = (await t.run((ctx) => ctx.db.get(ids.latest)))!.exercises[0].exerciseId
+    const threeSets = [
+      { exerciseId, completed: true, skipped: false, sets: [set(45), set(45), set(50)] },
+    ]
+
+    await asMe.mutation(api.gppWorkoutSessions.pauseSession, { sessionId, exercises: threeSets })
+    const paused = await t.run((ctx) => ctx.db.get(sessionId))
+    expect(paused?.exercises[0].sets).toHaveLength(3)
+
+    await asMe.mutation(api.gppWorkoutSessions.resumeSession, { sessionId })
+    await asMe.mutation(api.gppWorkoutSessions.completeSession, { sessionId, exercises: threeSets })
+    const review = await asMe.query(api.gppWorkoutSessions.getCompletedSessionReview, { sessionId })
+    expect(review?.exercises).toHaveLength(1)
+    expect(review?.exercises[0].prescribedSets).toBe(3)
+    expect(review?.exercises[0].sets.map((s) => s.weight)).toEqual([45, 45, 50])
+
+    const data = workoutReviewData({
+      name: review!.name,
+      exercises: review!.exercises as never,
+      plan: [],
+    })
+    expect(data.lifts[0]).toMatchObject({ status: 'Done', logged: '45 lb × 10, 45 lb × 10, 50 lb × 10' })
+    expect(data.meta).toContain('3 sets logged')
   })
 })

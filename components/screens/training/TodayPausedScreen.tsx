@@ -52,7 +52,6 @@ export interface TodayPausedScreenProps {
   onDiscardWorkout?: () => void
   onConfirmDiscard?: () => void
   onKeepWorkout?: () => void
-  onOpenProgram?: () => void
   onSelectTab?: (tab: SystemTabId) => void
   testID?: string
 }
@@ -118,7 +117,6 @@ function TodayPausedInner({
   onDiscardWorkout,
   onConfirmDiscard,
   onKeepWorkout,
-  onOpenProgram,
   onSelectTab,
   testID,
 }: Required<Pick<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -152,14 +150,7 @@ function TodayPausedInner({
       }
       testID={testID}
     >
-      <TodayHeader
-        sport={sport}
-        scheme={scheme}
-        dateLabel={dateLabel}
-        scorebug={scorebug}
-        onOpenProgram={onOpenProgram}
-        testID={testID}
-      />
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
       <ListCard testID={`${testID}-paused-card`}>
         <YStack p="$4" gap="$3">

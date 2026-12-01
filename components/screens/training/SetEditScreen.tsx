@@ -174,7 +174,7 @@ function Stepper({
   )
 }
 
-/** What Save hands back. A load of 0 is no load. */
+/** What Save (or Log Set) hands back. A load of 0 is no load. */
 export interface SetEditValue {
   reps: number
   load: number
@@ -287,7 +287,7 @@ function SetEditFields({
       ) : null}
 
       <ActionButton
-        label="Save"
+        label={data.primaryLabel ?? 'Save'}
         onPress={() => onSave?.({ reps, load, rpe })}
         sport={sport}
         scheme={scheme}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { Spinner, Text, XStack, YStack } from 'tamagui'
+import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { TYPE_SCALE } from '../../lib/typeScale'
@@ -130,9 +130,14 @@ export function ActionButton({
   )
 }
 
+/** A lucide icon drawn before a TextAction's label. */
+export type TextActionIcon = React.ComponentType<{ size?: number; color?: ColorTokens }>
+
 export interface TextActionProps {
   /** Secondary action label in the words colour. */
   label: string
+  /** Optional leading icon, 18pt in the words colour. Decorative: the label says it. */
+  icon?: TextActionIcon
   onPress?: () => void
   disabled?: boolean
   sport?: Sport | string
@@ -147,6 +152,7 @@ export interface TextActionProps {
  */
 export function TextAction({
   label,
+  icon: Icon,
   onPress,
   disabled = false,
   sport,
@@ -165,6 +171,8 @@ export function TextAction({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       aria-disabled={disabled}
+      // A short label ("Close", "Exit") is narrower than 44pt; widen its touch area
+      hitSlop={{ left: 6, right: 6 }}
       style={({ pressed }) => ({
         alignSelf: 'flex-start',
         minHeight: TEXT_ACTION_MIN_HEIGHT,
@@ -186,13 +194,25 @@ export function TextAction({
         borderWidth={0}
         pointerEvents="none"
       >
-        <Body
-          fontWeight="600"
-          color={roles.words}
-          selectable={false}
-        >
-          {label}
-        </Body>
+        <XStack items="center" gap="$2">
+          {Icon ? (
+            <YStack
+              testID={testID ? `${testID}-icon` : undefined}
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+              aria-hidden
+            >
+              <Icon size={18} color={roles.words} />
+            </YStack>
+          ) : null}
+          <Body
+            fontWeight="600"
+            color={roles.words}
+            selectable={false}
+          >
+            {label}
+          </Body>
+        </XStack>
       </YStack>
     </Pressable>
   )

@@ -1,19 +1,30 @@
 import React, { type ReactNode } from 'react'
 import { Text } from 'react-native'
-import { FileText, HeartPulse, LifeBuoy, Shield, Trash2 } from '@tamagui/lucide-icons'
+import {
+  ChartNoAxesColumn,
+  Clipboard,
+  ClipboardCheck,
+  FileText,
+  HeartPulse,
+  LifeBuoy,
+  ScanEye,
+  Shield,
+  Trash2,
+} from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { Body, SectionTitle, Supporting, SurfaceCard, TextAction } from '../../system'
+import { Body, Divider, Overline, SectionTitle, Supporting, SurfaceCard, TextAction } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
 export type SettingsRowId = 'support' | 'privacy' | 'terms' | 'disclaimer' | 'analytics' | 'delete'
 
-const CLAUDE_STEPS = [
-  'On claude.ai or the Claude desktop app, open Settings, then Connectors, and add a custom connector.',
+/** Works in any assistant that takes a remote MCP connector. */
+export const CONNECTOR_STEPS = [
+  'In your assistant’s settings, open Connectors and add a custom connector.',
   'Name it AsraFit and paste the address above.',
-  'Select Connect and sign in with the same account you use in this app.',
-  'Open Claude on this phone and ask what today is. A change to a day waits for you to accept it.',
+  'Connect, and sign in with the same account you use in this app.',
+  'Ask “What’s my workout today?” A change to a day waits for you to accept it.',
 ] as const
 
 export const ANALYTICS_ON_COPY = 'Helps us make workouts better. Never includes your name or email.'
@@ -31,7 +42,7 @@ export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
   /**
-   * The Claude connector address. A real build derives it from its Convex
+   * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
    */
   connectorAddress?: string | null
@@ -41,6 +52,14 @@ export interface SettingsScreenProps {
   /** Read by screen readers after a copy. Set (even to '') to mount the live region. */
   copyStatus?: string
   onCopyAddress?: () => void
+  /** The setup-prompt action: "Copy setup prompt" (web), "Copied", or "Share setup prompt" (native). */
+  promptLabel?: string
+  promptAccessibilityLabel?: string
+  /** Shows the done icon after a copy. */
+  promptCopied?: boolean
+  /** Read by screen readers after a copy. Set (even to '') to mount the live region. */
+  promptStatus?: string
+  onCopyPrompt?: () => void
   /** Hides the Privacy group (no signed-in athlete). */
   showPrivacy?: boolean
   analyticsOn?: boolean
@@ -62,8 +81,8 @@ export interface SettingsScreenProps {
 }
 
 /**
- * App settings, in the arrangement the app already ships. Privacy, the Claude
- * connector, support and legal, then delete. No theme picker, no promo, no
+ * App settings, in the arrangement the app already ships. Privacy, the AI
+ * assistant connector, support and legal, then delete. No theme picker, no promo, no
  * filled button. Delete stays a row of words. Sign out lives on Profile.
  */
 export function SettingsScreen({
@@ -74,6 +93,11 @@ export function SettingsScreen({
   copyAccessibilityLabel,
   copyStatus,
   onCopyAddress,
+  promptLabel = 'Copy setup prompt',
+  promptAccessibilityLabel,
+  promptCopied = false,
+  promptStatus,
+  onCopyPrompt,
   showPrivacy = true,
   analyticsOn = true,
   onToggleAnalytics,
@@ -105,9 +129,9 @@ export function SettingsScreen({
         <YStack gap="$2">
           <RecordGroup sport={sport} scheme={scheme} label="Privacy" testID={`${testID}-privacy-group`}>
             <RecordRow
+              icon={ChartNoAxesColumn}
               label="Share anonymous usage analytics"
               supporting={analyticsOn ? ANALYTICS_ON_COPY : ANALYTICS_OFF_COPY}
-              value={analyticsOn ? 'On' : 'Off'}
               checked={analyticsOn}
               disabled={privacySaving}
               onPress={toggleAnalytics}
@@ -115,9 +139,9 @@ export function SettingsScreen({
             />
             {replay ? (
               <RecordRow
+                icon={ScanEye}
                 label="Help test with masked screen replays"
                 supporting={REPLAY_COPY}
-                value={replay.on ? 'On' : 'Off'}
                 checked={replay.on}
                 disabled={privacySaving || replay.disabled}
                 onPress={() => replay.onToggle(!replay.on)}
@@ -133,49 +157,74 @@ export function SettingsScreen({
         </YStack>
       ) : null}
 
-      <YStack gap="$3" testID={`${testID}-claude`}>
+      <YStack gap="$3" testID={`${testID}-assistant`}>
         <YStack gap="$1">
-          <SectionTitle>Use with Claude</SectionTitle>
+          <SectionTitle>Connect your AI assistant</SectionTitle>
           <Supporting>
-            Claude can read your program and, after you accept, reorder today’s exercises or swap
-            two days. Logging sets stays in this app.
+            Works with any assistant that takes an MCP connector, like Claude, ChatGPT or Cursor. It
+            can read your program and, after you accept, reorder today’s exercises or swap two days.
+            Logging sets stays in this app.
           </Supporting>
         </YStack>
         <SurfaceCard sport={sport} scheme={scheme} testID={`${testID}-connector`}>
-          <YStack gap="$4">
-            <YStack gap="$1">
-              <Supporting>Connector address</Supporting>
-              {connectorAddress ? (
-                <>
-                  <Body fontWeight="600" selectable testID={`${testID}-address`}>
-                    {connectorAddress}
-                  </Body>
-                  <TextAction
-                    label={copyLabel}
-                    accessibilityLabel={copyAccessibilityLabel}
-                    onPress={onCopyAddress}
-                    testID={`${testID}-copy`}
-                  />
-                  {copyStatus !== undefined ? (
-                    // Mounted before the copy so screen readers pick up the change
-                    <Text role="status" testID={`${testID}-copy-status`} style={SR_ONLY}>
-                      {copyStatus}
-                    </Text>
-                  ) : null}
-                </>
-              ) : (
-                <Body testID={`${testID}-no-address`}>This build has no connector address.</Body>
-              )}
+          {connectorAddress ? (
+            <YStack gap="$4">
+              <YStack gap="$1">
+                <Overline>Connector address</Overline>
+                <Body fontWeight="600" selectable testID={`${testID}-address`}>
+                  {connectorAddress}
+                </Body>
+                <TextAction
+                  label={copyLabel}
+                  accessibilityLabel={copyAccessibilityLabel}
+                  onPress={onCopyAddress}
+                  testID={`${testID}-copy`}
+                />
+                {copyStatus !== undefined ? (
+                  // Mounted before the copy so screen readers pick up the change
+                  <Text role="status" testID={`${testID}-copy-status`} style={SR_ONLY}>
+                    {copyStatus}
+                  </Text>
+                ) : null}
+              </YStack>
+
+              <Divider sport={sport} scheme={scheme} />
+
+              <YStack gap="$1">
+                <Overline>Set it up for you</Overline>
+                <Supporting>
+                  Paste this prompt into your assistant. It has your address and tells the assistant
+                  how to add it.
+                </Supporting>
+                <TextAction
+                  icon={promptCopied ? ClipboardCheck : Clipboard}
+                  label={promptLabel}
+                  accessibilityLabel={promptAccessibilityLabel}
+                  onPress={onCopyPrompt}
+                  testID={`${testID}-copy-prompt`}
+                />
+                {promptStatus !== undefined ? (
+                  <Text role="status" testID={`${testID}-copy-prompt-status`} style={SR_ONLY}>
+                    {promptStatus}
+                  </Text>
+                ) : null}
+              </YStack>
+
+              <Divider sport={sport} scheme={scheme} />
+
+              <YStack gap="$3">
+                <Overline>Or add it yourself</Overline>
+                {CONNECTOR_STEPS.map((step, index) => (
+                  <XStack key={step} gap="$3" items="flex-start" testID={`${testID}-step-${index + 1}`}>
+                    <Supporting numeric shrink={0}>{String(index + 1)}</Supporting>
+                    <Body flex={1}>{step}</Body>
+                  </XStack>
+                ))}
+              </YStack>
             </YStack>
-            <YStack gap="$3">
-              {CLAUDE_STEPS.map((step, index) => (
-                <XStack key={step} gap="$3" items="flex-start" testID={`${testID}-step-${index + 1}`}>
-                  <Supporting numeric shrink={0}>{String(index + 1)}</Supporting>
-                  <Body flex={1}>{step}</Body>
-                </XStack>
-              ))}
-            </YStack>
-          </YStack>
+          ) : (
+            <Body testID={`${testID}-no-address`}>This build has no connector address.</Body>
+          )}
         </SurfaceCard>
       </YStack>
 

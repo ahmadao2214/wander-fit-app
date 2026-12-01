@@ -228,7 +228,8 @@ export function useWorkoutDetailScreen(
               completedAt: lastCompletedSession.completedAt,
               totalDurationSeconds: lastCompletedSession.totalDurationSeconds,
               exercises: reviewed,
-              preview: exercises,
+              // Template order, like the saved records (see useSessionReviewScreen)
+              plan: orderedMainExercises(templateExercises, mainTemplateIndices(templateExercises)),
             }),
             // Redo, where the phase still allows it
             onDoAgain: isPhaseUnlocked ? () => void start() : undefined,

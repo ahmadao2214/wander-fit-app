@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import { mainTemplateIndices } from '../lib/executionOrder'
 import { orderedMainExercises } from '../lib/workoutExecution'
 import {
   workoutReviewData,
@@ -21,7 +21,7 @@ const NO_EXERCISES: SessionExercise[] = []
  *
  * The logged lifts come from the session's own log (the server leaves the
  * warm-up out), so a template regenerated or removed since can't hide or
- * add a lift. The Preview tab shows the workout as prescribed now, and is
+ * add a lift. Each lift's plan line is the workout as prescribed now, and is
  * empty when the template is gone.
  */
 export function useSessionReviewScreen(sessionId: string | undefined): {
@@ -36,20 +36,16 @@ export function useSessionReviewScreen(sessionId: string | undefined): {
     user && id ? { sessionId: id } : 'skip'
   )
   const hasTemplate = !!review?.hasTemplate
-  // The workout as prescribed, for the Preview tab
+  // The workout as prescribed, for each lift's plan line
   const template = useQuery(
     api.programTemplates.getWorkoutWithScaling,
     review && hasTemplate ? { templateId: review.templateId } : 'skip'
   )
 
   const templateExercises = (template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
-  const savedOrder = review?.exerciseOrder
 
   const data = useMemo(() => {
     if (!review) return null
-    const order = savedOrder
-      ? normalizeExerciseOrder(savedOrder, templateExercises)
-      : mainTemplateIndices(templateExercises)
     return workoutReviewData({
       name: review.name,
       // Dated like its History row: the day it started
@@ -57,9 +53,14 @@ export function useSessionReviewScreen(sessionId: string | undefined): {
       completedAt: review.completedAt,
       totalDurationSeconds: review.totalDurationSeconds,
       exercises: review.exercises as unknown as CompletedExercise[],
-      preview: templateExercises.length > 0 ? orderedMainExercises(templateExercises, order) : [],
+      // In the template's order, like the session's saved records: a repeated
+      // exercise then gets its own slot's plan even when the athlete reordered
+      plan:
+        templateExercises.length > 0
+          ? orderedMainExercises(templateExercises, mainTemplateIndices(templateExercises))
+          : [],
     })
-  }, [review, savedOrder, templateExercises])
+  }, [review, templateExercises])
 
   const status = !user
     ? 'signed-out'

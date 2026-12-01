@@ -8,6 +8,7 @@
  */
 import { nextSetIndex, parseReps, visibleEquipment } from './workout'
 import {
+  canAddSet,
   formatClock,
   sessionTotals,
   type ExerciseCompletion,
@@ -57,9 +58,11 @@ export interface ReviewLift {
   name: string
   /** "135 lb × 6, 6, 6, 6 · RPE 7", or "Not logged". */
   logged: string
-  /** "4/4 sets". */
-  sets: string
   status: 'Done' | 'Partial' | 'Skipped'
+  /** A Partial lift's shortfall: "2 of 3 sets". Null otherwise. */
+  shortfall: string | null
+  /** What the workout prescribes: "Plan 4 × 6 · 135 lb". Null when the workout is gone. */
+  plan: string | null
 }
 
 export interface WorkoutReviewData {
@@ -68,9 +71,8 @@ export interface WorkoutReviewData {
   name: string
   /** "45 min · 16 sets logged". */
   meta: string
+  /** What the athlete did, each lift beside its plan. */
   lifts: ReviewLift[]
-  /** The Preview tab: the workout as prescribed. */
-  preview: LiftRow[]
 }
 
 export interface ExerciseDetailData {
@@ -109,8 +111,6 @@ export interface ExecuteSetRow {
 
 export interface ExecuteData {
   liftName: string
-  /** "Set 2 of 4", or "All 4 sets logged". */
-  setLabel: string
   reps: { value: string; label: string }
   /**
    * The load card. With `add` there is no load yet: the card reads "+ Add
@@ -132,6 +132,8 @@ export interface ExecuteData {
   primaryLabel: string
   /** The edge tab that opens the exercise list: "2/5", and what it reads aloud. */
   queueTab: { value: string; accessibilityLabel: string }
+  /** "+ Add set" under the sets: false once the lift has its most extra sets. */
+  canAddSet: boolean
 }
 
 export interface QueueEntry {
@@ -160,6 +162,11 @@ export interface SetEditData {
   isLogged?: boolean
   /** True when the set is currently marked skipped. */
   isSkipped?: boolean
+  /**
+   * The sheet's button: "Log Set" when it logs the set in hand, "Save" when
+   * it corrects a logged set or plans one. Read as "Save" when left out.
+   */
+  primaryLabel?: string
 }
 
 export interface FinishData {
@@ -368,19 +375,34 @@ export function workoutReviewData(input: {
   totalDurationSeconds?: number
   /** The completed session's main exercises, as logged. */
   exercises: readonly CompletedExercise[]
-  /** The workout as prescribed, for the Preview tab. */
-  preview: readonly PrescribedExercise[]
+  /**
+   * The workout as prescribed now, for each lift's plan line, matched by
+   * exercise. Empty when the workout is gone: the rows have no plan line.
+   */
+  plan: readonly PrescribedExercise[]
 }): WorkoutReviewData {
+  const used = new Set<number>()
+  const planFor = (exerciseId: string): PrescribedExercise | undefined => {
+    const index = input.plan.findIndex(
+      (planned, at) => !used.has(at) && String(planned.exerciseId) === String(exerciseId)
+    )
+    if (index === -1) return undefined
+    used.add(index)
+    return input.plan[index]
+  }
   const lifts = input.exercises.map((exercise, index): ReviewLift => {
     const sets = exercise.sets ?? []
     const done = sets.filter((set) => set.completed && !set.skipped).length
     const planned = Math.max(exercise.prescribedSets, sets.length)
+    const status = done === 0 ? 'Skipped' : done >= planned ? 'Done' : 'Partial'
+    const prescribed = planFor(exercise.exerciseId)
     return {
       id: `${exercise.exerciseId}-${index}`,
       name: exercise.exerciseName,
       logged: loggedSummary(sets, exercise.prescribedReps),
-      sets: `${done}/${planned} sets`,
-      status: done === 0 ? 'Skipped' : done >= planned ? 'Done' : 'Partial',
+      status,
+      shortfall: status === 'Partial' ? `${done} of ${planned} sets` : null,
+      plan: prescribed ? `Plan ${prescriptionWithLoad(prescribed)}` : null,
     }
   })
   const setsLogged = input.exercises.reduce(
@@ -400,7 +422,6 @@ export function workoutReviewData(input: {
     name: input.name,
     meta: meta.join(' · '),
     lifts,
-    preview: liftRows(input.preview),
   }
 }
 
@@ -520,6 +541,11 @@ export function quickLog(
   }
 }
 
+/**
+ * "Set 2 of 4", or "All 4 sets logged": the drawer's line for the lift in
+ * hand. Execute itself doesn't show it: its highlighted set row says which
+ * set is current, and its rows read "Current" aloud.
+ */
 function setLabelOf(sets: readonly SetData[]): string {
   const current = nextSetIndex(sets)
   if (current !== -1) return `Set ${current + 1} of ${sets.length}`
@@ -570,7 +596,6 @@ export function executeData(input: {
 
   return {
     liftName: nameOf(exercise),
-    setLabel: setLabelOf(sets),
     reps: timed
       ? { value: String(currentReps ?? parseReps(reps)), label: 'seconds' }
       : { value: currentReps != null ? String(currentReps) : reps, label: 'reps' },
@@ -601,7 +626,23 @@ export function executeData(input: {
       value: `${position + 1}/${exercises.length}`,
       accessibilityLabel: `Exercises, ${position + 1} of ${exercises.length}. Open list to reorder.`,
     },
+    canAddSet: canAddSet(sets.length, setsOf(exercise)),
   }
+}
+
+/**
+ * The set "+ Add set" appends: open, at the last set's reps and load (logged
+ * or planned), so Log Set logs it as one more of the same.
+ */
+export function addedSet(sets: readonly SetData[], exercise: PrescribedExercise): SetData {
+  const last = sets.length - 1
+  const lastSet = sets[last]
+  const set: SetData = { completed: false, skipped: false }
+  const reps = lastSet?.repsCompleted ?? lastSet?.durationSeconds
+  if (reps != null) set.repsCompleted = reps
+  const load = last >= 0 ? setPlannedLoad(sets, last, exercise.targetWeight) : exercise.targetWeight
+  if (load != null && load > 0) set.weight = load
+  return set
 }
 
 export const WARMUP_QUEUE_ID = 'warmup'
@@ -650,6 +691,8 @@ export function setEditData(input: {
   exercise: PrescribedExercise
   sets: readonly SetData[]
   setIndex: number
+  /** The sheet logs this set when it isn't logged yet (see `sheetLogsSet`). */
+  logs?: boolean
 }): SetEditData {
   const { exercise, sets, setIndex } = input
   const set = sets[setIndex]
@@ -666,7 +709,35 @@ export function setEditData(input: {
     rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
     isLogged: logged,
     isSkipped: skipped,
+    primaryLabel: !logged && input.logs ? 'Log Set' : 'Save',
   }
+}
+
+/**
+ * Whether Set edit's button logs the set it opened on: the set in hand, opened
+ * from its row. The athlete enters what they just did (6 reps, not 8) and
+ * expects it logged; when Save only planned it, the set and the workout
+ * finished as "Not logged". The load card plans the set in hand instead
+ * ("+ Add load" before lifting), and any other unlogged set is planned too.
+ */
+export function sheetLogsSet(
+  sets: readonly SetData[],
+  setIndex: number,
+  from: 'row' | 'load'
+): boolean {
+  return from === 'row' && setIndex === nextSetIndex(sets)
+}
+
+/**
+ * What Set edit's Log Set writes: the set logged at the sheet's reps and load.
+ * The RPE is kept only when the athlete chose one (the sheet shows 7 when
+ * none was), as for a planned set.
+ */
+export function sheetLoggedSet(
+  previous: SetData | undefined,
+  edit: { reps: number; load: number; rpe: number | null }
+): SetData {
+  return { ...editedSet(previous, edit), rpe: plannedRpe(previous?.rpe, edit.rpe) }
 }
 
 /** What Save in Set edit writes. A load of 0 is no load. */

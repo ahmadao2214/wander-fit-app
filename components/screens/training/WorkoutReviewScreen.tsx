@@ -1,25 +1,17 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { WorkoutReviewData } from '../../../lib/workoutScreens'
+import type { ReviewLift, WorkoutReviewData } from '../../../lib/workoutScreens'
 import {
   Body,
   Display,
-  SectionTitle,
   Supporting,
   SystemThemeProvider,
   TextAction,
   useSystemRoles,
 } from '../../system'
-import { DetailTopBar, ListCard, Segmented, TrainingScreen } from './TrainingParts'
-
-type ReviewTab = 'review' | 'preview'
-
-const REVIEW_OPTIONS = [
-  { value: 'review', label: 'Review' },
-  { value: 'preview', label: 'Preview' },
-] as const
+import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
 
 export interface WorkoutReviewScreenProps {
   sport?: Sport | string
@@ -31,6 +23,62 @@ export interface WorkoutReviewScreenProps {
   testID?: string
 }
 
+/** One lift, read aloud as one line: what was done, then how it went against the plan. */
+function liftLabel(lift: ReviewLift): string {
+  return [lift.name, lift.logged, lift.status, lift.shortfall, lift.plan]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/**
+ * One lift: what the athlete did on the left (the name, the logged line, and
+ * for a Partial lift what fell short), how it went on the right (the status,
+ * the plan under it). The name and the status lead; the rest supports.
+ */
+function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
+  const roles = useSystemRoles()
+  const done = lift.status === 'Done'
+  return (
+    <ListCard testID={`${testID}-lift-${lift.id}`}>
+      <XStack
+        minH={68}
+        px="$4"
+        py="$2.5"
+        gap="$3"
+        items="flex-start"
+        accessible
+        accessibilityLabel={liftLabel(lift)}
+      >
+        {/* The tick marks a finished lift; the word carries the status either way */}
+        <YStack aria-hidden width={18} pt="$0.5" opacity={done ? 1 : 0}>
+          <Check size={18} color={roles.words} />
+        </YStack>
+        <YStack flex={1} minW={0} gap="$0.5">
+          <Body fontWeight="600">{lift.name}</Body>
+          <Supporting numeric testID={`${testID}-lift-${lift.id}-logged`}>
+            {lift.logged}
+          </Supporting>
+          {lift.shortfall ? (
+            <Supporting numeric testID={`${testID}-lift-${lift.id}-shortfall`}>
+              {lift.shortfall}
+            </Supporting>
+          ) : null}
+        </YStack>
+        <YStack items="flex-end" gap="$0.5" shrink={0} maxW="45%">
+          <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
+            {lift.status}
+          </Body>
+          {lift.plan ? (
+            <Supporting numeric text="right" testID={`${testID}-lift-${lift.id}-plan`}>
+              {lift.plan}
+            </Supporting>
+          ) : null}
+        </YStack>
+      </XStack>
+    </ListCard>
+  )
+}
+
 function WorkoutReviewInner({
   sport,
   scheme,
@@ -40,10 +88,6 @@ function WorkoutReviewInner({
   testID,
 }: Required<Pick<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>) {
-  const roles = useSystemRoles()
-  const [tab, setTab] = useState<ReviewTab>('review')
-  const hasPreview = data.preview.length > 0
-
   return (
     <TrainingScreen sport={sport} scheme={scheme} ground="instrument" testID={testID}>
       <YStack gap="$2">
@@ -52,76 +96,12 @@ function WorkoutReviewInner({
         <Body numeric>{data.meta}</Body>
       </YStack>
 
-      {/* No Preview when the workout is gone: a past session's log still opens */}
-      {hasPreview ? (
-        <Segmented
-          options={REVIEW_OPTIONS}
-          value={tab}
-          onChange={setTab}
-          label="Workout view"
-          testID={`${testID}-tabs`}
-        />
-      ) : null}
-
-      {tab === 'review' || !hasPreview ? (
-        <YStack gap="$2" testID={`${testID}-lifts`}>
-          {data.lifts.map((lift) => {
-            const done = lift.status === 'Done'
-            return (
-              <ListCard key={lift.id} testID={`${testID}-lift-${lift.id}`}>
-                <XStack
-                  minH={68}
-                  px="$4"
-                  py="$2.5"
-                  gap="$3"
-                  items="center"
-                  accessible
-                  accessibilityLabel={`${lift.name}, ${lift.logged}, ${lift.sets}, ${lift.status}`}
-                >
-                  {/* The tick marks a finished lift; the word carries the status either way */}
-                  <YStack aria-hidden width={18} opacity={done ? 1 : 0}>
-                    <Check size={18} color={roles.words} />
-                  </YStack>
-                  <YStack flex={1} gap="$0.5">
-                    <Body fontWeight="600">{lift.name}</Body>
-                    <Supporting numeric>{lift.logged}</Supporting>
-                  </YStack>
-                  <YStack items="flex-end" gap="$0.5" shrink={0}>
-                    <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
-                      {lift.status}
-                    </Body>
-                    <Supporting numeric>{lift.sets}</Supporting>
-                  </YStack>
-                </XStack>
-              </ListCard>
-            )
-          })}
-        </YStack>
-      ) : (
-        <YStack gap="$2" testID={`${testID}-preview`}>
-          {data.preview.map((lift) => (
-            <ListCard key={lift.id} testID={`${testID}-preview-${lift.id}`}>
-              <XStack
-                minH={60}
-                px="$4"
-                py="$2"
-                gap="$3"
-                items="center"
-                accessible
-                accessibilityLabel={`${lift.name}, ${lift.prescription}, ${lift.note}`}
-              >
-                <YStack flex={1} gap="$0.5">
-                  <Body fontWeight="600">{lift.name}</Body>
-                  <Supporting numeric>{lift.note}</Supporting>
-                </YStack>
-                <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0}>
-                  {lift.prescription}
-                </SectionTitle>
-              </XStack>
-            </ListCard>
-          ))}
-        </YStack>
-      )}
+      {/* One list: each lift beside its plan. No plan line when the workout is gone. */}
+      <YStack gap="$2" testID={`${testID}-lifts`}>
+        {data.lifts.map((lift) => (
+          <ReviewRow key={lift.id} lift={lift} testID={testID} />
+        ))}
+      </YStack>
 
       {onDoAgain ? (
         <TextAction label="Do workout again" onPress={onDoAgain} testID={`${testID}-again`} />

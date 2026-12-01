@@ -209,7 +209,7 @@ export const ExecuteNoWeight: Story = {
   render: () => <ExecuteNoWeightStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Set 1 of 3', 'Add load', 'Log Set'])
+    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Add load', 'Log Set'])
     await expect(canvas.getByTestId('execute-load-label')).toHaveTextContent('Load')
     // Past an hour the clock reads h:mm:ss, the widest the header gets
     await expect(canvas.getByTestId('execute-clock')).toHaveTextContent('1:02:09')
@@ -235,7 +235,7 @@ export const ExecuteBodyweight: Story = {
 export const ExecuteOneSet: Story = {
   render: () => <ExecuteOneSetStory />,
   play: async ({ canvasElement }) => {
-    assertCopy(canvasElement, ['Trap Bar Deadlift', 'Set 1 of 1', '225', 'Copenhagen Plank'])
+    assertCopy(canvasElement, ['Trap Bar Deadlift', '225', 'Copenhagen Plank'])
     assertNoBoard(canvasElement)
   },
 }
@@ -244,7 +244,7 @@ export const ExecutePausedSession: Story = {
   render: () => <ExecutePausedSessionStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, ['Set 3 of 3', '45 lb', '50 lb'])
+    assertCopy(canvasElement, ['45 lb', '50 lb'])
     await expect(canvas.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
     assertNoBoard(canvasElement)
   },
@@ -257,7 +257,6 @@ export const ExecuteLastLiftDone: Story = {
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, [
       'Copenhagen Plank',
-      'All 2 sets logged',
       'Bodyweight',
       'Finish Workout',
     ])

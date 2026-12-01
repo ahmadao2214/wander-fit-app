@@ -280,12 +280,25 @@ export const Today: Story = {
     assertCopy(canvasElement, [
       'Today',
       'Wednesday, Nov 25',
-      'Build 1/3',
+      'Week 4',
       'Lower Body Foundation',
       'Start Workout',
       'Upper Push/Pull',
     ])
-    await expect(canvas.getByTestId('today-scorebug-week-value')).toHaveTextContent('4')
+    // No scorebug: the week sits on the date row, one heading; the card has no week line or bars.
+    expect(canvas.queryByTestId('today-scorebug')).toBeNull()
+    await expect(canvas.getByTestId('today-week')).toHaveTextContent('Week 4')
+    await expect(
+      canvas.getByRole('heading', { name: 'Wednesday, Nov 25, week 4' })
+    ).toBeTruthy()
+    const date = canvas.getByTestId('today-date').getBoundingClientRect()
+    const week = canvas.getByTestId('today-week').getBoundingClientRect()
+    expect(Math.abs(date.top - week.top)).toBeLessThan(2)
+    expect(week.left).toBeGreaterThan(date.right)
+    expect(canvas.getByTestId('today-workout-card').textContent).not.toMatch(/Week \d/)
+    // The phase lives on Program's slider.
+    expect(canvasElement.textContent).not.toContain('Build 1/3')
+    expect(canvasElement.textContent).not.toMatch(/\bPHASE\b/)
     await expect(canvas.getByTestId('today-minutes')).toHaveTextContent('45')
     await expect(canvas.getByTestId('today-exercises')).toHaveTextContent('5')
     assertNoForbiddenCopy(canvasElement)
@@ -331,7 +344,7 @@ export const Program: Story = {
     const theme = sportTheme(sport, scheme)
     assertCopy(canvasElement, [
       'Program',
-      'Build 1/3',
+      'WEEK',
       'This week · Nov 23 – Nov 29',
       'Week schedule',
       'Lower Body Foundation',
@@ -350,6 +363,11 @@ export const Program: Story = {
     expect(canvas.queryByText(/^Week 5$/)).toBeNull()
     expect(canvas.queryByText('Back to this week')).toBeNull()
     expect(canvasElement.textContent).not.toMatch(/season/i)
+    // The scorebug reads the week alone; the phase is on the slider (BUILD, TRAIN, SHARPEN).
+    expect(canvasElement.textContent).not.toContain('Build 1/3')
+    expect(canvasElement.textContent).not.toMatch(/\bPHASE\b/)
+    // The strip ends with no finish word.
+    expect(canvasElement.textContent).not.toMatch(/first (game|meet)/i)
     assertNoForbiddenCopy(canvasElement)
     assertGround(canvas.getByTestId('program'), theme.boardSurface.hex)
     await expect(canvas.getByTestId('program-scorebug-week-value')).toHaveTextContent('4')
@@ -369,7 +387,11 @@ export const Program: Story = {
   },
 }
 
-/** Scrubbed to a Sharpen week before the Train check-in: the lock, one line, muted rows, a way home. */
+/**
+ * Scrubbed to a Sharpen week before the Train check-in: the lock (a button
+ * whose tip says when and why), one line, muted rows, and the way home at the
+ * end of the title row.
+ */
 export const ProgramLockedWeek: Story = {
   render: () => <ProgramStory week={PROGRAM_LOCKED_WEEK} />,
   play: async ({ canvasElement }) => {
@@ -394,6 +416,28 @@ export const ProgramLockedWeek: Story = {
         name: 'Mon, Dec 28, Lower Body Foundation, 45 min · 5 exercises, locked. Open workout.',
       })
     ).toBeTruthy()
+    // "Back to this week" sits in the title row, before the sessions; Week schedule after them.
+    const order = (id: string) => canvas.getByTestId(id)
+    const before = (a: HTMLElement, b: HTMLElement) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before(order('program-this-week'), order('program-sessions'))).toBe(true)
+    expect(before(order('program-sessions'), order('program-view-week'))).toBe(true)
+    // The lock is a 44pt button; its tip floats over the page (a portal) and closes on a tap outside.
+    const lock = canvas.getByRole('button', { name: 'Why is this week locked?' })
+    const box = lock.getBoundingClientRect()
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    await userEvent.click(lock)
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() =>
+      expect(
+        page.getByText(
+          'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.'
+        )
+      ).toBeTruthy()
+    )
+    await userEvent.click(page.getByTestId('program-week-lock-tip-dismiss'))
+    await waitFor(() => expect(page.queryByTestId('program-week-lock-tip')).toBeNull())
     assertNoForbiddenCopy(canvasElement)
   },
 }
@@ -582,7 +626,9 @@ export const TodayNoProgram: Story = {
     const canvas = within(canvasElement)
     assertCopy(canvasElement, ['Today', 'Complete your setup', 'Get Started'])
     expect(canvas.queryByTestId('today-scorebug')).toBeNull()
-    expect(canvas.queryByTestId('today-scorebug-surface')).toBeNull()
+    // No program, no week: the date row keeps its place.
+    expect(canvas.queryByTestId('today-week')).toBeNull()
+    await expect(canvas.getByTestId('today-date')).toBeVisible()
   },
 }
 
@@ -698,15 +744,17 @@ export const WorkoutDetailCompletedReview: Story = {
     assertCopy(canvasElement, [
       'Lower Body Foundation',
       'Wed, Nov 25 · Done',
-      '45 min · 16 sets logged',
-      'Review',
-      'Preview',
+      '45 min · 15 sets logged',
       'Back Squat',
-      'Single-Leg RDL',
+      'Single-Leg Romanian Deadlift',
       '135 lb × 6, 6, 6, 6 · RPE 7',
-      '4/4 sets',
+      'Plan 4 × 6 · 135 lb',
+      '2 of 3 sets',
       'Do workout again',
     ])
+    // One list: no Review | Preview tabs, and no "4/4 sets" count beside the plan
+    expect(canvas.queryByText('Preview')).toBeNull()
+    expect(canvas.queryByText('4/4 sets')).toBeNull()
     for (const id of [
       'back-squat',
       'trap-bar-deadlift',
@@ -715,7 +763,7 @@ export const WorkoutDetailCompletedReview: Story = {
       'plank',
     ]) {
       const status = canvas.getByTestId(`workout-review-lift-${id}-status`)
-      await expect(status).toHaveTextContent('Done')
+      await expect(status).toHaveTextContent(id === 'single-leg-rdl' ? 'Partial' : 'Done')
       // Done is a word in the words colour, never a green chip.
       expect(window.getComputedStyle(status).color).toBe(hexToRgbString(words))
       expect(window.getComputedStyle(status).backgroundColor).toBe('rgba(0, 0, 0, 0)')
@@ -760,13 +808,14 @@ export const Execute: Story = {
     const theme = sportTheme(sport, scheme)
     assertCopy(canvasElement, [
       'Back Squat',
-      'Set 2 of 4',
       'reps',
       'lb',
       'Log Set',
       'Trap Bar Deadlift',
       '1/5',
     ])
+    // No "Set 2 of 4" under the lift: the highlighted set row is the set in hand
+    expect(canvas.queryByText('Set 2 of 4')).toBeNull()
     // The header is Exit and the workout clock: the drawer opens from the edge tab only
     await expect(canvas.getByTestId('execute-clock')).toHaveTextContent('24:31')
     await expect(canvas.getByLabelText('Workout time 24 minutes')).toBeVisible()

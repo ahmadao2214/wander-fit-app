@@ -1,4 +1,5 @@
 import {
+  addedSet,
   coachingCues,
   editedSet,
   executeData,
@@ -16,6 +17,8 @@ import {
   quickLog,
   setEditData,
   setPlannedLoad,
+  sheetLoggedSet,
+  sheetLogsSet,
   shortDate,
   workoutDetailData,
   workoutReviewData,
@@ -211,24 +214,68 @@ describe('workoutReviewData', () => {
         prescribedReps: '10-12',
       },
     ],
-    preview: [squat, plank, lunge],
+    plan: [squat, plank, lunge],
   })
 
-  it('reads Done, Partial or Skipped from the sets actually logged', () => {
-    expect(review.lifts.map((lift) => [lift.sets, lift.status])).toEqual([
-      ['4/4 sets', 'Done'],
-      ['1/3 sets', 'Partial'],
-      ['0/1 sets', 'Skipped'],
+  it('reads Done, Partial or Skipped from the sets actually logged, and says what fell short', () => {
+    expect(review.lifts.map((lift) => [lift.status, lift.shortfall])).toEqual([
+      ['Done', null],
+      ['Partial', '1 of 3 sets'],
+      ['Skipped', null],
+    ])
+  })
+
+  it('puts each lift beside its plan, with the load when it has one', () => {
+    expect(review.lifts.map((lift) => lift.plan)).toEqual([
+      'Plan 4 × 6 · 135 lb',
+      'Plan 3 × 30s',
+      'Plan 1 × 10-12',
+    ])
+    expect(review).not.toHaveProperty('preview')
+  })
+
+  it('matches the plan by exercise, and leaves it out when the workout is gone', () => {
+    const reordered = workoutReviewData({
+      name: 'Lower Body Foundation',
+      exercises: [
+        { exerciseId: 'plank', exerciseName: 'Plank', prescribedSets: 3, prescribedReps: '30s' },
+        { exerciseId: 'gone', exerciseName: 'Old Lift', prescribedSets: 2, prescribedReps: '8' },
+      ],
+      plan: [squat, plank],
+    })
+    expect(reordered.lifts.map((lift) => lift.plan)).toEqual(['Plan 3 × 30s', null])
+    const noTemplate = workoutReviewData({
+      name: 'Lower Body Foundation',
+      exercises: [
+        { exerciseId: 'plank', exerciseName: 'Plank', prescribedSets: 3, prescribedReps: '30s' },
+      ],
+      plan: [],
+    })
+    expect(noTemplate.lifts[0].plan).toBeNull()
+  })
+
+  it('gives a repeated exercise each slot its own plan, first record to first slot', () => {
+    // The hooks pass the plan in the template's order, as the records are saved
+    const heavy = { ...squat, scaledSets: 5, scaledReps: '5' }
+    const light = { ...squat, scaledSets: 3, scaledReps: '8', targetWeight: 95 }
+    const repeated = workoutReviewData({
+      name: 'Lower Body Foundation',
+      exercises: [
+        { exerciseId: 'back_squat', exerciseName: 'Back Squat', prescribedSets: 5, prescribedReps: '5' },
+        { exerciseId: 'plank', exerciseName: 'Plank', prescribedSets: 3, prescribedReps: '30s' },
+        { exerciseId: 'back_squat', exerciseName: 'Back Squat', prescribedSets: 3, prescribedReps: '8' },
+      ],
+      plan: [heavy, plank, light],
+    })
+    expect(repeated.lifts.map((lift) => lift.plan)).toEqual([
+      'Plan 5 × 5 · 135 lb',
+      'Plan 3 × 30s',
+      'Plan 3 × 8 · 95 lb',
     ])
   })
 
   it('heads the review with the date and the totals', () => {
     expect(review).toMatchObject({ context: 'Wed, Nov 25 · Done', meta: '45 min · 5 sets logged' })
-    expect(review.preview.map((lift) => lift.prescription)).toEqual([
-      '4 × 6',
-      '3 × 30s',
-      '1 × 10-12',
-    ])
   })
 
   it('dates a session left open overnight by its start, as its History row does', () => {
@@ -237,7 +284,7 @@ describe('workoutReviewData', () => {
       startedAt: new Date(2026, 10, 14, 18).getTime(),
       completedAt: new Date(2026, 10, 29, 9).getTime(),
       exercises: [],
-      preview: [],
+      plan: [],
     })
     expect(longOpen.context).toBe('Sat, Nov 14 · Done')
   })
@@ -393,7 +440,6 @@ describe('executeData', () => {
     })
     expect(data).toMatchObject({
       liftName: 'Back Squat',
-      setLabel: 'Set 2 of 4',
       reps: { value: '6', label: 'reps' },
       load: { value: '140', unit: 'lb', label: 'load · tap to edit' },
       rest: null,
@@ -416,7 +462,6 @@ describe('executeData', () => {
       rest: null,
     })
     expect(data).toMatchObject({
-      setLabel: 'All 3 sets logged',
       reps: { value: '30', label: 'seconds' },
       load: {
         value: 'Add load',
@@ -438,7 +483,6 @@ describe('executeData', () => {
   it('finishes from the last lift, and offers to add a load to a one-set lift with none', () => {
     const data = executeData({ exercises, position: 2, sets: [open], rest: null })
     expect(data).toMatchObject({
-      setLabel: 'Set 1 of 1',
       reps: { value: '10-12', label: 'reps' },
       load: {
         value: 'Add load',
@@ -451,9 +495,10 @@ describe('executeData', () => {
       primaryLabel: 'Log Set',
     })
     expect(executeData({ exercises, position: 2, sets: [logged(12)], rest: null })).toMatchObject({
-      setLabel: 'Set logged',
       primaryLabel: 'Finish Workout',
     })
+    // No "Set 1 of 1" line: the highlighted set row says which set is in hand
+    expect(data).not.toHaveProperty('setLabel')
   })
 
   it('shows a load added to the set in hand on the card and the sets, still unlogged', () => {
@@ -465,7 +510,6 @@ describe('executeData', () => {
       rest: null,
     })
     expect(data).toMatchObject({
-      setLabel: 'Set 1 of 3',
       reps: { value: '20', label: 'seconds' },
       load: { value: '10', unit: 'lb', label: 'load · tap to edit' },
       primaryLabel: 'Log Set',
@@ -526,7 +570,18 @@ describe('setEditData and editedSet', () => {
       rpe: 7,
       isLogged: false,
       isSkipped: false,
+      primaryLabel: 'Save',
     })
+  })
+
+  it('reads Log Set when the sheet logs the set in hand, and Save for a logged one', () => {
+    const sets = [logged(6, 140), open, open, open]
+    expect(setEditData({ exercise: squat, sets, setIndex: 1, logs: true }).primaryLabel).toBe(
+      'Log Set'
+    )
+    expect(setEditData({ exercise: squat, sets, setIndex: 0, logs: true }).primaryLabel).toBe(
+      'Save'
+    )
   })
 
   it('opens a logged set at what was logged', () => {
@@ -636,7 +691,6 @@ describe('worst-case story fixtures', () => {
   it('holds the copy the worst-case stories assert', () => {
     expect(fixtures.EXECUTE_NO_WEIGHT).toMatchObject({
       liftName: fixtures.LONGEST_NAME,
-      setLabel: 'Set 1 of 3',
       load: { value: 'Add load', label: 'Load', add: true },
     })
     expect(fixtures.EXECUTE_BODYWEIGHT).toMatchObject({
@@ -649,18 +703,20 @@ describe('worst-case story fixtures', () => {
       },
     })
     expect(fixtures.EXECUTE_ONE_SET).toMatchObject({
-      setLabel: 'Set 1 of 1',
       load: { value: '225' },
       next: { name: 'Copenhagen Plank' },
     })
-    expect(fixtures.EXECUTE_PAUSED_SESSION.setLabel).toBe('Set 3 of 3')
+    expect(fixtures.EXECUTE_PAUSED_SESSION.sets.map((set) => set.state)).toEqual([
+      'done',
+      'done',
+      'current',
+    ])
     expect(fixtures.EXECUTE_PAUSED_SESSION.sets.map((set) => set.load)).toEqual([
       '45 lb',
       '50 lb',
       '50 lb',
     ])
     expect(fixtures.EXECUTE_LAST_LIFT_DONE).toMatchObject({
-      setLabel: 'All 2 sets logged',
       primaryLabel: 'Finish Workout',
     })
     expect(fixtures.EXECUTE_QUEUE_WORST.summary).toBe('0 of 3 done')
@@ -676,5 +732,69 @@ describe('worst-case story fixtures', () => {
       'Skipped',
       'Partial',
     ])
+  })
+})
+
+describe('Set edit on the set in hand (playtest: partial sets finished as "Not logged")', () => {
+  const sets = [logged(6, 140), open, open]
+
+  it('logs the set in hand opened from its row; the load card and later sets plan', () => {
+    expect(sheetLogsSet(sets, 1, 'row')).toBe(true)
+    expect(sheetLogsSet(sets, 1, 'load')).toBe(false)
+    expect(sheetLogsSet(sets, 2, 'row')).toBe(false)
+    expect(sheetLogsSet(sets, 0, 'row')).toBe(false)
+  })
+
+  it('logs the reps and load entered, and an RPE only when the athlete chose one', () => {
+    expect(sheetLoggedSet(open, { reps: 6, load: 10, rpe: 7 })).toEqual({
+      completed: true,
+      skipped: false,
+      repsCompleted: 6,
+      weight: 10,
+      rpe: undefined,
+    })
+    expect(sheetLoggedSet(open, { reps: 6, load: 0, rpe: 9 })).toMatchObject({
+      completed: true,
+      weight: undefined,
+      rpe: 9,
+    })
+  })
+
+  it('shows the set in the finish summary and the review instead of "Not logged"', () => {
+    const entered = sheetLoggedSet(open, { reps: 6, load: 10, rpe: 7 })
+    expect(loggedSummary([entered, open, open], '8')).toBe('10 lb × 6')
+  })
+})
+
+describe('"+ Add set" on Execute', () => {
+  it('adds a set at the last set\'s reps and load, logged or planned', () => {
+    expect(addedSet([logged(6, 140), logged(5, 145)], squat)).toEqual({
+      completed: false,
+      skipped: false,
+      repsCompleted: 5,
+      weight: 145,
+    })
+    expect(addedSet([{ ...open, repsCompleted: 4, weight: 150 }], squat)).toMatchObject({
+      repsCompleted: 4,
+      weight: 150,
+    })
+    // Nothing logged or planned: the prescription and its load
+    expect(addedSet([open], squat)).toEqual({ completed: false, skipped: false, weight: 135 })
+  })
+
+  it('offers the row until the lift has its most extra sets, and the added set is in hand', () => {
+    const allLogged = [logged(6), logged(6), logged(6), logged(6)]
+    expect(executeData({ exercises: [squat], position: 0, sets: allLogged, rest: null })).toMatchObject({
+      canAddSet: true,
+      primaryLabel: 'Finish Workout',
+    })
+    const withExtra = [...allLogged, addedSet(allLogged, squat)]
+    const data = executeData({ exercises: [squat], position: 0, sets: withExtra, rest: null })
+    expect(data.primaryLabel).toBe('Log Set')
+    expect(data.sets[4].state).toBe('current')
+    const capped = Array.from({ length: 8 }, () => logged(6))
+    expect(executeData({ exercises: [squat], position: 0, sets: capped, rest: null }).canAddSet).toBe(
+      false
+    )
   })
 })

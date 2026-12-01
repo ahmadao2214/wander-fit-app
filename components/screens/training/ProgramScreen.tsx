@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable } from 'react-native'
+import { Pressable, useWindowDimensions } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { Check, ChevronRight, Lock } from '@tamagui/lucide-icons'
+import { Check, ChevronRight } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -30,6 +30,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { LockTip } from './LockTip'
 import { ListCard, ROW_PRESS, TrainingScreen } from './TrainingParts'
 
 export interface ProgramScreenProps {
@@ -52,8 +53,6 @@ export interface ProgramScreenProps {
   testID?: string
 }
 
-/** The lock glyph: words colour, never the marker. */
-const LOCK_SIZE = 14
 /** A session row's height: day and date on two lines. */
 const SESSION_ROW_MIN = 64
 /** Week contents cross-fade: the new one in, the old one out a little faster. */
@@ -84,8 +83,8 @@ function CrossFade({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inOpacity = useSharedValue(1)
   const outOpacity = useSharedValue(0)
-  const inStyle = useAnimatedStyle(() => ({ opacity: inOpacity.value }))
-  const outStyle = useAnimatedStyle(() => ({ opacity: outOpacity.value }))
+  const inStyle = useAnimatedStyle(() => ({ opacity: inOpacity.get() }))
+  const outStyle = useAnimatedStyle(() => ({ opacity: outOpacity.get() }))
 
   // Before paint: a new key starts the fade with the content it replaces.
   useLayoutEffect(() => {
@@ -95,14 +94,14 @@ function CrossFade({
     if (instant || reduced !== false) {
       if (timer.current) clearTimeout(timer.current)
       setLeaving(null)
-      inOpacity.value = 1
+      inOpacity.set(1)
       return
     }
     setLeaving(previous)
-    inOpacity.value = 0
-    inOpacity.value = withTiming(1, { duration: FADE_IN_MS, easing: FADE_EASE })
-    outOpacity.value = 1
-    outOpacity.value = withTiming(0, { duration: FADE_OUT_MS, easing: FADE_EASE })
+    inOpacity.set(0)
+    inOpacity.set(withTiming(1, { duration: FADE_IN_MS, easing: FADE_EASE }))
+    outOpacity.set(1)
+    outOpacity.set(withTiming(0, { duration: FADE_OUT_MS, easing: FADE_EASE }))
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setLeaving(null), FADE_IN_MS + 10)
   })
@@ -193,45 +192,81 @@ function SessionRow({
   )
 }
 
-/** The card's title: "THIS WEEK · NOV 29 – DEC 5", the lock glyph after it on a locked week. */
+/**
+ * The card's title: "THIS WEEK · NOV 29 – DEC 5", and on a locked week the
+ * lock glyph after it, a button that opens a tip saying when and why.
+ */
 function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
-  const roles = useSystemRoles()
   return (
-    <XStack
-      items="center"
-      gap="$1.5"
-      minH={44}
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={card.locked ? `${card.title}, locked` : card.title}
-      testID={`${testID}-week-title`}
-    >
-      <Overline numeric shrink={1}>
-        {card.title}
-      </Overline>
-      {card.locked ? (
-        <YStack aria-hidden shrink={0}>
-          <Lock size={LOCK_SIZE} color={roles.words} testID={`${testID}-week-lock`} />
-        </YStack>
+    <XStack items="center" minH={44}>
+      <YStack
+        shrink={1}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={card.locked ? `${card.title}, locked` : card.title}
+        testID={`${testID}-week-title`}
+      >
+        <Overline numeric>{card.title}</Overline>
+      </YStack>
+      {card.locked && card.lockNote && card.lockWhy ? (
+        <LockTip why={card.lockWhy} testID={`${testID}-week-lock`} />
       ) : null}
     </XStack>
   )
 }
 
-/** The week's sessions, then what the week needs said: when it unlocks, or how to get home. */
+/**
+ * "Back to this week", at the end of the card's title row: right under the
+ * slider, where the athlete scrubbed away. The row is 44pt tall either way,
+ * so it fades in without moving anything. Under Reduce Motion it just shows.
+ */
+function BackToThisWeek({
+  onPress,
+  sport,
+  scheme,
+  testID,
+}: {
+  onPress: () => void
+  sport: Sport | string
+  scheme: Scheme
+  testID: string
+}) {
+  const reduced = useReducedMotion()
+  const opacity = useSharedValue(reduced === false ? 0 : 1)
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }))
+  useEffect(() => {
+    if (reduced !== false) {
+      opacity.set(1)
+      return
+    }
+    opacity.set(withTiming(1, { duration: FADE_IN_MS, easing: FADE_EASE }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <Animated.View style={[{ flexShrink: 1 }, style]} testID={`${testID}-fade`}>
+      <TextAction
+        label="Back to this week"
+        onPress={onPress}
+        sport={sport}
+        scheme={scheme}
+        testID={testID}
+      />
+    </Animated.View>
+  )
+}
+
+/** The week's sessions, then when it unlocks, if it is locked. */
 function WeekBody({
   card,
   sport,
   scheme,
   onOpenSession,
-  onBackToThisWeek,
   testID,
 }: {
   card: SeasonWeekCard
   sport: Sport | string
   scheme: Scheme
   onOpenSession?: (templateId: string) => void
-  onBackToThisWeek?: () => void
   testID: string
 }) {
   return (
@@ -257,15 +292,6 @@ function WeekBody({
       {card.lockNote ? (
         <Supporting testID={`${testID}-week-locked`}>{card.lockNote}</Supporting>
       ) : null}
-      {!card.thisWeek && onBackToThisWeek ? (
-        <TextAction
-          label="Back to this week"
-          onPress={onBackToThisWeek}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-this-week`}
-        />
-      ) : null}
     </YStack>
   )
 }
@@ -288,6 +314,8 @@ function ProgramInner({
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)
+  // Past this text size the week title and "Back to this week" don't fit on one row
+  const stackTitle = useWindowDimensions().fontScale > 1.15
   const week = controlledWeek ?? ownWeek
   const showWeek = (next: number, via: 'gesture' | 'step' = 'gesture') => {
     setStepped(via === 'step')
@@ -309,16 +337,12 @@ function ProgramInner({
       }}
       testID={testID}
     >
-      {/* No screen title: the tab bar already says Program. The Phase cell is plain. */}
+      {/* No screen title: the tab bar already says Program. The phase lives on the slider. */}
       <YStack gap="$3">
         <Scorebug
           sport={sport}
           scheme={scheme}
           week={scorebug.week}
-          phase={scorebug.phase}
-          phaseStep={scorebug.phaseStep}
-          phaseOf={scorebug.phaseOf}
-          surface="board"
           testID={`${testID}-scorebug`}
         />
         {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
@@ -336,19 +360,30 @@ function ProgramInner({
       />
 
       <YStack gap="$1" testID={`${testID}-week`}>
-        <XStack items="center" justify="space-between" gap="$3">
-          <YStack flex={1}>
+        {/*
+          One row at ordinary text sizes. At larger ones the title and the way
+          back don't fit side by side, so the way back goes under the title.
+        */}
+        <XStack
+          items={stackTitle ? 'flex-start' : 'center'}
+          justify="space-between"
+          gap={stackTitle ? '$1' : '$3'}
+          flexDirection={stackTitle ? 'column' : 'row'}
+          testID={`${testID}-week-head`}
+        >
+          <YStack flex={stackTitle ? undefined : 1} self="stretch" justify="center">
             <CrossFade fadeKey={card.week} instant={stepped}>
               <WeekTitle card={card} testID={testID} />
             </CrossFade>
           </YStack>
-          <TextAction
-            label="Week schedule"
-            onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-view-week`}
-          />
+          {card.thisWeek ? null : (
+            <BackToThisWeek
+              onPress={() => showWeek(season.currentWeek)}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-this-week`}
+            />
+          )}
         </XStack>
         <CrossFade fadeKey={card.week} instant={stepped}>
           <WeekBody
@@ -356,10 +391,17 @@ function ProgramInner({
             sport={sport}
             scheme={scheme}
             onOpenSession={onOpenSession}
-            onBackToThisWeek={() => showWeek(season.currentWeek)}
             testID={testID}
           />
         </CrossFade>
+        {/* Under the card: the title row keeps its end for the way back. */}
+        <TextAction
+          label="Week schedule"
+          onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-view-week`}
+        />
       </YStack>
     </TrainingScreen>
   )

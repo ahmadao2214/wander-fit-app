@@ -72,7 +72,7 @@ function tick() {
 
 /**
  * The play straightened into one line on the board: Build, Train and Sharpen
- * end to end, a tick per week, ending at the first game. Done legs are solid
+ * end to end, a tick per week, and no word at its end. Done legs are solid
  * marker, the athlete's phase solid up to their week then dashed, locked
  * phases dashed in the dim words. `emphasis` underlines one phase's word:
  * the phase the thumb is in.
@@ -206,18 +206,7 @@ function SeasonStripArt({
           </G>
         )
       })}
-      <SvgText
-        x={geo.x1 + 6}
-        y={16}
-        textAnchor="end"
-        fontFamily="BarlowCondensedBold"
-        fontSize={LABEL_SIZE}
-        fontWeight="700"
-        letterSpacing={1}
-        fill={marker}
-      >
-        {boardLettering(spec.firstEvent)}
-      </SvgText>
+      {/* No finish word ("First game"): Program doesn't name the season's end. */}
     </Svg>
   )
 }

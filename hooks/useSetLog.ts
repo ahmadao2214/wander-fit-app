@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { mainTemplateIndices } from '../lib/executionOrder'
 import {
+  appendSet,
+  dropUnloggedExtras,
   logSet as writeSet,
   withWarmupRecords,
   type ExecutionExercise,
@@ -54,11 +57,30 @@ export function useSetLog<TId extends string>({
     []
   )
 
-  /** The full exercises array (warmup + main) a save sends. */
+  /** Sets prescribed for each main exercise, in template order (the slots). */
+  const prescribed = useMemo(
+    () =>
+      templateExercises
+        ? mainTemplateIndices(templateExercises).map((index) => {
+            const exercise = templateExercises[index]
+            return exercise.scaledSets ?? exercise.sets ?? 1
+          })
+        : [],
+    [templateExercises]
+  )
+
+  /**
+   * The full exercises array (warmup + main) a save sends. Extra sets the
+   * athlete added and didn't log are left out (see `dropUnloggedExtras`).
+   */
   const payload = useCallback(
     (main: readonly ExerciseCompletion<TId>[]) =>
-      withWarmupRecords(templateExercises, warmupRef.current, main),
-    [templateExercises]
+      withWarmupRecords(
+        templateExercises,
+        warmupRef.current,
+        dropUnloggedExtras(main, prescribed)
+      ),
+    [templateExercises, prescribed]
   )
 
   const cancelPendingSave = useCallback(() => {
@@ -126,11 +148,36 @@ export function useSetLog<TId extends string>({
     setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
   }, [])
 
+  /** "+ Add set": one open set on the exercise in `slot`, up to the cap. */
+  const addSet = useCallback(
+    (slot: number | undefined, set: SetData) => {
+      if (slot === undefined) return
+      setCompletions(
+        (prev) => appendSet(prev, slot, set, prescribed[slot] ?? 1) as ExerciseCompletion<TId>[]
+      )
+    },
+    [prescribed]
+  )
+
+  /** Drop the added sets left unlogged, on every exercise but the one in `keepSlot`. */
+  const dropExtras = useCallback(
+    (keepSlot?: number) => {
+      setCompletions(
+        (prev) => dropUnloggedExtras(prev, prescribed, keepSlot) as ExerciseCompletion<TId>[]
+      )
+    },
+    [prescribed]
+  )
+
   return {
     /** One completion per main exercise, in template order. */
     completions,
+    /** Sets prescribed for each slot of `completions`. */
+    prescribed,
     load,
     logSet,
+    addSet,
+    dropExtras,
     finishWarmup,
     /** The exercises array to send for the log as it stands. */
     currentPayload: useCallback(() => payload(completions), [payload, completions]),

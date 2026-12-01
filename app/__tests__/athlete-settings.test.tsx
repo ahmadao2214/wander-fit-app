@@ -1,3 +1,4 @@
+import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import React from 'react'
 import { Platform, Share } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
@@ -108,5 +109,85 @@ describe('App settings', () => {
       Platform.OS = os
       if (nav) Object.defineProperty(globalThis, 'navigator', nav)
     }
+  })
+  it('shares the setup prompt, with the address in it, on native', async () => {
+    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined })
+    const { getByLabelText } = render(<AthleteSettingsScreen />, { wrapper })
+    await act(async () => {
+      fireEvent.press(getByLabelText('Share setup prompt'))
+    })
+    expect(share).toHaveBeenCalledWith({
+      message: connectorSetupPrompt('https://accomplished-tapir-54.convex.site/mcp'),
+    })
+    share.mockRestore()
+  })
+
+  /** Runs `body` as the web build, with `writeText` standing in for the clipboard. */
+  async function onWeb(writeText: jest.Mock, body: () => Promise<void>) {
+    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
+    const os = Platform.OS
+    Platform.OS = 'web'
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { clipboard: { writeText } },
+      configurable: true,
+    })
+    try {
+      jest.useFakeTimers()
+      await body()
+    } finally {
+      jest.useRealTimers()
+      Platform.OS = os
+      if (nav) Object.defineProperty(globalThis, 'navigator', nav)
+    }
+  }
+
+  it('copies the setup prompt on web, says Copied, then goes back', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined)
+    await onWeb(writeText, async () => {
+      const { getByLabelText, getByTestId, getByText } = render(<AthleteSettingsScreen />, {
+        wrapper,
+      })
+      await act(async () => {
+        fireEvent.press(getByLabelText('Copy setup prompt'))
+      })
+      expect(writeText).toHaveBeenCalledWith(
+        connectorSetupPrompt('https://accomplished-tapir-54.convex.site/mcp'),
+      )
+      expect(getByTestId('settings-copy-prompt-status').props.children).toBe('Setup prompt copied')
+      expect(getByText('Copied')).toBeTruthy()
+      await act(async () => {
+        jest.advanceTimersByTime(2000)
+      })
+      expect(getByTestId('settings-copy-prompt-status').props.children).toBe('')
+      expect(getByText('Copy setup prompt')).toBeTruthy()
+    })
+  })
+
+  it("says it couldn't copy when the browser refuses the clipboard", async () => {
+    const writeText = jest.fn().mockRejectedValue(new Error('denied'))
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    await onWeb(writeText, async () => {
+      const { getByLabelText, getByTestId, getByText, queryByText } = render(
+        <AthleteSettingsScreen />,
+        { wrapper },
+      )
+      await act(async () => {
+        fireEvent.press(getByLabelText('Copy setup prompt'))
+      })
+      expect(queryByText('Copied')).toBeNull()
+      expect(getByText("Couldn't copy")).toBeTruthy()
+      expect(getByTestId('settings-copy-prompt-status').props.children).toBe(
+        "Couldn't copy the setup prompt. Use the address above instead.",
+      )
+      await act(async () => {
+        jest.advanceTimersByTime(2000)
+      })
+      expect(getByText('Copy setup prompt')).toBeTruthy()
+    })
+    error.mockRestore()
   })
 })

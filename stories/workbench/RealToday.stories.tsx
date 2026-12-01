@@ -97,8 +97,9 @@ export const Default: StoryObj<typeof meta> = {
     const canvas = within(canvasElement)
     await expect(await canvas.findByTestId('today-workout-card')).toBeVisible()
     await expect(canvas.getByText('Upper Push/Pull')).toBeVisible()
-    // The card names the week within the phase (lib/trainingScreens.ts todayWorkoutFrom).
-    await expect(canvas.getByText('Week 2 of 4')).toBeVisible()
+    // The plan week sits on the date row; the card no longer names the week in the phase.
     await expect(canvas.getByText('Wednesday, Nov 25')).toBeVisible()
+    await expect(canvas.getByTestId('today-week')).toHaveTextContent(/^Week \d+$/)
+    await expect(canvas.queryByText('Week 2 of 4')).toBeNull()
   },
 }

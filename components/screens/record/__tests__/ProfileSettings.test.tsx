@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -287,10 +287,14 @@ describe('SettingsScreen', () => {
     expect(flatStyle(rendered.getByTestId('settings')).backgroundColor).toBe(theme.instrumentBackground.hex)
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('Privacy')).toBeTruthy()
-    expect(rendered.getByText('Use with Claude')).toBeTruthy()
+    expect(rendered.getByText('Connect your AI assistant')).toBeTruthy()
     expect(rendered.getByText('Support & legal')).toBeTruthy()
     expect(rendered.getByText('Account')).toBeTruthy()
-    expect(rendered.getByTestId('settings-analytics-value').props.children).toBe('On')
+    const analytics = rendered.getByTestId('settings-analytics')
+    expect(analytics.props.accessibilityRole).toBe('switch')
+    expect(analytics.props.accessibilityState).toMatchObject({ checked: true })
+    expect(rendered.queryByTestId('settings-analytics-value')).toBeNull()
+    expect(rendered.getByTestId('settings-analytics-switch', { hidden: true })).toBeTruthy()
     expect(rendered.getByTestId('settings-address').props.children).toBe('https://example.convex.site/mcp')
 
     fireEvent.press(rendered.getByTestId('settings-privacy'))
@@ -298,10 +302,10 @@ describe('SettingsScreen', () => {
     expect(rendered.getByTestId('settings-privacy').props.accessibilityLabel).toBe(
       'Privacy Policy, opens in browser',
     )
-    for (const id of ['support', 'privacy', 'terms', 'disclaimer', 'delete-account']) {
+    // Every Settings row carries an icon, the switch rows included
+    for (const id of ['analytics', 'support', 'privacy', 'terms', 'disclaimer', 'delete-account']) {
       expect(rendered.getByTestId(`settings-${id}-icon`, { hidden: true })).toBeTruthy()
     }
-    expect(rendered.queryByTestId('settings-analytics-icon')).toBeNull()
     const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
     expect(flatStyle(rendered.getByTestId('settings-delete-account-label')).color).toBe(words)
 
@@ -317,5 +321,87 @@ describe('SettingsScreen', () => {
     expect(rendered.queryByTestId('tab-profile')).toBeNull()
     expect(JSON.stringify(rendered.toJSON())).not.toMatch(/upgrade|% off|free trial/i)
     expectNoForbiddenCopy(rendered)
+  })
+
+  it.each(SCHEMES)('paints the analytics switch thumb with marker when on and the muted words when off, on %s', (scheme) => {
+    const theme = sportTheme('soccer', scheme)
+    const onToggleAnalytics = jest.fn()
+    const on = render(
+      <SettingsScreen sport="soccer" scheme={scheme} analyticsOn onToggleAnalytics={onToggleAnalytics} />,
+      { wrapper: AllTheProviders },
+    )
+    expect(flatStyle(on.getByTestId('settings-analytics-switch-thumb', { hidden: true })).backgroundColor).toBe(
+      theme.marker.hex,
+    )
+    // The whole row is the switch: a press anywhere on it flips the setting
+    fireEvent.press(on.getByTestId('settings-analytics'))
+    expect(onToggleAnalytics).toHaveBeenCalledWith(false)
+    on.unmount()
+
+    const off = render(<SettingsScreen sport="soccer" scheme={scheme} analyticsOn={false} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(
+      flatStyle(off.getByTestId('settings-analytics-switch-thumb', { hidden: true })).backgroundColor,
+    ).not.toBe(theme.marker.hex)
+    expect(off.getByTestId('settings-analytics').props.accessibilityState).toMatchObject({ checked: false })
+  })
+
+  it('flips the analytics switch on Space on web, and leaves other keys alone', () => {
+    const os = Platform.OS
+    Platform.OS = 'web'
+    try {
+      const onToggleAnalytics = jest.fn()
+      const { getByTestId } = render(
+        <SettingsScreen sport="soccer" scheme="chalkboard" analyticsOn onToggleAnalytics={onToggleAnalytics} />,
+        { wrapper: AllTheProviders },
+      )
+      const row = getByTestId('settings-analytics')
+      const preventDefault = jest.fn()
+      row.props.onKeyDown({ key: 'a', preventDefault })
+      expect(onToggleAnalytics).not.toHaveBeenCalled()
+      row.props.onKeyDown({ key: ' ', preventDefault })
+      // Space would scroll the page; the switch takes it instead
+      expect(preventDefault).toHaveBeenCalledTimes(1)
+      expect(onToggleAnalytics).toHaveBeenCalledWith(false)
+    } finally {
+      Platform.OS = os
+    }
+  })
+
+  it('works with any assistant: no Claude-only steps, the address, and a setup prompt to copy', () => {
+    const onCopyAddress = jest.fn()
+    const onCopyPrompt = jest.fn()
+    const rendered = render(
+      <SettingsScreen
+        sport="basketball"
+        scheme="chalkboard"
+        connectorAddress="https://happy-otter-123.convex.site/mcp"
+        onCopyAddress={onCopyAddress}
+        onCopyPrompt={onCopyPrompt}
+        promptStatus=""
+      />,
+      { wrapper: AllTheProviders },
+    )
+    const text = JSON.stringify(rendered.toJSON())
+    expect(text).not.toMatch(/claude\.ai|Claude desktop|Open Claude/)
+    expect(rendered.getByTestId('settings-address').props.children).toBe('https://happy-otter-123.convex.site/mcp')
+    expect(rendered.getByTestId('settings-step-1')).toBeTruthy()
+    expect(rendered.getByTestId('settings-copy-prompt-icon', { hidden: true })).toBeTruthy()
+    expect(rendered.getByTestId('settings-copy-prompt-status')).toBeTruthy()
+
+    fireEvent.press(rendered.getByTestId('settings-copy'))
+    expect(onCopyAddress).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByLabelText('Copy setup prompt'))
+    expect(onCopyPrompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the build has no address, and offers nothing to copy, when there is none', () => {
+    const rendered = render(<SettingsScreen sport="basketball" scheme="whiteboard" connectorAddress={null} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(rendered.getByTestId('settings-no-address')).toBeTruthy()
+    expect(rendered.queryByTestId('settings-copy-prompt')).toBeNull()
+    expect(rendered.queryByTestId('settings-copy')).toBeNull()
   })
 })

@@ -14,7 +14,12 @@ url: ${VERIFY_URL}
       id: today-workout-card
     timeout: 90000
 - assertVisible: "Today"
-- assertVisible: "Build 1/3"
+# No scorebug: the week sits on the date row, read with the date as one
+# heading ("Wednesday, Nov 25, week 1"), which web reports by its label. No
+# phase on Today.
+- assertVisible:
+    id: "today-heading|.*, week \\d+"
+- assertNotVisible: "Build 1/3"
 - assertVisible: "Start Workout"
 - takeScreenshot: 01-today
 # The warm-up row opens the warm-up over Today, reading only; Close returns to
@@ -36,12 +41,13 @@ url: ${VERIFY_URL}
           notVisible:
             id: today-warmup-sheet
           timeout: 10000
-# Tapping the scorebug opens Program: the scorebug, the season slider, and
+# The Program tab opens Program: the week readout, the season slider, and
 # this week's card. The slider is labelled ("Season") and the card's title
 # reads its label ("This week · Nov 29 – Dec 5" for a persona whose plan week
 # holds today; a fresh persona trains every day from today), so web reports
 # them by label.
-- tapOn: "Build 1/3"
+- tapOn:
+    id: "tab-program|Program"
 - extendedWaitUntil:
     visible:
       id: "program-season|Season"
@@ -54,7 +60,8 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
 # A tap on the middle of the strip jumps to a Train week, locked until the
-# Build check-in: the lock line and a way back appear under its card.
+# Build check-in: the lock line appears under its card, and the way back at
+# the end of the card's title row, right under the strip.
 - tapOn:
     id: "program-season|Season"
 - extendedWaitUntil:
@@ -62,7 +69,24 @@ url: ${VERIFY_URL}
     timeout: 10000
 - assertVisible:
     id: "program-week-title|Week \\d+ · .*, locked"
+- assertVisible:
+    id: "program-this-week|Back to this week"
 - takeScreenshot: 02b-locked-week
+# The lock is a button: its tip says when the week unlocks and why, and a tap
+# outside it closes it.
+- tapOn:
+    id: "program-week-lock-button|Why is this week locked\\?"
+- extendedWaitUntil:
+    visible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    timeout: 10000
+- takeScreenshot: 02c-lock-tip
+# Near the bottom edge: the tip sits over the middle of the dismiss area on a
+# short viewport, and a tap on the tip itself doesn't close it.
+- tapOn:
+    point: "50%,96%"
+- extendedWaitUntil:
+    notVisible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    timeout: 10000
 - tapOn:
     id: "program-this-week|Back to this week"
 - extendedWaitUntil:

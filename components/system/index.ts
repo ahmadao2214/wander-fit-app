@@ -23,7 +23,8 @@ export {
   numeric,
 } from './Typography'
 
-export { ActionButton, TextAction } from './Button'
+export { ActionButton, TextAction, type TextActionIcon } from './Button'
+export { SWITCH_HEIGHT, SWITCH_WIDTH, SwitchMark, type SwitchMarkProps } from './Switch'
 export { Scorebug, type ScorebugProps } from './Scorebug'
 export { SYSTEM_TABS, TabBar, type SystemTabId, type TabBarProps } from './TabBar'
 export {

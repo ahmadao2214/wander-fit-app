@@ -1,5 +1,5 @@
 import React, { type ReactNode } from 'react'
-import { Platform, Pressable } from 'react-native'
+import { Platform, Pressable, type PressableProps } from 'react-native'
 import { ChevronRight, ExternalLink } from '@tamagui/lucide-icons'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { SPACE } from '../../../lib/spaceScale'
@@ -11,12 +11,16 @@ import {
   Overline,
   Supporting,
   SurfaceCard,
+  SwitchMark,
   useSystemRoles,
 } from '../../system'
 
 export const RECORD_ROW_MIN_HEIGHT = 52
+/** Every row icon is this size, in a box one Body line tall, so labels line up. */
+export const RECORD_ROW_ICON_SIZE = 20
+const ICON_BOX = 24
 
-/** A lucide icon. Bare, 18pt, words at the muted opacity. No tile. */
+/** A lucide icon. Bare, 20pt, in the words colour. No tile. */
 type RowIcon = React.ComponentType<{ size?: number; color?: ColorTokens }>
 
 export interface RecordRowProps {
@@ -35,14 +39,29 @@ export interface RecordRowProps {
   /** Set when the row opens a section in place. */
   expanded?: boolean
   /**
-   * Makes the row a switch: pressing it flips the setting, VoiceOver reads it
-   * as a switch with this state, and there is no trailing chevron. Pass the
-   * state as `value` too ("On" / "Off"), so the row reads without colour.
+   * Makes the row a switch: pressing anywhere on it flips the setting,
+   * VoiceOver reads it as a switch (the label is its name) with this state,
+   * and the trailing mark is a SwitchMark instead of a chevron or a value.
    */
   checked?: boolean
   disabled?: boolean
   accessibilityLabel?: string
   testID: string
+}
+
+
+/**
+ * Web only: Space flips a switch (the ARIA switch pattern). React Native Web
+ * presses on Space only for buttons, so a switch row needs its own handler.
+ */
+function spaceToggles(onPress: (() => void) | undefined): Pick<PressableProps, 'onKeyDown'> {
+  // On web the handler gets the DOM keyboard event, which React Native's types don't describe
+  const onKeyDown = (event: { key?: string; preventDefault: () => void }) => {
+    if (event.key !== ' ' && event.key !== 'Spacebar') return
+    event.preventDefault()
+    onPress?.()
+  }
+  return { onKeyDown: onKeyDown as unknown as PressableProps['onKeyDown'] }
 }
 
 /**
@@ -87,29 +106,36 @@ export function RecordRow({
       py="$2.5"
       pointerEvents={onPress ? 'none' : 'auto'}
     >
-      {Icon ? (
-        <YStack
-          testID={`${testID}-icon`}
-          opacity={MUTED_OPACITY}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-        >
-          <Icon size={18} color={roles.words} />
-        </YStack>
-      ) : null}
-      <YStack flex={1} shrink={1} gap="$0.5">
-        {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
-        <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
-          {label}
-        </Body>
-        {supporting ? (
-          <Supporting text="left" testID={`${testID}-supporting`}>
-            {supporting}
-          </Supporting>
+      {/* The icon sits on the label's line, not the middle of a two-line block. */}
+      <XStack flex={1} shrink={1} items="flex-start" gap="$3">
+        {Icon ? (
+          <YStack
+            testID={`${testID}-icon`}
+            width={ICON_BOX}
+            height={ICON_BOX}
+            items="center"
+            justify="center"
+            shrink={0}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+          >
+            <Icon size={RECORD_ROW_ICON_SIZE} color={roles.words} />
+          </YStack>
         ) : null}
-      </YStack>
-      {value ? (
+        <YStack flex={1} shrink={1} gap="$0.5">
+          {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
+          <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
+            {label}
+          </Body>
+          {supporting ? (
+            <Supporting text="left" testID={`${testID}-supporting`}>
+              {supporting}
+            </Supporting>
+          ) : null}
+        </YStack>
+      </XStack>
+      {value && !isSwitch ? (
         <Body
           testID={`${testID}-value`}
           numeric={numericValue}
@@ -120,6 +146,10 @@ export function RecordRow({
         >
           {value}
         </Body>
+      ) : null}
+      {isSwitch ? (
+        // The row dims itself when disabled, so the mark doesn't dim twice
+        <SwitchMark checked={Boolean(checked)} testID={`${testID}-switch`} />
       ) : null}
       {onPress && !isSwitch ? (
         <YStack
@@ -145,6 +175,7 @@ export function RecordRow({
       onPress={disabled ? undefined : onPress}
       disabled={disabled}
       accessibilityRole={isSwitch ? 'switch' : 'button'}
+      role={isSwitch ? 'switch' : undefined}
       accessibilityState={
         isSwitch
           ? { checked, disabled }
@@ -158,6 +189,7 @@ export function RecordRow({
       aria-checked={isSwitch ? checked : undefined}
       aria-disabled={disabled || undefined}
       accessibilityLabel={spoken}
+      {...(isSwitch && Platform.OS === 'web' ? spaceToggles(disabled ? undefined : onPress) : null)}
       style={({ pressed }) => ({
         minHeight: RECORD_ROW_MIN_HEIGHT,
         opacity: disabled || pressed ? MUTED_OPACITY : 1,

@@ -12,8 +12,10 @@ import {
   SAMPLE_HISTORY_EDGE_WEEKS,
 } from '../../components/screens/record/HistoryScreen'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
+import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
 import { isSavableMax, SAMPLE_MAXES, type CoreMax } from '../../components/screens/record/maxes'
 import {
+  type ProfileFeedback,
   ProfileScreen,
   SAMPLE_PROFILE,
   SAMPLE_PROFILE_NEW_ATHLETE,
@@ -229,6 +231,53 @@ function ProfileView({ initialSheetOpen = false }: { initialSheetOpen?: boolean 
           }}
           testID="max-sheet"
         />
+      }
+    />
+  )
+}
+
+/** Profile with one of the three feedback sheets open over it (the mutations are the Convex mock). */
+function ProfileFeedbackView({ initial }: { initial: ProfileFeedback }) {
+  const { sport, scheme } = useFrame()
+  const [open, setOpen] = useState<ProfileFeedback | null>(initial)
+  const close = (next: boolean) => {
+    if (!next) setOpen(null)
+  }
+  return (
+    <ProfileScreen
+      sport={sport}
+      scheme={scheme}
+      profile={{ ...SAMPLE_PROFILE, sport: SPORT_DISPLAY_NAMES[sport] }}
+      onOpenTrainingScience={() => {}}
+      onOpenFeedback={setOpen}
+      onOpenSettings={() => {}}
+      onSignOut={() => {}}
+      overlay={
+        <>
+          <RatingFeedbackSheet
+            open={open === 'rate'}
+            onOpenChange={close}
+            trigger="profile_manual"
+            screenRoute="/(athlete)/profile"
+            sport={sport}
+            scheme={scheme}
+          />
+          <BugReportSheet
+            open={open === 'bug'}
+            onOpenChange={close}
+            source="profile"
+            screenRoute="/(athlete)/profile"
+            sport={sport}
+            scheme={scheme}
+          />
+          <FeatureRequestSheet
+            open={open === 'feature'}
+            onOpenChange={close}
+            screenRoute="/(athlete)/profile"
+            sport={sport}
+            scheme={scheme}
+          />
+        </>
       }
     />
   )
@@ -655,6 +704,61 @@ export const MaxSheetOpen: Story = {
   },
 }
 
+function feedbackSheetStory(
+  initial: ProfileFeedback,
+  name: string,
+  dialogName: string,
+  frameTestID: string,
+  submitTestID: string,
+): Story {
+  return {
+    name,
+    render: () => <ProfileFeedbackView initial={initial} />,
+    play: async ({ canvasElement, globals }) => {
+      const { sport, scheme } = resolveGlobals(globals)
+      const theme = sportTheme(sport, scheme)
+      const page = within(canvasElement.ownerDocument.body)
+
+      await waitFor(() => expect(page.getByRole('dialog', { name: dialogName })).toBeVisible(), {
+        timeout: 3000,
+      })
+      const dialog = page.getByRole('dialog', { name: dialogName })
+      assertNoForbiddenCopy(canvasElement.ownerDocument.body)
+      assertNoPlay(canvasElement.ownerDocument.body)
+      assertGround(page.getByTestId(frameTestID), theme.instrumentBackground.hex)
+      // Close is text in the words; the send button is the one filled button
+      expect(window.getComputedStyle(page.getByRole('button', { name: 'Close' })).backgroundColor).toBe(
+        'rgba(0, 0, 0, 0)'
+      )
+      assertNeutralPrimaryCta(page.getByTestId(submitTestID), sport, scheme)
+      assertAtMostOneFilledButton(dialog, sport, scheme)
+      expect(dialog.innerHTML).not.toMatch(/F59E0B|245, 158, 11/i)
+    },
+  }
+}
+
+export const FeedbackRateSheet = feedbackSheetStory(
+  'rate',
+  'Feedback: Rate AsraFit sheet',
+  'Rate AsraFit',
+  'rating-feedback-sheet-sheet-frame',
+  'rating-submit-button',
+)
+export const FeedbackBugSheet = feedbackSheetStory(
+  'bug',
+  'Feedback: Report a bug sheet',
+  'Report a bug',
+  'bug-report-sheet-sheet-frame',
+  'bug-submit-button',
+)
+export const FeedbackFeatureSheet = feedbackSheetStory(
+  'feature',
+  'Feedback: Request a feature sheet',
+  'Request a feature',
+  'feature-request-sheet-sheet-frame',
+  'feature-submit-button',
+)
+
 export const TrainingScience: Story = {
   parameters: figmaDesign('46:3631'),
   render: () => <TrainingScienceView />,
@@ -753,13 +857,18 @@ export const Settings: Story = {
     assertNoPlay(canvasElement)
     assertGround(canvas.getByTestId('settings'), theme.instrumentBackground.hex)
 
-    for (const label of ['Privacy', 'Use with Claude', 'Support & legal', 'Account']) {
+    for (const label of ['Privacy', 'Connect your AI assistant', 'Support & legal', 'Account']) {
       await expect(canvas.getByText(label)).toBeVisible()
     }
     await expect(canvas.getByTestId('settings-address')).toHaveTextContent(
       'https://example.convex.site/mcp'
     )
-    await expect(canvas.getByTestId('settings-analytics-value')).toHaveTextContent('On')
+    // Analytics is a real switch named by its row label, with no On/Off text
+    const analytics = canvas.getByRole('switch', { name: 'Share anonymous usage analytics' })
+    await expect(analytics).toHaveAttribute('aria-checked', 'true')
+    expect(canvas.queryByTestId('settings-analytics-value')).toBeNull()
+    await expect(canvas.getByTestId('settings-copy-prompt')).toHaveTextContent('Copy setup prompt')
+    expect(canvasElement.textContent ?? '').not.toMatch(/claude\.ai|Claude desktop/)
     // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
     expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe(
       'left'

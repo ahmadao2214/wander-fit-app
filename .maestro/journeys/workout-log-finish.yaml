@@ -75,6 +75,33 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: execute-set-2-done
 
+# Set 2 is the set in hand: its row's sheet logs it as entered (one rep
+# fewer), so a set typed in is never left "Not logged"
+- tapOn:
+    id: "execute-set-2-edit|Set 2, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- tapOn:
+    id: "execute-set-edit-reps-decrement|Fewer reps"
+- tapOn:
+    id: "execute-set-edit-primary|Log Set"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- assertVisible:
+    id: execute-set-2-done
+
+# "+ Add set": one extra set on this lift, at the last set's reps and load.
+# The loop below logs it like any other, so the summary still reads every
+# planned set logged (an added set counts once it is logged).
+- tapOn:
+    id: "execute-add-set|Add set .*"
+- assertVisible: "Log Set"
+- takeScreenshot: 03b-set-added
+
 # The filled button walks the rest of the workout: Log Set while a set is
 # left, Next Exercise between lifts, Finish Workout on the last one. It is
 # pinned under the scroll, so it is always in the viewport.

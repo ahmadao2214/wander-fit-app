@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
 # Profile leads with the athlete's name and program position, and offers max
-# entry. Profile → App settings shows the chat connector address and the steps
-# to add it in Claude, then Back returns to Profile.
+# entry. Profile → App settings shows the AI assistant connector: its address,
+# a setup prompt to copy for any MCP-capable assistant, and the steps to add it
+# by hand. Back returns to Profile.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -56,6 +57,9 @@ url: ${VERIFY_URL}
 # The address comes from this build's Convex deployment.
 - assertVisible:
     id: settings-address
+- assertVisible: "Connect your AI assistant"
+- assertVisible:
+    id: "settings-copy-prompt|Copy setup prompt"
 - assertVisible: ".*add a custom connector.*"
 - takeScreenshot: 02-app-settings
 # The last step sits below the 625px viewport, inside the ScrollView

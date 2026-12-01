@@ -15,7 +15,6 @@ import {
   Caption,
   Divider,
   Overline,
-  Scorebug,
   SectionTitle,
   Supporting,
   SystemThemeProvider,
@@ -24,14 +23,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import {
-  DoneWord,
-  ListCard,
-  MIN_TOUCH,
-  ProgressSegments,
-  TrainingScreen,
-  ROW_PRESS,
-} from './TrainingParts'
+import { DoneWord, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
@@ -68,7 +60,6 @@ export interface TodayScreenProps {
   onOpenWorkout?: () => void
   /** The warm-up row on the card: opens the warm-up sheet. */
   onOpenWarmup?: () => void
-  onOpenProgram?: () => void
   onOpenUpNext?: () => void
   onOpenCheckIn?: () => void
   /** No program yet: start the setup. */
@@ -78,44 +69,42 @@ export interface TodayScreenProps {
 }
 
 /**
- * Header shared by Today and Today paused: the date and the scorebug. No
- * screen title; the tab bar already says Today.
+ * Header shared by Today and Today paused: one row, the date on the left and
+ * the plan week on the right, both Overline (the week tabular). It reads as
+ * one heading, "Wednesday, Nov 25, week 4". With no program yet the week is
+ * absent and the date stays where it is. No screen title; the tab bar
+ * already says Today, and the tab bar opens Program.
  */
 export function TodayHeader({
-  sport,
-  scheme,
   dateLabel,
   scorebug,
-  onOpenProgram,
   testID,
 }: {
-  sport: Sport | string
-  scheme: Scheme
   dateLabel: string
   scorebug: ScorebugData | null
-  onOpenProgram?: () => void
   testID: string
 }) {
+  const week = scorebug ? `Week ${scorebug.week}` : null
   return (
     // One id on both Today screens: the Maestro flows wait for it, paused or not.
-    <YStack gap="$3" testID="today-heading">
-      <YStack gap="$0.5">
-        <Overline testID={`${testID}-date`}>{dateLabel}</Overline>
-      </YStack>
-      {scorebug ? (
-        <Scorebug
-          sport={sport}
-          scheme={scheme}
-          week={scorebug.week}
-          phase={scorebug.phase}
-          phaseStep={scorebug.phaseStep}
-          phaseOf={scorebug.phaseOf}
-          surface="instrument"
-          onPress={onOpenProgram}
-          testID={`${testID}-scorebug`}
-        />
+    <XStack
+      testID="today-heading"
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={week ? `${dateLabel}, ${week.toLowerCase()}` : dateLabel}
+      items="center"
+      justify="space-between"
+      gap="$3"
+    >
+      <Overline testID={`${testID}-date`} shrink={1}>
+        {dateLabel}
+      </Overline>
+      {week ? (
+        <Overline numeric testID={`${testID}-week`} shrink={0}>
+          {week}
+        </Overline>
       ) : null}
-    </YStack>
+    </XStack>
   )
 }
 
@@ -149,47 +138,42 @@ function WorkoutCard({
   return (
     <ListCard testID={`${testID}-workout-card`}>
       <YStack p="$4" gap="$3">
-        <Pressable
-          onPress={starting ? undefined : onOpenWorkout}
-          testID={`${testID}-open-workout`}
-          accessibilityRole="button"
-          accessibilityLabel={`${workout.name}, ${workout.weekLabel}${workout.done ? ', Done' : ''}. Open workout.`}
-          style={{ ...ROW_PRESS, minHeight: MIN_TOUCH }}
-        >
-          <XStack items="center" justify="space-between" gap="$3" pointerEvents="none">
-            <YStack flex={1} gap="$0.5">
-              <SectionTitle testID={`${testID}-workout-name`}>{workout.name}</SectionTitle>
-              <Supporting numeric>{workout.weekLabel}</Supporting>
-            </YStack>
-            {workout.done ? <DoneWord testID={`${testID}-workout-done`} /> : null}
-            <YStack aria-hidden>
-              <ChevronRight size={20} color={roles.words} />
+        {/* The name and its numbers read as one group; the action keeps its own space. */}
+        <YStack gap="$1">
+          <Pressable
+            onPress={starting ? undefined : onOpenWorkout}
+            testID={`${testID}-open-workout`}
+            accessibilityRole="button"
+            accessibilityLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
+            style={{ ...ROW_PRESS, minHeight: MIN_TOUCH, justifyContent: 'center' }}
+          >
+            <XStack items="center" justify="space-between" gap="$3" pointerEvents="none">
+              <YStack flex={1}>
+                <SectionTitle testID={`${testID}-workout-name`}>{workout.name}</SectionTitle>
+              </YStack>
+              {workout.done ? <DoneWord testID={`${testID}-workout-done`} /> : null}
+              <YStack aria-hidden>
+                <ChevronRight size={20} color={roles.words} />
+              </YStack>
+            </XStack>
+          </Pressable>
+          <XStack gap="$6" testID={`${testID}-workout-stats`}>
+            {workout.minutes !== null ? (
+              <YStack>
+                <Title numeric testID={`${testID}-minutes`}>
+                  {String(workout.minutes)}
+                </Title>
+                <Supporting>min</Supporting>
+              </YStack>
+            ) : null}
+            <YStack>
+              <Title numeric testID={`${testID}-exercises`}>
+                {String(workout.exerciseCount)}
+              </Title>
+              <Supporting>{workout.exerciseCount === 1 ? 'exercise' : 'exercises'}</Supporting>
             </YStack>
           </XStack>
-        </Pressable>
-
-        <ProgressSegments
-          total={workout.segments.total}
-          filled={workout.segments.filled}
-          current={workout.segments.current}
-        />
-
-        <XStack gap="$6" testID={`${testID}-workout-stats`}>
-          {workout.minutes !== null ? (
-            <YStack>
-              <Title numeric testID={`${testID}-minutes`}>
-                {String(workout.minutes)}
-              </Title>
-              <Supporting>min</Supporting>
-            </YStack>
-          ) : null}
-          <YStack>
-            <Title numeric testID={`${testID}-exercises`}>
-              {String(workout.exerciseCount)}
-            </Title>
-            <Supporting>{workout.exerciseCount === 1 ? 'exercise' : 'exercises'}</Supporting>
-          </YStack>
-        </XStack>
+        </YStack>
 
         {workout.warmup && onOpenWarmup ? (
           <>
@@ -268,7 +252,6 @@ function TodayInner({
   onStartWorkout,
   onOpenWorkout,
   onOpenWarmup,
-  onOpenProgram,
   onOpenUpNext,
   onOpenCheckIn,
   onGetStarted,
@@ -291,14 +274,7 @@ function TodayInner({
       hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
     >
-      <TodayHeader
-        sport={sport}
-        scheme={scheme}
-        dateLabel={dateLabel}
-        scorebug={scorebug}
-        onOpenProgram={onOpenProgram}
-        testID={testID}
-      />
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
       {!scorebug ? (
         <ListCard testID={`${testID}-setup`}>

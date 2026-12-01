@@ -253,6 +253,24 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [queue.order, templateExercises, setLog.completions]
   )
 
+  /**
+   * Leaving a lift (Next, a swipe, a jump from the drawer) drops the sets the
+   * athlete added to the others and didn't log, so an added set never leaves
+   * a lift Partial. The lift in hand keeps its added set.
+   */
+  const { dropExtras } = setLog
+  const currentSlot = completionSlotAt(queue.order, templateExercises, queue.position)
+  useEffect(() => {
+    if (isInitialized) dropExtras(currentSlot)
+  }, [isInitialized, currentSlot, dropExtras])
+
+  /** "+ Add set": one more open set on the exercise in hand. */
+  const { addSet: appendSetTo } = setLog
+  const addSet = useCallback(
+    (set: SetData) => appendSetTo(currentSlot, set),
+    [appendSetTo, currentSlot]
+  )
+
   /** Write one set of the exercise in hand. */
   const { logSet } = setLog
   const updateSet = useCallback(
@@ -396,6 +414,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     previousSets,
     totals: sessionTotals(setLog.completions),
     updateSet,
+    addSet,
     next,
     complete,
     pauseAndExit,

@@ -166,8 +166,9 @@ describe('Today route', () => {
       expect(getByTestId('today-heading')).toBeTruthy()
       expect(getByTestId('today-workout-card')).toBeTruthy()
       expect(getByTestId('today-workout-name')).toHaveTextContent('Upper Push/Pull')
-      // The athlete's scheduled week inside the phase, not the template's lookup week.
-      expect(getByText('Week 2 of 2')).toBeTruthy()
+      // The plan week is on the date row; the card has no week line and no week bars.
+      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
+      expect(queryByText('Week 2 of 2')).toBeNull()
       expect(getByTestId('today-minutes')).toHaveTextContent('35')
       expect(getByTestId('today-exercises')).toHaveTextContent('2')
       // Option C: the card lists no lifts; they are one tap away on the title row
@@ -187,7 +188,7 @@ describe('Today route', () => {
     try {
       const { getByRole } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
       fireEvent.press(
-        getByRole('button', { name: /^Upper Push\/Pull, Week 2 of 2\. Open workout\.$/ })
+        getByRole('button', { name: /^Upper Push\/Pull\. Open workout\.$/ })
       )
       expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
       fireEvent.press(getByRole('button', { name: /Up next: Monday 16/ }))
@@ -436,13 +437,12 @@ describe('Today route', () => {
     })
 
     it.each(SPORT_SCHEMES)(
-      'paints the %s instrument: ground, words, neutral button, marker week',
+      'paints the %s instrument: ground, words and the neutral button',
       (scheme) => {
         mockScheme = scheme
         const colors = sportPaint(scheme)
         const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
         expect(paint(getByTestId('today')).backgroundColor).toBe(colors.ground)
-        expect(paint(getByTestId('today-scorebug-week-value')).color).toBe(colors.marker)
         expect(paint(getByTestId('today-primary')).backgroundColor).toBe(colors.button)
       }
     )
@@ -456,16 +456,19 @@ describe('Today route', () => {
       expect(painted.filter((c) => [...fills, '#2563EB'].includes(c.toUpperCase()))).toEqual([])
     })
 
-    it('reads the plan week and the phase as words, with no season slot', () => {
-      const { getByTestId, queryByText } = render(<AthleteDashboard />, {
+    it('reads the plan week on the date row, with no scorebug, no phase and no season slot', () => {
+      const { getByTestId, queryByTestId, queryByText } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
-      const bug = within(getByTestId('today-scorebug-surface'))
+      const heading = getByTestId('today-heading')
       // Phase week 2 of GPP, two weeks a phase: plan week 2
-      expect(bug.getByTestId('today-scorebug-week-value')).toHaveTextContent('2')
-      expect(bug.getByText('Build 1/3')).toBeTruthy()
-      expect(bug.queryByText('Open')).toBeNull()
-      expect(bug.queryByText('SEASON')).toBeNull()
+      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
+      expect(heading.props.accessibilityRole).toBe('header')
+      expect(heading.props.accessibilityLabel).toMatch(/^\w+day, \w{3} \d+, week 2$/)
+      expect(queryByTestId('today-scorebug')).toBeNull()
+      // The phase lives on Program's slider
+      expect(queryByText(/Build \d|Train \d|Sharpen \d|PHASE/)).toBeNull()
+      expect(queryByText('SEASON')).toBeNull()
       expect(queryByText(/GPP|SPP|SSP|SCORE/)).toBeNull()
     })
 
@@ -474,18 +477,22 @@ describe('Today route', () => {
       try {
         programState.seasonStartsAt = new Date(2026, 11, 26, 9, 0, 0).getTime()
         const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-        const bug = within(getByTestId('today-scorebug-surface'))
-        expect(bug.queryByText('6 wks')).toBeNull()
-        expect(bug.queryByText('1ST GAME')).toBeNull()
+        const heading = within(getByTestId('today-heading'))
+        expect(heading.queryByText('6 wks')).toBeNull()
+        expect(heading.queryByText('1ST GAME')).toBeNull()
       } finally {
         jest.useRealTimers()
       }
     })
 
-    it('opens Program from the scorebug, which reads week and phase only', () => {
-      const { getByRole } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      fireEvent.press(getByRole('button', { name: 'Week 2, Build 1 of 3. Open Program.' }))
-      expect(mockPush).toHaveBeenCalledWith('/(athlete)/program')
+    it('opens Program from the tab bar; the week on the date row is not a button', () => {
+      const { getByTestId, queryByRole } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(queryByRole('button', { name: /Open Program/ })).toBeNull()
+      expect(getByTestId('today-week').props.onPress).toBeUndefined()
+      fireEvent.press(getByTestId('tab-program'))
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
     })
   })
 

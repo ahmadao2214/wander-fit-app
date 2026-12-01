@@ -74,14 +74,14 @@ describe('SettingsScreen', () => {
     mockUpdatePreferences.mockResolvedValue({})
   })
 
-  it('renders App settings with Privacy and Use with Claude sections, and routes back explicitly to Profile (S9)', () => {
+  it('renders App settings with Privacy and Connect your AI assistant sections, and routes back explicitly to Profile (S9)', () => {
     const { getByText, getByTestId, getByLabelText } = render(<SettingsScreen />, {
       wrapper: AllTheProviders,
     })
 
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
     expect(getByText('Privacy')).toBeTruthy()
-    expect(getByText('Use with Claude')).toBeTruthy()
+    expect(getByText('Connect your AI assistant')).toBeTruthy()
     expect(getByText('Share anonymous usage analytics')).toBeTruthy()
     expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
       /Never includes your name/
@@ -91,13 +91,14 @@ describe('SettingsScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
   })
 
-  it('analytics is a switch row in the words colour, with no chevron', () => {
+  it('analytics is a real switch named by its row label, with no chevron and no On/Off text', () => {
     const { getByTestId, queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
     const row = getByTestId('settings-analytics')
     expect(row.props.accessibilityRole).toBe('switch')
     expect(row.props.accessibilityState).toMatchObject({ checked: true })
     expect(row.props.accessibilityLabel).toBe('Share anonymous usage analytics')
-    expect(getByTestId('settings-analytics-value').props.children).toBe('On')
+    expect(getByTestId('settings-analytics-switch', { hidden: true })).toBeTruthy()
+    expect(queryByTestId('settings-analytics-value')).toBeNull()
     expect(queryByTestId('settings-analytics-trail')).toBeNull()
   })
 
@@ -129,7 +130,7 @@ describe('SettingsScreen', () => {
     expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
       /send usage data from this account/
     )
-    expect(getByTestId('settings-analytics-value').props.children).toBe('Off')
+    expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({ checked: false })
   })
 
   it('shows the adult web replay opt-in only for 18+ athletes on web with the env flag on', async () => {

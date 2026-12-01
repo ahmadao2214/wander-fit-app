@@ -29,19 +29,9 @@ export interface ScorebugData {
   readonly phaseOf: number
 }
 
-/** Thin segments for the weeks of the phase. Decorative; the words carry the count. */
-export interface SegmentsData {
-  readonly total: number
-  readonly filled: number
-  readonly current?: number
-}
-
-/** Today's workout card. */
+/** Today's workout card. The week is on the date row, not the card. */
 export interface TodayWorkoutData {
   readonly name: string
-  /** "Week 4 of 4": the week inside the phase. */
-  readonly weekLabel: string
-  readonly segments: SegmentsData
   readonly minutes: number | null
   readonly exerciseCount: number
   /** Already logged today. The one button then opens the workout. */
@@ -173,6 +163,8 @@ export interface SeasonWeekCard {
   readonly locked: boolean
   /** "Unlocks after your Train check-in.", when locked. */
   readonly lockNote: string | null
+  /** Why it is locked, for the lock's tip: one plain sentence, when locked. */
+  readonly lockWhy: string | null
   readonly sessions: readonly SeasonSession[]
   /** The slider's spoken value: "Week 7, Sharpen, locked". */
   readonly spoken: string
@@ -524,13 +516,9 @@ export function todayWorkoutFrom(
   session: { status: string } | null | undefined,
   calendar?: CalendarDataInput | null
 ): TodayWorkoutData {
-  const weeksPerPhase = weeksPerPhaseOf(state)
-  const week = Math.min(Math.max(1, state.week), weeksPerPhase)
   const minutes = workout.estimatedDurationMinutes ?? null
   return {
     name: workout.name,
-    weekLabel: `Week ${week} of ${weeksPerPhase}`,
-    segments: { total: weeksPerPhase, filled: week - 1, current: week - 1 },
     minutes: minutes && minutes > 0 ? minutes : null,
     exerciseCount: countMainExercises(workout.exercises),
     done: todayWorkoutDone(workout, state, session, calendar),
@@ -673,6 +661,17 @@ export function phaseUnlockNote(phase: Phase | string): string {
 }
 
 /**
+ * Why a phase is locked, said once in plain words for the lock's tip:
+ * "Each phase builds on the one before, so Sharpen opens once you finish
+ * your Train check-in."
+ */
+export function phaseUnlockWhy(phase: Phase | string): string {
+  const step = phaseStep(phase)
+  const before = PHASES[Math.max(0, step - 2)]
+  return `Each phase builds on the one before, so ${phaseWord(phase)} opens once you finish your ${phaseWord(before)} check-in.`
+}
+
+/**
  * Every week of the plan, Build to Sharpen, for Program's season slider and
  * its week card. A week's sessions are its program slots wherever the
  * calendar put them (a moved session stays in its plan week). Its dates run
@@ -809,6 +808,7 @@ export function seasonWeekCard(season: SeasonData, week: number): SeasonWeekCard
     status: row?.status ?? 'upcoming',
     locked,
     lockNote: locked ? phase.lockNote : null,
+    lockWhy: locked ? phaseUnlockWhy(phase.phase) : null,
     sessions: row?.sessions ?? [],
     spoken: `Week ${n}, ${phase.word}${locked ? ', locked' : ''}${calledThisWeek ? ', this week' : ''}`,
   }

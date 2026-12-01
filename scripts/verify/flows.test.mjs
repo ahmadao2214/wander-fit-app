@@ -443,6 +443,38 @@ describe('native reorder flow', () => {
   })
 })
 
+describe('native queue reorder flow', () => {
+  const flowText = fs.readFileSync(
+    path.join(root, '.maestro/native/workout-queue-reorder.yaml'),
+    'utf8'
+  )
+
+  it('only uses testIDs that exist in the screens it drives', () => {
+    const sources = readNativeWorkoutSources()
+    const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
+    expect(missing).toEqual([])
+  })
+
+  it('checks both moved lifts in the drawer, then that Execute agrees, then the drawer again', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const at = (predicate) => steps.findIndex(predicate)
+    const second = at((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')
+    const close = at((s) => s.tapOn === 'Close exercises')
+    const next = at((s) => s.assertVisible?.id === 'execute-next')
+    const reopen = at((s) => s.tapOn?.id === 'execute-queue-tab')
+    expect([second >= 0, close > second, next > close, reopen > next]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(steps.slice(reopen).some((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')).toBe(
+      true
+    )
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')

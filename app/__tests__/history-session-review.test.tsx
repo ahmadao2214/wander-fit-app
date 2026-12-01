@@ -127,7 +127,7 @@ describe('A History session review', () => {
     expect(mockQueryArgs.getWorkoutWithScaling).toEqual({ templateId: 'template_1' })
   })
 
-  it("shows that session's date, minutes and logged lifts, and previews the workout without the warm-up", () => {
+  it("shows that session's date, minutes and logged lifts, each beside its plan, without the warm-up", () => {
     const { getByTestId, getByText, queryByText } = render(<SessionReviewRoute />, {
       wrapper: AllTheProviders,
     })
@@ -136,8 +136,12 @@ describe('A History session review', () => {
     expect(getByText('41 min · 6 sets logged')).toBeTruthy()
     expect(getByText('Goblet Squat')).toBeTruthy()
     expect(getByText('Romanian Deadlift')).toBeTruthy()
-    fireEvent.press(getByText('Preview'))
-    expect(getByTestId('workout-review-preview')).toBeTruthy()
+    // One list: no Review | Preview tabs, the plan sits on each row
+    expect(queryByText('Preview')).toBeNull()
+    expect(getByTestId('workout-review-lift-goblet_squat-0-plan')).toHaveTextContent('Plan 3 × 10')
+    expect(getByTestId('workout-review-lift-romanian_deadlift-1-plan')).toHaveTextContent(
+      'Plan 3 × 10'
+    )
     expect(queryByText('Hip Circles')).toBeNull()
   })
 
@@ -166,8 +170,8 @@ describe('A History session review', () => {
     const { getByTestId, getByText, queryByText } = render(<SessionReviewRoute />, {
       wrapper: AllTheProviders,
     })
-    expect(getByText('2/2 sets')).toBeTruthy()
     expect(getByTestId('workout-review-lift-goblet_squat-0-status')).toHaveTextContent('Done')
+    expect(queryByText(/ of \d+ sets/)).toBeNull()
     expect(queryByText('Partial')).toBeNull()
   })
 
@@ -195,7 +199,7 @@ describe('A History session review', () => {
     expect(getByTestId('workout-review-lift-goblet_squat-0-status')).toHaveTextContent('Done')
   })
 
-  it('opens the log without a preview when the workout was removed', () => {
+  it('opens the log with no plan lines when the workout was removed', () => {
     mockReview = { ...REVIEW, hasTemplate: false }
     mockTemplate = undefined
     const { getByText, queryByTestId, queryByText } = render(<SessionReviewRoute />, {
@@ -208,6 +212,9 @@ describe('A History session review', () => {
     expect(getByText('Romanian Deadlift')).toBeTruthy()
     expect(queryByTestId('workout-review-tabs')).toBeNull()
     expect(queryByText('Preview')).toBeNull()
+    // No workout, no plan line
+    expect(queryByTestId('workout-review-lift-goblet_squat-0-plan')).toBeNull()
+    expect(queryByText(/^Plan /)).toBeNull()
   })
 
   it('goes back to History, on screen and with Android Back', () => {
