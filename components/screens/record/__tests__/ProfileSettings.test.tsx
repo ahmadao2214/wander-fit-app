@@ -47,6 +47,34 @@ function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
 }
 
 describe('ProfileScreen', () => {
+  it('clips a long email in the middle on one line, and shows it in full on a tap', () => {
+    const email = 'alexandra.montgomery-okonkwo@example.com'
+    const rendered = render(
+      <ProfileScreen sport="soccer" scheme="chalkboard" profile={{ name: 'Alexandra', email, category: 'Power' }} />,
+      { wrapper: AllTheProviders },
+    )
+    const value = rendered.getByTestId('profile-email-value')
+    // One line, clipped in the middle so the start and the domain both stay
+    expect(value.props.numberOfLines).toBe(1)
+    expect(value.props.ellipsizeMode).toBe('middle')
+    expect(value.props.children).toBe(email)
+    const row = rendered.getByTestId('profile-email')
+    // The screen reader hears all of it either way; no chevron, since the row opens nothing
+    expect(row.props.accessibilityLabel).toBe(`Email, ${email}`)
+    expect(rendered.queryByTestId('profile-email-trail')).toBeNull()
+    fireEvent.press(row)
+    expect(rendered.getByTestId('profile-email-supporting').props.children).toBe(email)
+    expect(rendered.queryByTestId('profile-email-value')).toBeNull()
+    fireEvent.press(rendered.getByTestId('profile-email'))
+    expect(rendered.getByTestId('profile-email-value')).toBeTruthy()
+  })
+
+  it('centres a row icon on the row, like the chevron at its other end', () => {
+    const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" />, { wrapper: AllTheProviders })
+    const icon = rendered.getByTestId('profile-training-science-icon', { hidden: true })
+    expect(flatStyle(icon.parent as never).alignItems ?? flatStyle((icon.parent as any).parent).alignItems).toBe('center')
+  })
+
   it.each(SCHEMES)('shows the name, max tiles, training info, learn, feedback, and Sign out as text on %s', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const onEditMax = jest.fn()
@@ -76,7 +104,9 @@ describe('ProfileScreen', () => {
     expect(rendered.getByTestId('profile-category-value').props.children).toBe('Power')
     expect(rendered.getByTestId('profile-training-days-value').props.children).toBe('3 a week')
     expect(rendered.getByTestId('profile-experience-value').props.children).toBe('1–2 years')
-    expect(rendered.getByTestId('profile-email-supporting').props.children).toBe('jordan.lee@example.com')
+    // A short address sits on one line like the other facts, and isn't a button
+    expect(rendered.getByTestId('profile-email-value').props.children).toBe('jordan.lee@example.com')
+    expect(rendered.queryByTestId('profile-email-supporting')).toBeNull()
 
     expect(rendered.getByText('Back squat')).toBeTruthy()
     const squatValue = rendered.getByTestId('profile-max-back_squat-value')

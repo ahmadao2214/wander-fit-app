@@ -140,7 +140,7 @@ describe('Profile', () => {
     expect(getByTestId('profile-phase')).toHaveTextContent('Build')
     expect(getByTestId('profile-week')).toHaveTextContent('Week 4')
     expect(getByTestId('profile-category-value')).toHaveTextContent('Power')
-    expect(getByTestId('profile-email-supporting')).toHaveTextContent('athlete@example.com')
+    expect(getByTestId('profile-email-value')).toHaveTextContent('athlete@example.com')
     expect(queryByText(/GPP|Preparedness/)).toBeNull()
   })
 

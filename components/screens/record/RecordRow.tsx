@@ -33,6 +33,14 @@ export interface RecordRowProps {
   strongValue?: boolean
   /** Leading icon: it names the row at a glance, on rows that open something and on fact rows alike. */
   icon?: RowIcon
+  /**
+   * Keep the value on one line and clip its middle with an ellipsis, so both
+   * ends stay readable (an email keeps its start and its domain). Only for a
+   * value the athlete can still read in full some other way.
+   */
+  clipValue?: boolean
+  /** A pressable row that opens nothing: no chevron. */
+  hideTrail?: boolean
   /** A web page: the trailing mark is an external link, and VoiceOver says so. */
   external?: boolean
   onPress?: () => void
@@ -76,6 +84,8 @@ export function RecordRow({
   numericValue = false,
   strongValue = false,
   icon: Icon,
+  clipValue = false,
+  hideTrail = false,
   external = false,
   onPress,
   expanded,
@@ -106,8 +116,12 @@ export function RecordRow({
       py="$2.5"
       pointerEvents={onPress ? 'none' : 'auto'}
     >
-      {/* The icon sits on the label's line, not the middle of a two-line block. */}
-      <XStack flex={1} shrink={1} items="flex-start" gap="$3">
+      {/*
+        The icon is centred on the row, like the chevron at the other end. On a
+        two-line row an icon riding the first line looked too high beside it.
+        A clipped value takes the room, so the label keeps its own width.
+      */}
+      <XStack flex={clipValue ? undefined : 1} shrink={clipValue ? 0 : 1} items="center" gap="$3">
         {Icon ? (
           <YStack
             testID={`${testID}-icon`}
@@ -123,7 +137,7 @@ export function RecordRow({
             <Icon size={RECORD_ROW_ICON_SIZE} color={roles.words} />
           </YStack>
         ) : null}
-        <YStack flex={1} shrink={1} gap="$0.5">
+        <YStack flex={clipValue ? undefined : 1} shrink={clipValue ? 0 : 1} gap="$0.5">
           {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
           <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
             {label}
@@ -142,7 +156,9 @@ export function RecordRow({
           fontWeight={strongValue ? '600' : '400'}
           opacity={strongValue ? 1 : MUTED_OPACITY}
           text="right"
-          shrink={0}
+          {...(clipValue
+            ? { flex: 1, shrink: 1, minW: 0, numberOfLines: 1, ellipsizeMode: 'middle' as const }
+            : { shrink: 0 })}
         >
           {value}
         </Body>
@@ -151,7 +167,7 @@ export function RecordRow({
         // The row dims itself when disabled, so the mark doesn't dim twice
         <SwitchMark checked={Boolean(checked)} testID={`${testID}-switch`} />
       ) : null}
-      {onPress && !isSwitch ? (
+      {onPress && !isSwitch && !hideTrail ? (
         <YStack
           testID={`${testID}-trail`}
           opacity={MUTED_OPACITY}
