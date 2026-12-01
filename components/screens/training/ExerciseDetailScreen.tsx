@@ -20,6 +20,12 @@ export interface ExerciseDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: ExerciseDetailData
+  /**
+   * The prescription card. Default true (Workout detail). Off when opened from
+   * Execute's arrow: the set rows carry the reps and load, so it leads with
+   * the cues.
+   */
+  showPrescription?: boolean
   /** The start request is in flight. */
   starting?: boolean
   onBack?: () => void
@@ -28,19 +34,36 @@ export interface ExerciseDetailScreenProps {
   testID?: string
 }
 
-/** The prescription and the coaching cues: shared by Exercise detail and the lift sheet. */
-export function ExerciseDetailCards({ data, testID }: { data: ExerciseDetailData; testID: string }) {
+/**
+ * The prescription and the coaching cues: shared by Exercise detail and the
+ * lift sheet. `showPrescription={false}` leaves the prescription out.
+ */
+export function ExerciseDetailCards({
+  data,
+  showPrescription = true,
+  testID,
+}: {
+  data: ExerciseDetailData
+  showPrescription?: boolean
+  testID: string
+}) {
   return (
     <>
-      <ListCard testID={`${testID}-prescription`}>
-        <YStack p="$4" gap="$1">
-          <Overline>Prescription</Overline>
-          <Title numeric testID={`${testID}-prescription-value`} accessibilityLabel={data.prescriptionLabel}>
-            {data.prescription}
-          </Title>
-          {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
-        </YStack>
-      </ListCard>
+      {showPrescription ? (
+        <ListCard testID={`${testID}-prescription`}>
+          <YStack p="$4" gap="$1">
+            <Overline>Prescription</Overline>
+            <Title
+              numeric
+              testID={`${testID}-prescription-value`}
+              accessibilityLabel={data.prescriptionLabel}
+            >
+              {data.prescription}
+            </Title>
+            {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
+          </YStack>
+        </ListCard>
+      ) : null}
 
       {data.cues.length > 0 ? (
         <ListCard testID={`${testID}-cues`}>
@@ -63,6 +86,7 @@ function ExerciseDetailInner({
   sport,
   scheme,
   data,
+  showPrescription = true,
   starting = false,
   onBack,
   onWatchDemo,
@@ -110,7 +134,7 @@ function ExerciseDetailInner({
         </ListCard>
       ) : null}
 
-      <ExerciseDetailCards data={data} testID={testID} />
+      <ExerciseDetailCards data={data} showPrescription={showPrescription} testID={testID} />
     </TrainingScreen>
   )
 }
