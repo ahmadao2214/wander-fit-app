@@ -531,7 +531,7 @@ describe('Workout screens with real-shaped data', () => {
   })
 
   it.each(SCHEMES)(
-    'offers "+ load" in the words colour on each set with no load, opening its sheet, on %s',
+    'offers one trailing "Add load" disclosure on the set in hand with no load (not repeated on upcoming rows), on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onEditSet = jest.fn()
@@ -543,16 +543,18 @@ describe('Workout screens with real-shaped data', () => {
           onEditSet={onEditSet}
         />
       )
-      // The set in hand and the later sets: reps, then "+ load" where the load goes
+      // The set in hand carries the single trailing "Add load" cue; later rows stay clean
       expect(rendered.getByTestId('execute-set-1-reps')).toHaveTextContent('8-10 reps')
-      for (const number of [1, 2, 3]) {
-        expect(rendered.getByTestId(`execute-set-${number}-add-load`)).toHaveTextContent('load')
+      expect(rendered.getByTestId('execute-set-1-add-load')).toHaveTextContent('Add load')
+      expect(rendered.queryByTestId('execute-set-1-load')).toBeNull()
+      for (const number of [2, 3]) {
+        expect(rendered.queryByTestId(`execute-set-${number}-add-load`)).toBeNull()
         expect(rendered.queryByTestId(`execute-set-${number}-load`)).toBeNull()
       }
-      expect(flatStyle(rendered.getByTestId('execute-set-1-add-load-label')).color).toBe(
+      expect(flatStyle(rendered.getByTestId('execute-set-1-add-load')).color).toBe(
         scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
       )
-      // One target per set: the row (with its "+ load") opens the set edit sheet
+      // One target per set: the row opens the set edit sheet
       const inHand = rendered.getByRole('button', {
         name: 'Set 1, 8-10 reps, no load, Current. Edit set.',
       })

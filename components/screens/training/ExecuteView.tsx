@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
-  Pencil,
   Plus,
 } from '@tamagui/lucide-icons'
 import { View as TView, XStack, YStack } from 'tamagui'
@@ -164,24 +163,11 @@ function HeightTween({ children }: { children: ReactNode }) {
   )
 }
 
-/** "+ load": a set with no load yet. It opens the set's sheet, as the row does. */
-function AddLoad({ large = false, testID }: { large?: boolean; testID: string }) {
-  const roles = useSystemRoles()
-  return (
-    <XStack items="center" gap="$1" testID={testID}>
-      <YStack aria-hidden>
-        <Plus size={large ? 18 : 14} strokeWidth={2.5} color={roles.words} />
-      </YStack>
-      <Body fontWeight="600" testID={`${testID}-label`}>
-        load
-      </Body>
-    </XStack>
-  )
-}
-
 /**
  * The set in hand: large, so its reps and load read at arm's length mid-set
- * ("6 reps · 135 lb", Title, tabular). The marker outline and arrow say current.
+ * ("6 reps · 135 lb", Title, tabular). One trailing disclosure cue on the
+ * right opens Set edit (quiet chevron when a load is set, "Add load ›" when
+ * no load is set yet — never a second icon doing the same job).
  */
 function HeroSetRow({
   set,
@@ -195,44 +181,48 @@ function HeroSetRow({
   const roles = useSystemRoles()
   const id = `${testID}-set-${set.number}`
   return (
-    <YStack px="$3" py="$2.5" gap="$1">
-      <XStack items="center" gap="$3">
-        <YStack aria-hidden width={18} items="center">
-          <ArrowRight size={18} color={roles.marker} />
-        </YStack>
-        <Body numeric flex={1} fontWeight="600">{`Set ${set.number}`}</Body>
-        {editable ? (
-          // The quiet cue that the set opens Set edit (reps, load, RPE)
-          <YStack aria-hidden shrink={0} opacity={0.72} testID={`${id}-edit-cue`}>
-            <Pencil size={16} color={roles.words} />
+    <XStack px="$3" py="$2.5" gap="$3" items="center">
+      <YStack flex={1} minW={0} gap="$1">
+        <XStack items="center" gap="$3">
+          <YStack aria-hidden width={18} items="center">
+            <ArrowRight size={18} color={roles.marker} />
           </YStack>
-        ) : null}
-      </XStack>
-      {/* "6 reps · 135 lb". A long load wraps whole, with its dot, under the reps. */}
-      <XStack pl={30} items="center" columnGap="$2" flexWrap="wrap" testID={`${id}-hero`}>
-        <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-reps`}>
-          {set.reps}
-        </Title>
-        {set.load ? (
-          <XStack items="center" gap="$2">
-            <Title aria-hidden maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}>
-              ·
-            </Title>
-            <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
-              {set.load}
-            </Title>
-          </XStack>
-        ) : (
-          <YStack pl="$1">
-            <AddLoad large testID={`${id}-add-load`} />
+          <Body numeric flex={1} fontWeight="600">{`Set ${set.number}`}</Body>
+        </XStack>
+        {/* "6 reps · 135 lb". A long load wraps whole, with its dot, under the reps. */}
+        <XStack pl={30} items="center" columnGap="$2" flexWrap="wrap" testID={`${id}-hero`}>
+          <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-reps`}>
+            {set.reps}
+          </Title>
+          {set.load ? (
+            <XStack items="center" gap="$2">
+              <Title aria-hidden maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}>
+                ·
+              </Title>
+              <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
+                {set.load}
+              </Title>
+            </XStack>
+          ) : null}
+        </XStack>
+      </YStack>
+      {editable ? (
+        <XStack shrink={0} items="center" gap="$1" testID={`${id}-edit-cue`}>
+          {!set.load ? (
+            <Supporting maxFontSizeMultiplier={MAX_FONT_SCALE.control} testID={`${id}-add-load`}>
+              Add load
+            </Supporting>
+          ) : null}
+          <YStack aria-hidden opacity={MUTED_OPACITY}>
+            <ChevronRight size={18} color={roles.words} />
           </YStack>
-        )}
-      </XStack>
-    </YStack>
+        </XStack>
+      ) : null}
+    </XStack>
   )
 }
 
-/** A set that isn't in hand: compact. A logged set reads Done; later sets are muted. */
+/** A set that isn't in hand: compact. Logged sets carry a check alone; later sets are muted. */
 function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) {
   const roles = useSystemRoles()
   const id = `${testID}-set-${set.number}`
@@ -268,8 +258,6 @@ function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) 
           <Body numeric testID={`${id}-load`}>
             {set.load}
           </Body>
-        ) : set.state === 'upcoming' ? (
-          <AddLoad testID={`${id}-add-load`} />
         ) : null}
       </XStack>
       {set.state === 'skipped' ? <Body shrink={0}>Skipped</Body> : null}
@@ -322,6 +310,7 @@ function SetTracker({
               <Pressable
                 testID={`${testID}-set-${set.number}-edit`}
                 onPress={() => onEditSet(set.number)}
+                accessible
                 accessibilityRole="button"
                 accessibilityLabel={`${label}. Edit set.`}
                 accessibilityHint={

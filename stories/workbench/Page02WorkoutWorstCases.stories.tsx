@@ -233,10 +233,10 @@ export const ExecuteNoWeight: Story = {
   render: () => <ExecuteNoWeightStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, [workout.LONGEST_NAME, '8-10 reps', 'load', 'Log Set'])
-    // No load yet: each set offers "+ load" where its load goes, the set in hand too
-    await expect(canvas.getByTestId('execute-set-1-add-load')).toHaveTextContent('load')
-    await expect(canvas.getByTestId('execute-set-2-add-load')).toBeTruthy()
+    assertCopy(canvasElement, [workout.LONGEST_NAME, '8-10 reps', 'Add load', 'Log Set'])
+    // No load yet: only the set in hand carries the single trailing "Add load" disclosure
+    await expect(canvas.getByTestId('execute-set-1-add-load')).toHaveTextContent('Add load')
+    expect(canvas.queryByTestId('execute-set-2-add-load')).toBeNull()
     expect(canvas.queryByTestId('execute-set-1-load')).toBeNull()
     await expect(
       canvas.getByRole('button', { name: 'Set 1, 8-10 reps, no load, Current. Edit set.' })
