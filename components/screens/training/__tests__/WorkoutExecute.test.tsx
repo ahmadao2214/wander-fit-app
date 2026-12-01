@@ -235,7 +235,10 @@ describe('ExecuteScreen', () => {
       expect(compact.fontSize).toBe(TYPE_SCALE.body.size)
       expect(compact.fontVariant).toEqual(['tabular-nums'])
       expect(rendered.getByTestId('execute-set-3-load')).toHaveTextContent('135 lb')
-      expect(rendered.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
+      expect(rendered.getByTestId('execute-set-1-done')).toBeTruthy()
+      // The check is the mark; the word is only in what VoiceOver reads
+      expect(rendered.getByTestId('execute-set-1-row')).not.toHaveTextContent(/Done/)
+      expect(rendered.getByLabelText(/^Set 1, .*, Done/)).toBeTruthy()
       expect(rendered.queryByRole('image')).toBeNull()
 
       // The current set is the chosen item: a marker stroke, no fill.
@@ -761,8 +764,8 @@ describe('Workout screens with real-shaped data', () => {
   it('reopens a paused session on the set that is left', () => {
     const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_PAUSED_SESSION} />)
     expect(rendered.getByTestId('execute-set-3').props.accessibilityLabel).toMatch(/, Current$/)
-    expect(rendered.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
-    expect(rendered.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
+    expect(rendered.getByTestId('execute-set-1-done')).toBeTruthy()
+    expect(rendered.getByTestId('execute-set-2-done')).toBeTruthy()
   })
 
   it('turns the filled button into Finish Workout on the last lift, and Next moves on', () => {
@@ -772,7 +775,7 @@ describe('Workout screens with real-shaped data', () => {
       <ExecuteScreen data={workout.EXECUTE_LAST_LIFT_DONE} onPrimary={onPrimary} onNext={onNext} />
     )
     expect(rendered.getAllByRole('button', { name: 'Finish Workout' })).toHaveLength(1)
-    expect(rendered.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
+    expect(rendered.getByTestId('execute-set-2-done')).toBeTruthy()
     fireEvent.press(rendered.getByTestId('execute-primary'))
     expect(onPrimary).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByLabelText('Next: Finish workout'))

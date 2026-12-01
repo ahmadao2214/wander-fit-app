@@ -410,7 +410,7 @@ function hasScreenTestId(sources, id) {
   if (sources.includes(`testID="${id}"`)) return true
   if (sources.includes(`testID = '${id}'`)) return true
   if (/^execute-set-\d+-done$/.test(id)) {
-    return sources.includes('testID={`${testID}-set-${set.number}-done`}')
+    return sources.includes('testID={isDone ? `${testID}-set-${set.number}-done` : undefined}')
   }
   for (const prefix of ['workout-detail-', 'execute-pause-', 'execute-']) {
     if (id.startsWith(prefix)) {

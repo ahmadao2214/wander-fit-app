@@ -106,7 +106,7 @@ describe('Finishing a workout', () => {
     expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
     expect(getByTestId('execute-next')).toHaveTextContent(/Finish workout/)
     fireEvent.press(getByTestId('execute-primary'))
-    expect(getByTestId('execute-set-1-done')).toHaveTextContent('Done')
+    expect(getByTestId('execute-set-1-done')).toBeTruthy()
     expect(getAllByRole('button', { name: 'Finish Workout' })).toHaveLength(1)
     // The last set of a lift starts no rest
     expect(mockComplete).not.toHaveBeenCalled()

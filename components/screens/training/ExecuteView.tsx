@@ -247,7 +247,15 @@ function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) 
       items="center"
       opacity={isDone ? 1 : MUTED_OPACITY}
     >
-      <YStack aria-hidden width={18} items="center">
+      {/* The check is the whole "done" mark; the row's label says it to VoiceOver
+          (the row or its button groups its children, so the glyph is never read
+          alone). Not aria-hidden: the flows find a logged set by this testID,
+          spelled out because scripts/verify/flows.test.mjs reads it from the source */}
+      <YStack
+        width={18}
+        items="center"
+        testID={isDone ? `${testID}-set-${set.number}-done` : undefined}
+      >
         <Glyph size={14} color={roles.words} />
       </YStack>
       <Body numeric width={56} shrink={0}>{`Set ${set.number}`}</Body>
@@ -264,12 +272,6 @@ function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) 
           <AddLoad testID={`${id}-add-load`} />
         ) : null}
       </XStack>
-      {isDone ? (
-        // Spelled out: scripts/verify/flows.test.mjs reads this testID from the source
-        <Body shrink={0} testID={`${testID}-set-${set.number}-done`}>
-          Done
-        </Body>
-      ) : null}
       {set.state === 'skipped' ? <Body shrink={0}>Skipped</Body> : null}
     </XStack>
   )

@@ -118,7 +118,7 @@ describe('+ Add set', () => {
     )
     expect(getByTestId('execute-primary')).toHaveTextContent('Log Set')
     fireEvent.press(getByTestId('execute-primary'))
-    expect(getByTestId('execute-set-3-done')).toHaveTextContent('Done')
+    expect(getByTestId('execute-set-3-done')).toBeTruthy()
     expect(getByTestId('execute-primary')).toHaveTextContent('Next Exercise')
 
     await act(async () => {
