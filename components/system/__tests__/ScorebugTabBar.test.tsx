@@ -3,8 +3,8 @@ import { Animated, StyleSheet } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { MUTED_ALPHA, sportTheme } from '../../../lib/sportTokens'
-import { Scorebug } from '../Scorebug'
+import { MUTED_ALPHA, phaseMarker, sportTheme } from '../../../lib/sportTokens'
+import { Scorebug, WIPE_FAST_MS, WIPE_MS } from '../Scorebug'
 import { selectionFeedback } from '../../../lib/haptics'
 import { SYSTEM_TABS, TAB_ACTIVATE, TabBar, resetTabActivation } from '../TabBar'
 
@@ -90,6 +90,83 @@ describe('Scorebug', () => {
     expect(summary.props.accessibilityLabel).toBe('Week 11.')
     expect(flatStyle(summary).minHeight).toBe(44)
     expect(queryByTestId('bug-summary-chevron', { includeHiddenElements: true })).toBeNull()
+  })
+})
+
+describe('Scorebug on Program (alive)', () => {
+  beforeEach(() => {
+    mockReducedMotion.value = false
+  })
+
+  it('colours the numeral with the phase marker, or the words at 0.72 when locked', () => {
+    const theme = sportTheme('soccer', 'whiteboard')
+    const { getByTestId, rerender } = render(
+      <Scorebug sport="soccer" scheme="whiteboard" week={2} phase="Build" testID="bug" />,
+      { wrapper: AllTheProviders }
+    )
+    expect(flatStyle(getByTestId('bug-week-value')).color).toBe(
+      phaseMarker('soccer', 'whiteboard', 'Build').hex
+    )
+    rerender(
+      <Scorebug sport="soccer" scheme="whiteboard" week={6} phase="Train" locked testID="bug" />
+    )
+    const locked = flatStyle(getByTestId('bug-week-value'))
+    expect(locked.color).toBe(theme.ink.hex)
+    expect(locked.opacity).toBe(MUTED_ALPHA)
+  })
+
+  it('wipes from the old number to the new one, and not under Reduce Motion or for a step', () => {
+    const props = {
+      sport: 'basketball',
+      scheme: 'chalkboard' as const,
+      phase: 'Build' as const,
+      testID: 'bug',
+    }
+    const { getByTestId, queryByTestId, rerender } = render(<Scorebug {...props} week={3} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+    rerender(<Scorebug {...props} week={4} />)
+    // The old number is still there, hidden from the reader, under the slash
+    const leaving = getByTestId('bug-week-value-leaving', { includeHiddenElements: true })
+    expect(leaving).toHaveTextContent('3')
+    expect(getByTestId('bug-week-value-slash', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByTestId('bug-week-value')).toHaveTextContent('4')
+
+    // A keyboard or reader step: no wipe
+    rerender(<Scorebug {...props} week={5} instant />)
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+
+    mockReducedMotion.value = true
+    rerender(<Scorebug {...props} week={6} />)
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+    expect(getByTestId('bug-week-value')).toHaveTextContent('6')
+  })
+
+  it('stays inside 300ms, and goes back to this week from a button with no chevron', () => {
+    expect(WIPE_MS).toBeLessThan(300)
+    expect(WIPE_FAST_MS).toBeLessThan(WIPE_MS)
+    const onPress = jest.fn()
+    const { getByTestId, queryByTestId, queryByText } = render(
+      <Scorebug
+        sport="basketball"
+        scheme="chalkboard"
+        week={7}
+        phase="Sharpen"
+        locked
+        onPress={onPress}
+        actionLabel="Back to this week."
+        chevron={false}
+        testID="bug"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(getByTestId('bug').props.accessibilityLabel).toBe('Week 7. Back to this week.')
+    expect(queryByTestId('bug-chevron', { includeHiddenElements: true })).toBeNull()
+    // No phase badge: the ruler and the week card own the phase
+    expect(queryByText(/Build|Train|Sharpen/i)).toBeNull()
+    fireEvent.press(getByTestId('bug'))
+    expect(onPress).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -201,7 +278,8 @@ describe('TabBar activation', () => {
 
   it('keeps an inactive icon muted and still, and the active one in full', () => {
     const rendered = render(bar('today'), { wrapper: AllTheProviders })
-    const icon = (id: string) => flatStyle(rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true }))
+    const icon = (id: string) =>
+      flatStyle(rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true }))
     const motion = (id: string) =>
       flatStyle(rendered.getByTestId(`tab-${id}-icon-motion`, { includeHiddenElements: true }))
     expect(icon('today').opacity).toBe(1)
@@ -215,7 +293,8 @@ describe('TabBar activation', () => {
 
   it('mutes an icon again when its tab goes inactive, without swapping the animated view', () => {
     const rendered = render(bar('program'), { wrapper: AllTheProviders })
-    const node = (id: string) => rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true })
+    const node = (id: string) =>
+      rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true })
     expect(flatStyle(node('program')).opacity).toBe(1)
     rendered.rerender(bar('today'))
     expect(flatStyle(node('program')).opacity).toBe(MUTED_ALPHA)
@@ -238,8 +317,12 @@ describe('TabBar activation', () => {
     expect(timing).not.toHaveBeenCalled()
     expect(selectionFeedback).toHaveBeenCalledTimes(1)
     rendered.rerender(bar('program'))
-    const icon = flatStyle(rendered.getByTestId('tab-program-icon', { includeHiddenElements: true }))
-    const motion = flatStyle(rendered.getByTestId('tab-program-icon-motion', { includeHiddenElements: true }))
+    const icon = flatStyle(
+      rendered.getByTestId('tab-program-icon', { includeHiddenElements: true })
+    )
+    const motion = flatStyle(
+      rendered.getByTestId('tab-program-icon-motion', { includeHiddenElements: true })
+    )
     expect(icon.opacity).toBe(1)
     expect(motion.opacity).toBe(1)
     expect(motion.transform).toEqual([{ scale: 1 }])

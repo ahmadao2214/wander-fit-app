@@ -11,6 +11,7 @@ import {
   channels,
   contrastFailure,
   maxChroma,
+  phaseMarker,
   resolveSportSlug,
   sportContrastPairs,
   sportTheme,
@@ -134,7 +135,12 @@ describe('sport token contract', () => {
     for (const scheme of SCHEMES) {
       for (const sport of SPORTS) {
         for (const [name, foreground, background, minimum] of pairs(scheme, sport)) {
-          expect({ sport, scheme, name, ok: contrastRatio(foreground, background) >= minimum }).toEqual({
+          expect({
+            sport,
+            scheme,
+            name,
+            ok: contrastRatio(foreground, background) >= minimum,
+          }).toEqual({
             sport,
             scheme,
             name,
@@ -163,13 +169,15 @@ describe('sport token contract', () => {
   it('names the sport and the lightness change when a pair fails', () => {
     const message = contrastFailure('basketball', 'marker-on-board', '#5A534C', '#6B645C', 3)
     expect(message).toMatch(
-      /^basketball marker-on-board: lightness \d+\.\d{2} → \d+\.\d{2} \([+-]\d+\.\d{2}\)$/,
+      /^basketball marker-on-board: lightness \d+\.\d{2} → \d+\.\d{2} \([+-]\d+\.\d{2}\)$/
     )
   })
 
   it('tries white before it reports that a pair cannot reach the ratio', () => {
     const message = contrastFailure('basketball', 'marker-on-board', '#888888', '#595959', 7)
-    expect(message).toMatch(/^basketball marker-on-board: lightness \d+\.\d{2} → 1\.00 \(\+\d+\.\d{2}\)$/)
+    expect(message).toMatch(
+      /^basketball marker-on-board: lightness \d+\.\d{2} → 1\.00 \(\+\d+\.\d{2}\)$/
+    )
   })
 
   it('stays quiet when a shipped pair already clears', () => {
@@ -193,7 +201,9 @@ describe('all 27 sports', () => {
   it('gives every sport a hue in [0, 360) and keeps the three reference hues exact', () => {
     const missing = ALL_SPORTS.filter((sport) => !(HUE[sport] >= 0 && HUE[sport] < 360))
     expect(missing).toEqual([])
-    expect([HUE.basketball, HUE.soccer, HUE['track-sprints-jumps']]).toEqual([49.013, 154.358, 31.072])
+    expect([HUE.basketball, HUE.soccer, HUE['track-sprints-jumps']]).toEqual([
+      49.013, 154.358, 31.072,
+    ])
     expect(Object.keys(HUE).sort()).toEqual([...ALL_SPORTS].sort())
   })
 
@@ -223,8 +233,8 @@ describe('all 27 sports', () => {
         sportContrastPairs(sport, scheme).map(([name, foreground, background, minimum]) => {
           checked.push(`${sport} ${scheme} ${name}`)
           return contrastFailure(`${sport} ${scheme}`, name, foreground, background, minimum)
-        }),
-      ),
+        })
+      )
     ).filter((failure) => failure !== null)
     expect(failures).toEqual([])
     expect(checked.filter((name) => !name.endsWith('muted-on-board'))).toHaveLength(216)
@@ -233,7 +243,9 @@ describe('all 27 sports', () => {
 
   it('checks muted text at 0.72 alpha over the board', () => {
     expect(MUTED_ALPHA).toBe(0.72)
-    const pair = sportContrastPairs('basketball', 'chalkboard').find(([name]) => name === 'muted-on-board')
+    const pair = sportContrastPairs('basketball', 'chalkboard').find(
+      ([name]) => name === 'muted-on-board'
+    )
     const theme = sportTheme('basketball', 'chalkboard')
     expect(pair?.[1]).toBe(blendHex(theme.chalk.hex, theme.boardSurface.hex, 0.72))
     expect(blendHex('#ffffff', '#000000', 0.5)).toBe('#808080')
@@ -269,8 +281,69 @@ describe('resolveSportSlug', () => {
     for (const scheme of SCHEMES) {
       const legacy = sportTheme('track', scheme)
       const slug = sportTheme('track-sprints-jumps', scheme)
-      expect([legacy.marker.hex, legacy.boardSurface.hex]).toEqual([slug.marker.hex, slug.boardSurface.hex])
+      expect([legacy.marker.hex, legacy.boardSurface.hex]).toEqual([
+        slug.marker.hex,
+        slug.boardSurface.hex,
+      ])
       expect(legacy.sport).toBe('track')
     }
+  })
+})
+
+describe('phaseMarker', () => {
+  const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
+
+  it('reads at 4.5:1 on the board for all 27 sports, both schemes, all three phases', () => {
+    const failures: string[] = []
+    for (const sport of ALL_SPORTS) {
+      for (const scheme of SCHEMES) {
+        const board = sportTheme(sport, scheme).boardSurface.hex
+        for (const phase of PHASE_WORDS) {
+          const ratio = contrastRatio(phaseMarker(sport, scheme, phase).hex, board)
+          if (ratio < 4.5) failures.push(`${sport} ${scheme} ${phase} ${ratio.toFixed(2)}`)
+        }
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('keeps Train as the canonical marker', () => {
+    const changed = ALL_SPORTS.flatMap((sport) =>
+      SCHEMES.filter(
+        (scheme) => phaseMarker(sport, scheme, 'Train').hex !== sportTheme(sport, scheme).marker.hex
+      ).map((scheme) => `${sport} ${scheme}`)
+    )
+    expect(changed).toEqual([])
+  })
+
+  it("stays on the sport hue and steps lightness only, in each scheme's direction", () => {
+    const wrong: string[] = []
+    for (const sport of ALL_SPORTS) {
+      for (const scheme of SCHEMES) {
+        const [build, train, sharpen] = PHASE_WORDS.map((phase) =>
+          phaseMarker(sport, scheme, phase)
+        )
+        if (build.h !== train.h || sharpen.h !== train.h) wrong.push(`${sport} ${scheme} hue`)
+        // Whiteboard: Build lighter, Sharpen darker. Chalkboard: the other way round.
+        const ordered =
+          scheme === 'whiteboard'
+            ? build.l > train.l && sharpen.l < train.l
+            : build.l < train.l && sharpen.l > train.l
+        if (!ordered) wrong.push(`${sport} ${scheme} order`)
+        // Three distinct inks.
+        if (new Set([build.hex, train.hex, sharpen.hex]).size !== 3)
+          wrong.push(`${sport} ${scheme} distinct`)
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('takes the stored phase codes and Convex sport names', () => {
+    expect(phaseMarker('Basketball', 'chalkboard', 'GPP')).toEqual(
+      phaseMarker('basketball', 'chalkboard', 'Build')
+    )
+    expect(phaseMarker('track', 'whiteboard', 'SSP')).toEqual(
+      phaseMarker('track-sprints-jumps', 'whiteboard', 'Sharpen')
+    )
   })
 })

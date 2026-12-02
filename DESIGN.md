@@ -23,6 +23,8 @@ Season length, price, and the plan after the first game are undecided. Do not wr
 - `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
 - `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
 
+One allowance on Program's season slider and week scorebug: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` steps `marker` lightness across Build, Train, and Sharpen on the sport's single hue (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. Build and Sharpen move lightness only (whiteboard +0.06 / −0.14, chalkboard −0.08 / +0.12), repaired until they clear 4.5:1; `lib/__tests__/sportTokens.test.ts` checks all 27 sports × 2 schemes × 3 phases. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh, and no other screen uses it.
+
 Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
 
 In the Figma file `gK252qSTkr3F7wLEyHXFZ6`, collection `Sport` (frozen at 6 reference modes), the same colours are bound under shorter names. `board` is `boardSurface`. `instrument` is `instrumentBackground`. `words` is the words pair. `buttonLabel` is the filled button’s label. Those two are aliases of `chalk` and `ink`, not new paint. Modes are `Basketball Chalkboard`, `Basketball Whiteboard`, `Soccer Chalkboard`, `Soccer Whiteboard`, `Track Chalkboard`, and `Track Whiteboard`. Only `marker` and `board` change with the sport. In Tamagui (`tamagui.config.ts`), register only 2 base schemes (`chalkboard`, `whiteboard`) plus 54 minimal 2-key nested sub-themes (`chalkboard_<sportKey>`, `whiteboard_<sportKey>` overriding `marker` and `boardSurface` only — single-segment sport keys with no internal underscores).
@@ -89,7 +91,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | Sign in | Instrument | No play. |
 | Save plan | Instrument | No play. |
 | Today | Instrument | The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in line (“Your Build block is over”) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program. |
-| Program | Board | The scorebug (the week alone), the season as a slider (the play straightened into one line, Build to Sharpen, with no word at its end), and one week card that follows it. The slider and the week card are the one place the phase shows. No court, no total number of weeks, and no "First game". |
+| Program | Board | The living scorebug (the week the ruler is on), the season as the Week Ruler (Build, Train, and Sharpen as connected brackets on one baseline, with no word at its end), and one week card that follows it. The ruler and the week card are the one place the phase shows; the scorebug's numeral takes the phase's `phaseMarker`. The card's title is the dates alone off this week (the scorebug carries the number), and the schedule link reads "Modify your schedule". No court, no total number of weeks, and no "First game". |
 | Workout detail | Instrument | The session’s lifts. No play. |
 | Exercise detail | Instrument | One lift. No play. |
 | Execute | Instrument | The lift, the set, the reps, the load. No court. |
@@ -113,13 +115,15 @@ Execute and Set edit never get a court. History empty is the only empty state th
 
 ## The scorebug
 
-Program only. The week, alone: the label “WEEK” in the words, then the number in `marker`, Barlow Condensed at the Display size, tabular, on one baseline. No box, no fill, and no other cell. It is 44pt tall. The component is `Scorebug` in `components/system/Scorebug.tsx`.
+Program only. The week, alone: the label “WEEK” in the words, then the number, Barlow Condensed at the Display size (28/34), tabular, on one baseline. No box, no fill, and no other cell. It is 44pt tall. The component is `Scorebug` in `components/system/Scorebug.tsx`.
+
+It is alive on Program: it shows the week the ruler is on, not only the athlete's own. The number is in that week's `phaseMarker`, or in the words at 0.72 when the week is locked (never a phase ink on a locked week). It changes by Slash-to-Wipe: a slash crosses the digits in the direction of travel (left to right going later), wiping the old number as the new one writes in and settles 3.5pt. On a chalkboard the slash is dry-brush chalk with a few flecks; on a whiteboard a translucent chisel-tip stroke. 260 ms, 140 ms when weeks come faster, 0 ms for keyboard and screen-reader steps and under Reduce Motion. Away from this week the scorebug is a button (“Week 7. Back to this week.”, no chevron) that brings the ruler home.
 
 - No Phase cell (owner, 2026-11-30: “PHASE · Build 1/3” didn’t explain itself). On Program the phase shows on the season slider and the week card, and nowhere else at the top.
 - No Time cell. Season length and the first-game date are undecided.
 - Today has no week scorebug (owner, 2026-11-30). Its week is words on the date row: “Week 4” in the date’s Overline style, read with the date as one heading (“Wednesday, Nov 25, week 4”). Today’s board is the Today scoreboard, a different component (below).
 
-The label is uppercase Caption with loosened tracking (`letter-spacing: 0.08em`), in the words at 0.72. The number is tabular. It reads as a plain summary (“Week 4.”). The component still takes an `onPress` (a chevron, “Open Program.”) that no screen uses now. Opening Today plays nothing.
+The label is uppercase Caption with loosened tracking (`letter-spacing: 0.08em`), in the words at 0.72. The number is tabular. It reads as a plain summary (“Week 4.”). The component also takes an `onPress` with a chevron (“Open Program.”) that no screen uses now; Program's way home has no chevron. Opening Today plays nothing.
 
 Sport and days-a-week are not shown. The First Run’s scorebug is its own component and keeps its cells.
 
@@ -204,6 +208,7 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - A control already on screen is 180 ms, ease `cubic-bezier(0.65, 0, 0.35, 1)`. Repeated feedback stays under 300 ms.
 - Reduced motion is 0 ms. The board is already drawn, fades included. `button.press` animation is `none`.
 - Bounce is 0.
+- Program's Week Ruler moves only under the finger: the caret rides it, a trail wipes up behind it in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps, critically damped. Nothing runs at rest.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
 

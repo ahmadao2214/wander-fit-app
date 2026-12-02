@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, useWindowDimensions } from 'react-native'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { PanResponder, Pressable, useWindowDimensions } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -45,7 +45,7 @@ export interface ProgramScreenProps {
   onShowWeek?: (week: number) => void
   /** A one-off line under the scorebug, such as the welcome visit's "Up next". */
   notice?: string | null
-  /** "Week schedule": opens the shown week's schedule, by plan week. */
+  /** "Modify your schedule": opens the shown week's schedule, by plan week. */
   onOpenWeekSchedule?: (week: number) => void
   /** A session row: opens its workout. */
   onOpenSession?: (templateId: string) => void
@@ -59,6 +59,20 @@ const SESSION_ROW_MIN = 64
 const FADE_IN_MS = 150
 const FADE_OUT_MS = 120
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
+/** The week card's swipe: claimed past this many points sideways, a step past the second. */
+const CARD_SWIPE_SLOP = 12
+const CARD_SWIPE_MIN = 40
+
+/** The week a sideways swipe on the card lands on: left goes a week later, right a week earlier. */
+export function cardSwipeWeek(
+  week: number,
+  dx: number,
+  firstWeek: number,
+  lastWeek: number
+): number {
+  if (Math.abs(dx) < CARD_SWIPE_MIN) return week
+  return Math.min(lastWeek, Math.max(firstWeek, week + (dx < 0 ? 1 : -1)))
+}
 
 /**
  * Two layers: the shown content in the flow, and for one fade the content it
@@ -78,7 +92,10 @@ function CrossFade({
   children: ReactNode
 }) {
   const reduced = useReducedMotion()
-  const [leaving, setLeaving] = useState<{ key: string | number; node: ReactNode } | null>(null)
+  const [leaving, setLeaving] = useState<{
+    key: string | number
+    node: ReactNode
+  } | null>(null)
   const shown = useRef({ key: fadeKey, node: children })
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inOpacity = useSharedValue(1)
@@ -193,8 +210,10 @@ function SessionRow({
 }
 
 /**
- * The card's title: "THIS WEEK · NOV 29 – DEC 5", and on a locked week the
- * lock glyph after it, a button that opens a tip saying when and why.
+ * The card's title: "THIS WEEK · NOV 29 – DEC 5" on the athlete's own week,
+ * just "DEC 6 – DEC 12" on another (the scorebug shows its number; the
+ * screen reader still hears "Week 7 · …"), and on a locked week the lock
+ * glyph after it, a button that opens a tip saying when and why.
  */
 function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
   return (
@@ -203,7 +222,7 @@ function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
         shrink={1}
         accessible
         accessibilityRole="header"
-        accessibilityLabel={card.locked ? `${card.title}, locked` : card.title}
+        accessibilityLabel={card.locked ? `${card.label}, locked` : card.label}
         testID={`${testID}-week-title`}
       >
         <Overline numeric>{card.title}</Overline>
@@ -323,6 +342,26 @@ function ProgramInner({
     onShowWeek?.(next)
   }
   const card = seasonWeekCard(season, week)
+  const phaseOfWeek = season.phases.find((p) => card.week >= p.from && card.week <= p.to)?.phase
+  const lastWeek = season.phases[season.phases.length - 1]?.to ?? season.currentWeek
+  const firstWeek = season.phases[0]?.from ?? 1
+
+  // A sideways swipe on the week card steps a week; the ruler follows it.
+  const swipe = useRef({ week, showWeek })
+  swipe.current = { week, showWeek }
+  const cardSwipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dx) > CARD_SWIPE_SLOP && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderRelease: (_, g) => {
+          const { week: at, showWeek: show } = swipe.current
+          const next = cardSwipeWeek(at, g.dx, firstWeek, lastWeek)
+          if (next !== at) show(next)
+        },
+      }),
+    [firstWeek, lastWeek]
+  )
 
   return (
     <TrainingScreen
@@ -339,10 +378,21 @@ function ProgramInner({
     >
       {/* No screen title: the tab bar already says Program. The phase lives on the slider. */}
       <YStack gap="$3">
+        {/*
+          Alive on Program: the week the ruler is on, its numeral in that
+          phase's marker (the words at 0.72 when locked). Away from this
+          week, a tap brings the ruler home.
+        */}
         <Scorebug
           sport={sport}
           scheme={scheme}
-          week={scorebug.week}
+          week={card.week}
+          phase={phaseOfWeek}
+          locked={card.locked}
+          instant={stepped}
+          onPress={card.thisWeek ? undefined : () => showWeek(season.currentWeek)}
+          actionLabel="Back to this week."
+          chevron={false}
           testID={`${testID}-scorebug`}
         />
         {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
@@ -385,18 +435,20 @@ function ProgramInner({
             />
           )}
         </XStack>
-        <CrossFade fadeKey={card.week} instant={stepped}>
-          <WeekBody
-            card={card}
-            sport={sport}
-            scheme={scheme}
-            onOpenSession={onOpenSession}
-            testID={testID}
-          />
-        </CrossFade>
-        {/* Under the card: the title row keeps its end for the way back. */}
+        <YStack {...cardSwipe.panHandlers} testID={`${testID}-week-swipe`}>
+          <CrossFade fadeKey={card.week} instant={stepped}>
+            <WeekBody
+              card={card}
+              sport={sport}
+              scheme={scheme}
+              onOpenSession={onOpenSession}
+              testID={testID}
+            />
+          </CrossFade>
+        </YStack>
+        {/* Under the card: the title row keeps its end for the way back. A plain text action, no chevron. */}
         <TextAction
-          label="Week schedule"
+          label="Modify your schedule"
           onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
           sport={sport}
           scheme={scheme}

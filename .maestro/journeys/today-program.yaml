@@ -59,7 +59,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Program"
 - assertVisible:
     id: "program-week-title|This week · .*"
-- assertVisible: "Week schedule"
+- assertVisible: "Modify your schedule"
 - assertNotVisible: "Start Workout"
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
@@ -73,6 +73,9 @@ url: ${VERIFY_URL}
     timeout: 10000
 - assertVisible:
     id: "program-week-title|Week \\d+ · .*, locked"
+# The scorebug follows the ruler: the scrubbed week's number, and a tap on it goes home.
+- assertVisible:
+    id: "program-scorebug|Week \\d+\\. Back to this week\\."
 - assertVisible:
     id: "program-this-week|Back to this week"
 - takeScreenshot: 02b-locked-week
@@ -98,9 +101,9 @@ url: ${VERIFY_URL}
       id: "program-week-title|This week · .*"
     timeout: 10000
 - assertNotVisible: "Unlocks after your Build check-in."
-# Week schedule opens this week's calendar week; Back returns to the slider.
+# Modify your schedule opens this week's calendar week; Back returns to the slider.
 - tapOn:
-    id: "program-view-week|Week schedule"
+    id: "program-view-week|Modify your schedule"
 - extendedWaitUntil:
     visible: "Drag a workout to another day, or tap Move."
     timeout: 10000
