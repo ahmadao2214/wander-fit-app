@@ -40,10 +40,12 @@ describe('Scorebug', () => {
       { wrapper: AllTheProviders }
     )
 
-    expect(getByText('WEEK')).toBeTruthy()
-    expect(getByText('4')).toBeTruthy()
-    expect(flatStyle(getByText('WEEK')).color).toBe(theme.chalk.hex)
-    expect(flatStyle(getByText('WEEK')).opacity).toBe(MUTED_ALPHA)
+    expect(getByText('WEEK', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByText('4', { includeHiddenElements: true })).toBeTruthy()
+    expect(flatStyle(getByText('WEEK', { includeHiddenElements: true })).color).toBe(
+      theme.chalk.hex
+    )
+    expect(flatStyle(getByText('WEEK', { includeHiddenElements: true })).opacity).toBe(MUTED_ALPHA)
     // The phase lives on Program's slider and week card, not here.
     expect(queryByText('PHASE')).toBeNull()
     expect(queryByText(/Build|Train|Sharpen/)).toBeNull()
@@ -52,15 +54,17 @@ describe('Scorebug', () => {
     expect(queryByText('SEASON')).toBeNull()
     expect(queryByText('1ST GAME')).toBeNull()
 
-    const weekStyle = flatStyle(getByTestId('bug-week-value'))
+    const weekStyle = flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true }))
     expect(weekStyle.color).toBe(theme.marker.hex)
     expect(weekStyle.fontFamily).toBe('BarlowCondensedBold')
     expect(weekStyle.fontVariant).toEqual(['tabular-nums'])
     // The label and the number share a baseline
-    expect(flatStyle(getByTestId('bug-week')).alignItems).toBe('baseline')
+    expect(flatStyle(getByTestId('bug-week', { includeHiddenElements: true })).alignItems).toBe(
+      'baseline'
+    )
 
     // No box: no border, no fill of its own; 44pt tall, as on Program
-    const surfaceStyle = flatStyle(getByTestId('bug-surface'))
+    const surfaceStyle = flatStyle(getByTestId('bug-surface', { includeHiddenElements: true }))
     expect(surfaceStyle.borderWidth ?? 0).toBe(0)
     expect(surfaceStyle.backgroundColor).toBeUndefined()
     expect(surfaceStyle.minHeight).toBe(44)
@@ -166,14 +170,35 @@ describe('Scorebug on Program (alive)', () => {
     expect(getByTestId('bug').props.accessibilityLabel).toBe('Week 5. Back to this week.')
     // The new number writes in locked: the words at 0.72
     const theme = sportTheme('basketball', 'chalkboard')
-    expect(flatStyle(getByTestId('bug-week-value')).color).toBe(theme.chalk.hex)
-    expect(flatStyle(getByTestId('bug-week-value')).opacity).toBe(MUTED_ALPHA)
+    expect(flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true })).color).toBe(
+      theme.chalk.hex
+    )
+    expect(flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true })).opacity).toBe(
+      MUTED_ALPHA
+    )
     // And home again: wipes back
     rerender(<Scorebug {...base} week={4} phase="Build" />)
     expect(leaving()).toHaveTextContent('5')
     expect(getByTestId('bug').props.accessibilityRole).toBe('summary')
+    // The numeral's host is the same instance throughout: nothing above it changed element
+    const stage = getByTestId('bug-week-value-stage', { includeHiddenElements: true })
+    rerender(<Scorebug {...base} week={5} phase="Train" locked onPress={home} />)
+    expect(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).toBe(stage)
+    expect(leaving()).toHaveTextContent('4')
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
+    expect(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).toBe(stage)
+    expect(leaving()).toHaveTextContent('5')
+    // The readout keeps one role either way; the button is a sibling over it
+    rerender(<Scorebug {...base} week={4} phase="Build" onPress={home} />)
+    expect(
+      getByTestId('bug-surface', { includeHiddenElements: true }).props.accessibilityRole
+    ).toBe('summary')
+    expect(getByTestId('bug').props.accessibilityRole).toBe('button')
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
     // The stage clips the slash and its flecks to the digits
-    expect(flatStyle(getByTestId('bug-week-value-stage')).overflow).toBe('hidden')
+    expect(
+      flatStyle(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).overflow
+    ).toBe('hidden')
   })
 
   it('stays inside 300ms, and goes back to this week from a button with no chevron', () => {

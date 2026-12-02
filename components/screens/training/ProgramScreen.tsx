@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type Reac
 import {
   AccessibilityInfo,
   PanResponder,
+  Platform,
   Pressable,
   useWindowDimensions,
   type GestureResponderEvent,
@@ -96,15 +97,23 @@ export function cardSwipeWeek(
  * the key event) rather than a touch or a click.
  */
 export function pressedByKeyboard(e?: { nativeEvent?: unknown; type?: unknown }): boolean {
-  const native = e?.nativeEvent as { type?: unknown } | undefined
+  const native = e?.nativeEvent as { type?: unknown; detail?: unknown } | undefined
   const type = native?.type ?? e?.type
-  return typeof type === 'string' && type.startsWith('key')
+  if (typeof type === 'string' && type.startsWith('key')) return true
+  // Enter or Space on a <button> fires a click with no clicks counted.
+  return type === 'click' && native?.detail === 0
 }
 
-/** Whether a screen reader is on: its activations move with no motion, like the keyboard's. */
+/**
+ * Whether a screen reader is on (iOS and Android): its activations move with
+ * no motion, like the keyboard's. Not on the web: react-native-web always
+ * answers yes, which would still every mouse click. There the press event
+ * tells a keyboard press from a click.
+ */
 function useScreenReader(): boolean {
   const [on, setOn] = useState(false)
   useEffect(() => {
+    if (Platform.OS === 'web') return
     let live = true
     AccessibilityInfo.isScreenReaderEnabled?.()
       .then((value) => {
@@ -389,6 +398,9 @@ function ProgramInner({
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)
+  // Opening Program already on another week (back from a schedule): nothing enters, it is there.
+  const [opened, setOpened] = useState(false)
+  useEffect(() => setOpened(true), [])
   // Past this text size the week title and "Back to this week" don't fit on one row
   const stackTitle = useWindowDimensions().fontScale > 1.15
   const week = controlledWeek ?? ownWeek
@@ -413,7 +425,7 @@ function ProgramInner({
   // A sideways swipe on the week card steps a week; the ruler follows it. The
   // distance counts from touch-down: the responder resets dx when it takes
   // the touch, which would lose the first 12pt of a short flick.
-  const swipe = useRef({ week, showWeek, startX: Number.NaN })
+  const swipe = useRef({ week, showWeek, startX: Number.NaN, startT: 0 })
   swipe.current.week = week
   swipe.current.showWeek = showWeek
   const cardSwipe = useMemo(() => {
@@ -425,6 +437,7 @@ function ProgramInner({
       // Only notes where the finger went down; the rows keep their taps.
       onStartShouldSetPanResponderCapture: (e) => {
         swipe.current.startX = e.nativeEvent.pageX
+        swipe.current.startT = Date.now()
         return false
       },
       onMoveShouldSetPanResponder: (e, g) => {
@@ -433,7 +446,12 @@ function ProgramInner({
       },
       onPanResponderRelease: (e, g) => {
         const { week: at, showWeek: show } = swipe.current
-        const next = cardSwipeWeek(at, fromStart(e, g.dx), g.vx, firstWeek, lastWeek)
+        const dx = fromStart(e, g.dx)
+        // With one move event the responder's vx understates a quick flick:
+        // the average speed since touch-down backs it up.
+        const average = Math.abs(dx) / Math.max(1, Date.now() - swipe.current.startT)
+        const speed = Math.max(Math.abs(g.vx), average)
+        const next = cardSwipeWeek(at, dx, speed, firstWeek, lastWeek)
         if (next !== at) show(next)
       },
     })
@@ -509,7 +527,7 @@ function ProgramInner({
               sport={sport}
               scheme={scheme}
               color={homeInk}
-              instant={stepped}
+              instant={stepped || !opened}
               testID={`${testID}-this-week`}
             />
           )}

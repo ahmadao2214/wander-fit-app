@@ -14,7 +14,6 @@ import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -59,8 +58,12 @@ export const TRAIL_MS = 270
 const HERE_R = 2.6
 /** The caret over the middle of the ruler: the playhead. */
 const CARET = 7
-/** The soft fade at each edge of the tape. */
-const EDGE_FADE = 40
+/**
+ * The soft fade at each edge of the tape. It covers only the marks (rails,
+ * ticks, trail): the words ride above it, so a phase name or week number near
+ * an edge never drops below AA.
+ */
+export const EDGE_FADE = 18
 /**
  * Locked phases stay in the words, never a phase ink (DESIGN.md). Words you
  * read (phase names, week numbers) keep the muted 0.72, which clears AA on
@@ -77,10 +80,19 @@ const DRAG_SLOP = 8
 /** A release carries on this long at its speed before it picks a week. */
 const MOMENTUM_MS = 120
 /**
- * The snap after a release or a tap: critically damped, no bounce. Reanimated
- * settles a spring about 1.5× its `duration`, so 170 lands near 255ms.
+ * The snap after a release or a tap: a strong ease-out, no bounce. A timing
+ * curve, not a spring: retargeted mid-flight it starts again from where the
+ * tape is with no carried velocity, so it never overshoots and always lands
+ * 220ms after its last start. Both y control points sit in [0, 1].
  */
-export const SNAP = { duration: 170, dampingRatio: 1 } as const
+export const SNAP_BEZIER = [0.23, 1, 0.32, 1] as const
+export const SNAP_MS = 220
+/** After a drag lets go, the browser's trailing click is not a tap. */
+export const TAP_SUPPRESS_MS = 150
+/** The trail is broad on a slow drag and sleek on a fast one (speed in pt/ms). */
+export function trailTaper(speed: number): number {
+  return Math.max(0.55, Math.min(1.25, 1.25 - Math.abs(speed) * 0.3))
+}
 
 /** Where things sit on the tape, and where the tape sits in a ruler `width` wide. */
 export function rulerGeometry(phases: readonly SeasonPhase[], width: number) {
@@ -192,6 +204,7 @@ function TapeArt({
   phases,
   currentWeek,
   week,
+  layer,
 }: {
   scheme: Scheme
   ink: ReturnType<typeof rulerInks>
@@ -199,7 +212,11 @@ function TapeArt({
   phases: readonly SeasonPhase[]
   currentWeek: number
   week: number
+  /** `marks` (rails, hatching, ticks) sit under the edge fade; `words` ride above it. */
+  layer: 'marks' | 'words'
 }) {
+  const marks = layer === 'marks'
+  const words = !marks
   const active = phases.find((p) => week >= p.from && week <= p.to)?.phase
 
   return (
@@ -227,37 +244,42 @@ function TapeArt({
         return (
           <G key={phase.phase}>
             {/* The bracket: the rail, then the wall up into the next phase. */}
-            <Path
-              d={`M${xL} ${RAIL_Y}L${xR} ${RAIL_Y}${last ? '' : `L${xR} ${RAIL_Y - WALL}`}`}
-              stroke={color}
-              strokeOpacity={railOpacity}
-              strokeWidth={!phase.locked && isActive ? 2.5 : 2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-            {hatches.map((hx) => (
+            {marks ? (
               <Path
-                key={hx}
-                d={`M${hx - 2.1} ${RAIL_Y + 2.6}L${hx + 2.1} ${RAIL_Y - 2.6}`}
-                stroke={ink.words}
-                strokeOpacity={railOpacity * 0.9}
-                strokeWidth={scheme === 'chalkboard' ? 1.25 : 1.15}
+                d={`M${xL} ${RAIL_Y}L${xR} ${RAIL_Y}${last ? '' : `L${xR} ${RAIL_Y - WALL}`}`}
+                stroke={color}
+                strokeOpacity={railOpacity}
+                strokeWidth={!phase.locked && isActive ? 2.5 : 2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
               />
-            ))}
-            <SvgText
-              x={xL + 2}
-              y={LABEL_Y}
-              fontFamily="BarlowCondensedBold"
-              fontSize={LABEL_SIZE}
-              fontWeight="700"
-              letterSpacing={1}
-              fill={!phase.locked && isActive ? ink.phase(phase.phase) : ink.words}
-              fillOpacity={labelOpacity}
-            >
-              {label}
-            </SvgText>
-            {phase.locked ? (
+            ) : null}
+            {marks &&
+              hatches.map((hx) => (
+                <Path
+                  key={hx}
+                  d={`M${hx - 2.1} ${RAIL_Y + 2.6}L${hx + 2.1} ${RAIL_Y - 2.6}`}
+                  stroke={ink.words}
+                  strokeOpacity={railOpacity * 0.9}
+                  strokeWidth={scheme === 'chalkboard' ? 1.25 : 1.15}
+                />
+              ))}
+            {words ? (
+              <SvgText
+                x={xL + 2}
+                y={LABEL_Y}
+                fontFamily="BarlowCondensedBold"
+                fontSize={LABEL_SIZE}
+                fontWeight="700"
+                letterSpacing={1}
+                fill={!phase.locked && isActive ? ink.phase(phase.phase) : ink.words}
+                fillOpacity={labelOpacity}
+              >
+                {label}
+              </SvgText>
+            ) : null}
+            {words && phase.locked ? (
               <Padlock
                 x={xL + 2 + label.length * 6.9 + 4}
                 y={LABEL_Y - 4}
@@ -285,7 +307,7 @@ function TapeArt({
         const numberOpacity = locked ? LOCKED_TEXT : selected || here ? 1 : MUTED_ALPHA
         return (
           <G key={w}>
-            {selected ? null : (
+            {selected || words ? null : (
               <Path
                 d={`M${x} ${RAIL_Y}L${x} ${RAIL_Y - h}`}
                 stroke={tickInk}
@@ -294,18 +316,20 @@ function TapeArt({
                 strokeLinecap="round"
               />
             )}
-            <SvgText
-              x={x}
-              y={NUMBER_Y}
-              textAnchor="middle"
-              fontFamily="PlusJakartaSans_600SemiBold"
-              fontSize={selected ? NUMBER_SIZE + 2 : NUMBER_SIZE}
-              fontWeight="600"
-              fill={numberInk}
-              fillOpacity={numberOpacity}
-            >
-              {String(w)}
-            </SvgText>
+            {words ? (
+              <SvgText
+                x={x}
+                y={NUMBER_Y}
+                textAnchor="middle"
+                fontFamily="PlusJakartaSans_600SemiBold"
+                fontSize={selected ? NUMBER_SIZE + 2 : NUMBER_SIZE}
+                fontWeight="600"
+                fill={numberInk}
+                fillOpacity={numberOpacity}
+              >
+                {String(w)}
+              </SvgText>
+            ) : null}
           </G>
         )
       })}
@@ -326,6 +350,7 @@ function TrailSegment({
   scheme,
   head,
   tail,
+  taper,
   tapeX0,
   testID,
 }: {
@@ -336,6 +361,8 @@ function TrailSegment({
   scheme: Scheme
   head: SharedValue<number>
   tail: SharedValue<number>
+  /** The drag's taper: thicker slow, thinner fast. */
+  taper: SharedValue<number>
   /** The tape x of week 0, so a week value maps to the tape in the worklet. */
   tapeX0: number
   testID: string
@@ -344,7 +371,7 @@ function TrailSegment({
   const style = useAnimatedStyle(() => {
     const a = tapeX0 + Math.min(head.get(), tail.get()) * WEEK_PITCH
     const b = tapeX0 + Math.max(head.get(), tail.get()) * WEEK_PITCH
-    return { transform: [{ translateX: a - xL }], width: b - a }
+    return { transform: [{ translateX: a - xL }, { scaleY: taper.get() }], width: b - a }
   })
   return (
     <RNView
@@ -538,6 +565,7 @@ export function SeasonSlider({
   // The drag trail, in weeks: from its tail to the caret, the tail catching up in 270ms.
   const trailHead = useSharedValue(week)
   const trailTail = useSharedValue(week)
+  const trailTaperValue = useSharedValue(1)
 
   // Double Pass: a new week traces its tally, unless the change was a keyboard or reader step.
   const [pass, setPass] = useState({ week, animate: false })
@@ -549,14 +577,18 @@ export function SeasonSlider({
   /** The week the tape last headed for, so a snap isn't started twice. */
   const target = useRef(week)
   // The responder is built once; it reads the latest values through this ref.
-  const live = useRef({ geo, onWeek, still, startPos: week, dragging: false })
+  const live = useRef({ geo, onWeek, still, startPos: week, dragging: false, suppressTapUntil: 0 })
   live.current.geo = geo
   live.current.onWeek = onWeek
   live.current.still = still
 
   const snapTo = (to: number, animate: boolean) => {
     target.current = to
-    pos.set(animate && !live.current.still ? withSpring(to, SNAP) : to)
+    pos.set(
+      animate && !live.current.still
+        ? withTiming(to, { duration: SNAP_MS, easing: Easing.bezier(...SNAP_BEZIER) })
+        : to
+    )
   }
 
   /** Moves the chosen week, with one tick when it changes. */
@@ -592,6 +624,7 @@ export function SeasonSlider({
           pos.set(now) // stops a snap still running
           live.current.startPos = now
           live.current.dragging = true
+          trailTaperValue.set(1)
           trailHead.set(now)
           trailTail.set(now)
         },
@@ -601,6 +634,7 @@ export function SeasonSlider({
           const p = Math.max(gm.firstWeek, Math.min(gm.lastWeek, startPos - g.dx / WEEK_PITCH))
           pos.set(p)
           trailHead.set(p)
+          trailTaperValue.set(trailTaper(g.vx))
           // The tail wipes up behind: gone 270ms after the finger stops.
           trailTail.set(live.current.still ? p : withTiming(p, { duration: TRAIL_MS }))
           select(Math.round(p))
@@ -616,6 +650,8 @@ export function SeasonSlider({
 
   function endDrag(vx: number) {
     live.current.dragging = false
+    // A mouse drag ends with a click on what is under it: that click is not a tap.
+    live.current.suppressTapUntil = Date.now() + TAP_SUPPRESS_MS
     const { geo: g, still: s } = live.current
     // A flick carries on a little at its speed (vx is points per ms).
     const projected = pos.get() - (vx * MOMENTUM_MS) / WEEK_PITCH
@@ -626,6 +662,7 @@ export function SeasonSlider({
   }
 
   const onTap = (e: GestureResponderEvent) => {
+    if (live.current.dragging || Date.now() < live.current.suppressTapUntil) return
     const x = pressX(e, containerRef.current as unknown as Element | null)
     if (!Number.isFinite(x)) return
     const to = select(live.current.geo.weekAtTap(x, selected.current))
@@ -634,6 +671,8 @@ export function SeasonSlider({
 
   // Keyboard and assistive steps: no motion.
   const step = (to: number) => {
+    // A keyboard step clears any trail at once.
+    trailTail.set(trailHead.get())
     const w = select(to, 'step')
     snapTo(w, false)
   }
@@ -747,6 +786,7 @@ export function SeasonSlider({
               phases={phases}
               currentWeek={currentWeek}
               week={week}
+              layer="marks"
             />
             {phases.map((phase, index) => {
               const { xL, xR } = phaseSpan(geo, phase, index, phases.length)
@@ -760,6 +800,7 @@ export function SeasonSlider({
                   scheme={scheme}
                   head={trailHead}
                   tail={trailTail}
+                  taper={trailTaperValue}
                   tapeX0={tapeX0}
                   testID={`${testID}-trail-${phase.word.toLowerCase()}`}
                 />
@@ -791,6 +832,30 @@ export function SeasonSlider({
           </Animated.View>
           <EdgeFade side="left" board={ink.board} id={`${testID}-fade-left`} />
           <EdgeFade side="right" board={ink.board} id={`${testID}-fade-right`} />
+          {/* The words ride the same tape above the fade, so they stay readable to the edge. */}
+          <Animated.View
+            testID={`${testID}-tape-words`}
+            style={[
+              {
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: geo.tapeWidth,
+                height: SEASON_STRIP_HEIGHT,
+              },
+              tapeStyle,
+            ]}
+          >
+            <TapeArt
+              scheme={scheme}
+              ink={ink}
+              geo={geo}
+              phases={phases}
+              currentWeek={currentWeek}
+              week={week}
+              layer="words"
+            />
+          </Animated.View>
           {/* The caret: fixed over the middle, the playhead the tape runs under. */}
           <RNView
             testID={`${testID}-thumb`}

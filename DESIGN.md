@@ -23,7 +23,7 @@ Season length, price, and the plan after the first game are undecided. Do not wr
 - `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
 - `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
 
-One allowance on Program's season slider and week scorebug: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` steps `marker` lightness across Build, Train, and Sharpen on the sport's single hue (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. Build and Sharpen move lightness only (whiteboard +0.06 / −0.14, chalkboard −0.08 / +0.12), repaired until they clear 4.5:1; `lib/__tests__/sportTokens.test.ts` checks all 27 sports × 2 schemes × 3 phases. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh, and no other screen uses it.
+One allowance on Program's season slider, week scorebug, and its "Back to this week" action: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` steps `marker` lightness across Build, Train, and Sharpen on the sport's single hue (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. Build and Sharpen move lightness only (whiteboard +0.06 / −0.14, chalkboard −0.08 / +0.12), repaired until they clear 4.5:1; `lib/__tests__/sportTokens.test.ts` checks all 27 sports × 2 schemes × 3 phases. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. "Back to this week" is in the athlete's own (unlocked) phase marker, so the way home stands out. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh, and no other screen uses it.
 
 Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
 
@@ -208,7 +208,7 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - A control already on screen is 180 ms, ease `cubic-bezier(0.65, 0, 0.35, 1)`. Repeated feedback stays under 300 ms.
 - Reduced motion is 0 ms. The board is already drawn, fades included. `button.press` animation is `none`.
 - Bounce is 0.
-- Program's Week Ruler is a tape under a fixed caret, weeks 34 pt apart, soft-faded at both edges. It moves only under the finger: a trail wipes up behind in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps, critically damped, settling in under 300 ms. Opening the screen, keyboard and screen-reader steps move it with no motion. Nothing runs at rest. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
+- Program's Week Ruler is a tape under a fixed caret, weeks 34 pt apart, with an 18 pt fade at both edges over the marks only (the words ride above it). It moves only under the finger: a trail, broad when slow and sleek when fast, wipes up behind in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps with a 220 ms ease-out (`cubic-bezier(0.23, 1, 0.32, 1)`), which never overshoots, even retargeted mid-flight. Opening the screen, keyboard and screen-reader steps move it with no motion. Nothing runs at rest. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
 

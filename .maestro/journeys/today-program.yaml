@@ -64,15 +64,19 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
 # The ruler is a tape under a fixed caret, so a tap on its middle stays on
-# this week. A swipe left from the ruler scrolls later weeks under the caret,
-# into a phase still locked for a persona on Build (Train, or Sharpen if the
-# flick carries far): the lock line appears under its card, and the way back
-# at the end of the card's title row, right under the ruler.
+# this week. A drag left along the ruler scrolls later weeks under the caret,
+# into a phase still locked for a persona on Build (Train, or Sharpen if it
+# carries far): the lock line appears under its card, and the way back at the
+# end of the card's title row, right under the ruler.
+# Explicit start/end: Maestro web ignores `from: id` + `direction` and
+# scrolls the window, but sends start/end as a touch drag (flow-layout.md).
+# The 88pt ruler sits under the 44pt scorebug: about 72-160px down on the
+# 625px web viewport (104-192 with the welcome line) and 131-219pt on an
+# iPhone, so 22% is on it in every case.
 - swipe:
-    from:
-      id: "program-season|Season"
-    direction: LEFT
-    duration: 400
+    start: 85%, 22%
+    end: 15%, 22%
+    duration: 500
 - extendedWaitUntil:
     visible: "Unlocks after your (Build|Train) check-in\\."
     timeout: 10000

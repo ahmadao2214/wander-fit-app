@@ -14,8 +14,14 @@ import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, phaseMarker, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { ProgramMonthScreen } from '../ProgramMonthScreen'
 import { lockTipPlacement } from '../LockTip'
-import { cardSwipeWeek, ProgramScreen } from '../ProgramScreen'
-import { SNAP, WEEK_PITCH } from '../../../board/SeasonSlider'
+import { cardSwipeWeek, pressedByKeyboard, ProgramScreen } from '../ProgramScreen'
+import {
+  EDGE_FADE,
+  SNAP_BEZIER,
+  SNAP_MS,
+  trailTaper,
+  WEEK_PITCH,
+} from '../../../board/SeasonSlider'
 import { edgePull, ProgramWeekScheduleScreen } from '../ProgramWeekScheduleScreen'
 import {
   WEEK_SAVING,
@@ -70,6 +76,59 @@ function screenText(rendered: ReturnType<typeof render>): string {
 function stepSeason(rendered: ReturnType<typeof render>, actionName: 'increment' | 'decrement') {
   const slider = rendered.getByTestId('program-season')
   act(() => slider.props.onAccessibilityAction({ nativeEvent: { actionName } }))
+}
+
+/**
+ * A horizontal drag sample: the finger at x (was at prevX), at time t (the
+ * previous sample at prevT), for the strip's responder handlers.
+ */
+function dragAt(x: number, prevX: number, t: number, prevT: number) {
+  return {
+    nativeEvent: {
+      pageX: x,
+      pageY: 100,
+      locationX: x,
+      locationY: 40,
+      timestamp: t,
+      touches: [{ pageX: x, pageY: 100 }],
+      changedTouches: [{ pageX: x, pageY: 100 }],
+    },
+    touchHistory: {
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: t,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: 200,
+          startPageY: 100,
+          startTimeStamp: 0,
+          currentPageX: x,
+          currentPageY: 100,
+          currentTimeStamp: t,
+          previousPageX: prevX,
+          previousPageY: 100,
+          previousTimeStamp: prevT,
+        },
+      ],
+    },
+  }
+}
+
+/** CSS cubic-bezier(x1, y1, x2, y2) as a function of progress, solved for x by bisection. */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const axis = (a: number, b: number, t: number) =>
+    3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3
+  return (x: number) => {
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2
+      if (axis(x1, x2, mid) < x) lo = mid
+      else hi = mid
+    }
+    return axis(y1, y2, (lo + hi) / 2)
+  }
 }
 
 /** A one-finger touch at (x, y), at time t, for a view's responder handlers. */
@@ -972,12 +1031,18 @@ describe('Program: lock tip, the way back, no finish word', () => {
     expect(flatStyle(rendered.getByTestId('program-this-week')).minHeight).toBe(44)
   })
 
-  it('fades the way back in, and just shows it under Reduce Motion', () => {
-    const moving = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+  it('fades the way back in after a scrub, and just shows it under Reduce Motion', () => {
+    const scrub = (r: ReturnType<typeof render>) =>
+      fireEvent.press(r.getByTestId('program-season-tap', { includeHiddenElements: true }), {
+        nativeEvent: { locationX: 185 + 3 * 34 },
+      })
+    const moving = render(<ProgramScreen {...PROGRAM} />, wrap)
+    scrub(moving)
     // The first frame of the fade (the stand-in never re-renders mid-animation)
     expect(flatStyle(moving.getByTestId('program-this-week-fade')).opacity).toBe(0)
     mockReduced.value = true
-    const still = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    const still = render(<ProgramScreen {...PROGRAM} />, wrap)
+    scrub(still)
     expect(flatStyle(still.getByTestId('program-this-week-fade')).opacity).toBe(1)
   })
 
@@ -1095,8 +1160,12 @@ describe('Program worst cases', () => {
     const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
     stepSeason(rendered, 'increment')
     // Week 5 is Train, locked: the numeral is in the words at 0.72, never a phase ink
-    expect(rendered.getByTestId('program-scorebug-week-value')).toHaveTextContent('5')
-    const value = flatStyle(rendered.getByTestId('program-scorebug-week-value'))
+    expect(
+      rendered.getByTestId('program-scorebug-week-value', { includeHiddenElements: true })
+    ).toHaveTextContent('5')
+    const value = flatStyle(
+      rendered.getByTestId('program-scorebug-week-value', { includeHiddenElements: true })
+    )
     expect(value.color).toBe(theme.chalk.hex)
     expect(value.opacity).toBe(MUTED_ALPHA)
     // A keyboard or reader step swaps the number with no wipe
@@ -1149,7 +1218,9 @@ describe('Program worst cases', () => {
   it('keeps words you read on a locked phase at 0.72, never fainter', () => {
     const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
     const words = sportTheme('basketball', 'chalkboard').chalk.hex
-    const tape = rendered.getByTestId('program-season-tape', { includeHiddenElements: true })
+    const tape = rendered.getByTestId('program-season-tape-words', {
+      includeHiddenElements: true,
+    })
     const wordsText = tape.findAll(
       (n) => n.props.fill === words && typeof n.props.fillOpacity === 'number'
     )
@@ -1256,15 +1327,117 @@ describe('Program worst cases', () => {
     expect(passOffset()).toBeGreaterThan(0)
   })
 
-  it('writes Back to this week in the live phase ink, and snaps inside 300ms', () => {
+  it('writes Back to this week in the live phase ink, already shown when Program opens away', () => {
     const rendered = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
     expect(flatStyle(rendered.getByText('Back to this week')).color).toBe(
       phaseMarker('basketball', 'chalkboard', 'Build').hex
     )
-    // Reanimated settles a critically damped spring about 1.5x its duration
-    expect(SNAP.dampingRatio).toBe(1)
-    expect(SNAP.duration * 1.5).toBeLessThan(300)
+    // Back from a schedule on week 7: the way home is there, not fading in
+    expect(
+      flatStyle(rendered.getByTestId('program-this-week-fade', { includeHiddenElements: true }))
+        .opacity
+    ).toBe(1)
     expect(WEEK_PITCH).toBe(34)
+  })
+
+  it('snaps with a 220ms ease-out that never overshoots, even retargeted mid-flight', () => {
+    expect(SNAP_MS).toBeLessThan(300)
+    // y control points in [0, 1]: the curve can't leave its range
+    expect([SNAP_BEZIER[1], SNAP_BEZIER[3]].every((y) => y >= 0 && y <= 1)).toBe(true)
+    const ease = cubicBezier(...SNAP_BEZIER)
+    // withTiming: from where the tape is to the target over SNAP_MS, with no carried velocity
+    const run = (from: number, to: number, ms: number) =>
+      Array.from({ length: ms + 1 }, (_, t) => from + (to - from) * ease(Math.min(1, t / SNAP_MS)))
+    // Uninterrupted, 4 to 7: lands at 220ms, never past 7
+    const straight = run(4, 7, SNAP_MS)
+    expect(Math.max(...straight)).toBeLessThanOrEqual(7 + 1e-9)
+    expect(straight[SNAP_MS]).toBeCloseTo(7, 6)
+    // Retargeted at 60ms to 5: starts again from where it is, lands 220ms later, never past 5
+    const before = run(4, 7, 60)
+    const at = before[60]
+    const after = run(at, 5, SNAP_MS)
+    expect(after[SNAP_MS]).toBeCloseTo(5, 6)
+    const overshoot = Math.max(0, ...after.map((v) => (at > 5 ? 5 - v : v - 5)))
+    expect(overshoot).toBeLessThan(1e-9)
+  })
+
+  it('ignores the click a mouse drag leaves behind, and still takes a plain tap', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000)
+    try {
+      const onShowWeek = jest.fn()
+      const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+      const strip = () => rendered.getByTestId('program-season').props
+      const tap = () => rendered.getByTestId('program-season-tap', { includeHiddenElements: true })
+      // Drag left from week 4 to week 7, slowing to a stop before letting go
+      act(() => {
+        strip().onStartShouldSetResponderCapture(dragAt(200, 200, 0, 0))
+        strip().onResponderGrant(dragAt(200, 200, 10, 10))
+        strip().onResponderMove(dragAt(150, 200, 20, 10))
+        strip().onResponderMove(dragAt(98, 150, 30, 20))
+        strip().onResponderMove(dragAt(98, 98, 300, 30))
+        strip().onResponderRelease(dragAt(98, 98, 300, 300))
+      })
+      expect(onShowWeek).toHaveBeenLastCalledWith(7)
+      // The browser's trailing click lands on the tape's left side: ignored
+      onShowWeek.mockClear()
+      fireEvent.press(tap(), { nativeEvent: { locationX: 20 } })
+      expect(onShowWeek).not.toHaveBeenCalled()
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(7)
+      // A plain tap a moment later works: 20 is 4.9 weeks left of the caret on week 7
+      now.mockReturnValue(10_500)
+      fireEvent.press(tap(), { nativeEvent: { locationX: 20 } })
+      expect(onShowWeek).toHaveBeenLastCalledWith(2)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('steps a week on a 24pt flick in 20ms with a single move', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(5_000)
+    try {
+      const onShowWeek = jest.fn()
+      const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+      const card = () => rendered.getByTestId('program-week-swipe').props
+      act(() => {
+        card().onStartShouldSetResponderCapture(fingerAt(200, 100, 0))
+      })
+      now.mockReturnValue(5_020)
+      expect(card().onMoveShouldSetResponder(fingerAt(176, 101, 20))).toBe(true)
+      act(() => {
+        card().onResponderGrant(fingerAt(176, 101, 20))
+        card().onResponderRelease(fingerAt(176, 101, 20))
+      })
+      expect(onShowWeek).toHaveBeenLastCalledWith(5)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('tells a keyboard press from a click, and keeps the trail tapered and the words clear of the fade', () => {
+    expect(pressedByKeyboard({ nativeEvent: { type: 'keyup' } })).toBe(true)
+    expect(pressedByKeyboard({ nativeEvent: { type: 'click', detail: 0 } })).toBe(true)
+    expect(pressedByKeyboard({ nativeEvent: { type: 'click', detail: 1 } })).toBe(false)
+    expect(pressedByKeyboard({ nativeEvent: {} })).toBe(false)
+    // Broad when slow, sleek when fast, within bounds
+    expect(trailTaper(0)).toBeGreaterThan(trailTaper(1))
+    expect(trailTaper(0)).toBeLessThanOrEqual(1.25)
+    expect(trailTaper(-10)).toBeGreaterThanOrEqual(0.55)
+    // The fade is narrow and covers only the marks: the words are a layer above it
+    expect(EDGE_FADE).toBeLessThanOrEqual(18)
+    const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+    const marks = rendered.getByTestId('program-season-tape', { includeHiddenElements: true })
+    const wordsLayer = rendered.getByTestId('program-season-tape-words', {
+      includeHiddenElements: true,
+    })
+    const hasNumber = (n: { props: { children?: unknown } }) => n.props.children === '4'
+    expect(marks.findAll(hasNumber)).toHaveLength(0)
+    expect(wordsLayer.findAll(hasNumber).length).toBeGreaterThan(0)
+    // A keyboard step leaves no trail behind
+    stepSeason(rendered, 'increment')
+    const trail = rendered.getByTestId('program-season-trail-build', {
+      includeHiddenElements: true,
+    })
+    expect(flatStyle(trail).width).toBe(0)
   })
 
   it('brings the slider home from "Back to this week" and from the Program tab', () => {
