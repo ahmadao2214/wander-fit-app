@@ -1440,6 +1440,72 @@ describe('Program worst cases', () => {
     expect(flatStyle(trail).width).toBe(0)
   })
 
+  it('clears an in-flight drag trail at once when returning home by keyboard', () => {
+    const reanimated =
+      jest.requireMock<typeof import('../../../../jest/reanimatedMock')>('react-native-reanimated')
+    const cancelSpy = jest.spyOn(reanimated, 'cancelAnimation')
+    // Keep trailTail mid-flight (lagging behind trailHead) when its 270ms wipe runs.
+    const timingSpy = jest
+      .spyOn(reanimated, 'withTiming')
+      .mockImplementation((to: unknown, cfg?: { duration?: number }) => {
+        return typeof to === 'number' && cfg?.duration === 270 && to > 5 ? 4.5 : to
+      })
+    try {
+      const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+      const strip = () => rendered.getByTestId('program-season').props
+      const dragToWeek7 = () => {
+        act(() => {
+          strip().onStartShouldSetResponderCapture(dragAt(200, 200, 0, 0))
+          strip().onResponderGrant(dragAt(200, 200, 10, 10))
+          strip().onResponderMove(dragAt(150, 200, 20, 10))
+          strip().onResponderMove(dragAt(98, 150, 30, 20))
+          strip().onResponderMove(dragAt(98, 98, 300, 30))
+          strip().onResponderRelease(dragAt(98, 98, 300, 300))
+        })
+      }
+      const trailWidths = () => [
+        flatStyle(
+          rendered.getByTestId('program-season-trail-build', { includeHiddenElements: true })
+        ).width,
+        flatStyle(
+          rendered.getByTestId('program-season-trail-train', { includeHiddenElements: true })
+        ).width,
+      ]
+
+      // Drag from Week 4 to Week 7: a trail is mid-flight across Train
+      dragToWeek7()
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(7)
+      expect(Math.max(...trailWidths().map((w) => Number(w ?? 0)))).toBeGreaterThan(0)
+
+      // Keyboard activation (detail: 0) on Back to this week clears the in-flight trail immediately
+      cancelSpy.mockClear()
+      fireEvent.press(rendered.getByText('Back to this week'), {
+        nativeEvent: { type: 'click', detail: 0 },
+      })
+      // Re-render so the Jest Reanimated mock re-evaluates useAnimatedStyle after the effect ran.
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+      expect(cancelSpy).toHaveBeenCalled()
+      expect(trailWidths()).toEqual([0, 0])
+
+      // Same when returning home via keyboard on the Scorebug
+      dragToWeek7()
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(Math.max(...trailWidths().map((w) => Number(w ?? 0)))).toBeGreaterThan(0)
+      cancelSpy.mockClear()
+      fireEvent.press(rendered.getByTestId('program-scorebug'), {
+        nativeEvent: { type: 'click', detail: 0 },
+      })
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+      expect(cancelSpy).toHaveBeenCalled()
+      expect(trailWidths()).toEqual([0, 0])
+    } finally {
+      timingSpy.mockRestore()
+      cancelSpy.mockRestore()
+    }
+  })
+
   it('brings the slider home from "Back to this week" and from the Program tab', () => {
     const onSelectTab = jest.fn()
     const rendered = render(<ProgramScreen {...PROGRAM} onSelectTab={onSelectTab} />, wrap)

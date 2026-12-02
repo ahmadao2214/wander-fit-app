@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -582,6 +583,12 @@ export function SeasonSlider({
   live.current.onWeek = onWeek
   live.current.still = still
 
+  const clearTrail = (at: number) => {
+    cancelAnimation(trailTail)
+    trailHead.set(at)
+    trailTail.set(at)
+  }
+
   const snapTo = (to: number, animate: boolean) => {
     target.current = to
     pos.set(
@@ -608,6 +615,7 @@ export function SeasonSlider({
   useEffect(() => {
     selected.current = week
     if (live.current.dragging || target.current === week) return
+    if (instant) clearTrail(week)
     snapTo(week, !instant)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [week])
@@ -671,9 +679,9 @@ export function SeasonSlider({
 
   // Keyboard and assistive steps: no motion.
   const step = (to: number) => {
-    // A keyboard step clears any trail at once.
-    trailTail.set(trailHead.get())
     const w = select(to, 'step')
+    // A keyboard step clears any trail at once.
+    clearTrail(w)
     snapTo(w, false)
   }
 
