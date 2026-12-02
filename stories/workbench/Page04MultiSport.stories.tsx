@@ -4,7 +4,7 @@ import { expect, within } from 'storybook/test'
 import { FirstRunRevealScreen } from '../../components/screens/onboarding/FirstRunRevealScreen'
 import { ProgramScreen } from '../../components/screens/training'
 import { boardAccessibilityLabel, boardSpecFor } from '../../lib/sportBoards'
-import { sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import { phaseMarker, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import { useFrame } from './frame/StoryFrame'
 import { PROGRAM } from './fixtures/todayProgram'
@@ -90,8 +90,16 @@ async function playReveal(canvasElement: HTMLElement, sport: SportSlug, scheme: 
 async function playProgram(canvasElement: HTMLElement, sport: SportSlug, scheme: Scheme) {
   const canvas = within(canvasElement)
   const theme = sportTheme(sport, scheme)
+  const buildInk = hexToRgbString(phaseMarker(sport, scheme, 'Build').hex)
   const text = canvasElement.textContent ?? ''
-  for (const line of ['Program', 'WEEK', 'This week · ', 'Week schedule', 'BUILD', 'SHARPEN']) {
+  for (const line of [
+    'Program',
+    'WEEK',
+    'This week · ',
+    'Modify your schedule',
+    'BUILD',
+    'SHARPEN',
+  ]) {
     expect(text).toContain(line)
   }
   // The scorebug reads the week alone; the phase is on the slider.
@@ -99,21 +107,21 @@ async function playProgram(canvasElement: HTMLElement, sport: SportSlug, scheme:
   // The strip ends with no finish word: no "First game" or "First meet" on Program.
   expect(text.toUpperCase()).not.toContain(boardSpecFor(sport).firstEvent.toUpperCase())
   assertNoForbiddenCopy(canvasElement)
-  // The season slider, not the court: the sport changes the strip's marker.
+  // The season slider, not the court: the sport changes the strip's phase ink.
   const strip = canvas.getByRole('slider', { name: 'Season' })
   await expect(strip).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
   expect(canvas.queryByTestId(`program-${sport}-board`)).toBeNull()
   expect(
     window.getComputedStyle(canvas.getByTestId(`program-${sport}-season-here`)).backgroundColor
-  ).toBe(hexToRgbString(theme.marker.hex))
+  ).toBe(buildInk)
   expect(window.getComputedStyle(canvas.getByTestId(`program-${sport}`)).backgroundColor).toBe(
     hexToRgbString(theme.boardSurface.hex)
   )
-  // The sport changes the marker: the scorebug week number and the active tab take it.
+  // The sport changes the marker: the scorebug week takes Build's phase ink and the active tab takes the sport marker.
   const marker = hexToRgbString(theme.marker.hex)
   expect(
     window.getComputedStyle(canvas.getByTestId(`program-${sport}-scorebug-week-value`)).color
-  ).toBe(marker)
+  ).toBe(buildInk)
   expect(window.getComputedStyle(canvas.getByTestId('tab-program-label')).color).toBe(marker)
   // No filled button on the Program board.
   const face = hexToRgbString(theme.button.hex)
