@@ -260,7 +260,7 @@ function LiftFrame({
 /** The web keeps the page from scrolling or selecting text under a held row. */
 const WEB_GRIP: ViewStyle | null =
   Platform.OS === 'web'
-    ? ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as ViewStyle)
+    ? ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as unknown as ViewStyle)
     : null
 const WEB_ROW: ViewStyle | null =
   Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : null

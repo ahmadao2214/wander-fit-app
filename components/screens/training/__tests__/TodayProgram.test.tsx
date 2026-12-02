@@ -11,10 +11,17 @@ import {
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { MUTED_ALPHA, phaseMarker, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { ProgramMonthScreen } from '../ProgramMonthScreen'
 import { lockTipPlacement } from '../LockTip'
-import { ProgramScreen } from '../ProgramScreen'
+import { cardSwipeWeek, pressedByKeyboard, ProgramScreen } from '../ProgramScreen'
+import {
+  EDGE_FADE,
+  SNAP_BEZIER,
+  SNAP_MS,
+  trailTaper,
+  WEEK_PITCH,
+} from '../../../board/SeasonSlider'
 import { edgePull, ProgramWeekScheduleScreen } from '../ProgramWeekScheduleScreen'
 import {
   WEEK_SAVING,
@@ -71,6 +78,93 @@ function stepSeason(rendered: ReturnType<typeof render>, actionName: 'increment'
   act(() => slider.props.onAccessibilityAction({ nativeEvent: { actionName } }))
 }
 
+/**
+ * A horizontal drag sample: the finger at x (was at prevX), at time t (the
+ * previous sample at prevT), for the strip's responder handlers.
+ */
+function dragAt(x: number, prevX: number, t: number, prevT: number) {
+  return {
+    nativeEvent: {
+      pageX: x,
+      pageY: 100,
+      locationX: x,
+      locationY: 40,
+      timestamp: t,
+      touches: [{ pageX: x, pageY: 100 }],
+      changedTouches: [{ pageX: x, pageY: 100 }],
+    },
+    touchHistory: {
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: t,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: 200,
+          startPageY: 100,
+          startTimeStamp: 0,
+          currentPageX: x,
+          currentPageY: 100,
+          currentTimeStamp: t,
+          previousPageX: prevX,
+          previousPageY: 100,
+          previousTimeStamp: prevT,
+        },
+      ],
+    },
+  }
+}
+
+/** CSS cubic-bezier(x1, y1, x2, y2) as a function of progress, solved for x by bisection. */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const axis = (a: number, b: number, t: number) =>
+    3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3
+  return (x: number) => {
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2
+      if (axis(x1, x2, mid) < x) lo = mid
+      else hi = mid
+    }
+    return axis(y1, y2, (lo + hi) / 2)
+  }
+}
+
+/** A one-finger touch at (x, y), at time t, for a view's responder handlers. */
+function fingerAt(x: number, y: number, t: number) {
+  return {
+    nativeEvent: {
+      pageX: x,
+      pageY: y,
+      locationX: x,
+      locationY: y,
+      timestamp: t,
+      touches: [{ pageX: x, pageY: y }],
+      changedTouches: [{ pageX: x, pageY: y }],
+    },
+    touchHistory: {
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: t,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: x,
+          startPageY: y,
+          startTimeStamp: t,
+          currentPageX: x,
+          currentPageY: y,
+          currentTimeStamp: t,
+          previousPageX: x,
+          previousPageY: y,
+          previousTimeStamp: t,
+        },
+      ],
+    },
+  }
+}
+
 function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
   const text = screenText(rendered)
   expect(text).not.toMatch(/\b1[23]\s*weeks\b/i)
@@ -122,12 +216,14 @@ describe('ProgramScreen', () => {
         theme.boardSurface.hex
       )
       expect(rendered.getByTestId('program-scorebug-week-value')).toHaveTextContent('4')
+      // Alive on Program: the numeral is the shown week's phase marker (Build here)
       expect(flatStyle(rendered.getByTestId('program-scorebug-week-value')).color).toBe(
-        theme.marker.hex
+        phaseMarker('soccer', scheme, 'Build').hex
       )
       // No court, no phase sheet, no list of weeks
       expect(rendered.queryByTestId('program-board')).toBeNull()
       expect(rendered.queryByTestId('program-scorebug-phase')).toBeNull()
+      // On this week it is a plain summary: nothing to go back to
       expect(rendered.getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 4.')
       // The phase is still on the slider, its one place on Program
       expect(screenText(rendered)).toContain('BUILD')
@@ -138,13 +234,22 @@ describe('ProgramScreen', () => {
         now: 4,
         text: 'Week 4, Build, this week',
       })
-      expect(flatStyle(slider).height).toBeGreaterThanOrEqual(44)
-      // The ring is filled with the board; the athlete's dot sits above it in the marker
-      const thumb = rendered.getByTestId('program-season-thumb', { includeHiddenElements: true })
-      expect(flatStyle(thumb).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(flatStyle(thumb).borderColor).toBe(theme.marker.hex)
-      const here = rendered.getByTestId('program-season-here', { includeHiddenElements: true })
-      expect(flatStyle(here).backgroundColor).toBe(theme.marker.hex)
+      expect(flatStyle(slider).height).toBeGreaterThanOrEqual(88)
+      // The caret and the athlete's dot are drawn, hidden from the reader; the dot is in its phase ink
+      expect(
+        rendered.getByTestId('program-season-thumb', {
+          includeHiddenElements: true,
+        })
+      ).toBeTruthy()
+      const here = rendered.getByTestId('program-season-here', {
+        includeHiddenElements: true,
+      })
+      expect(flatStyle(here).backgroundColor).toBe(phaseMarker('soccer', scheme, 'Build').hex)
+      expect(
+        rendered.getByTestId('program-season-tally', {
+          includeHiddenElements: true,
+        })
+      ).toBeTruthy()
 
       expect(rendered.getByTestId('program-week-title').props.accessibilityLabel).toBe(
         'This week · Nov 23 – Nov 29'
@@ -154,8 +259,10 @@ describe('ProgramScreen', () => {
       expect(flatStyle(rendered.getByText('45 min · 5 exercises · Done')).color).toBe(words)
       expect(rendered.queryByText('Back to this week')).toBeNull()
 
-      // No filled button; the schedule link is text and opens this week
+      // No filled button; the schedule link is plain text and opens this week
       expect(rendered.queryByTestId('program-primary')).toBeNull()
+      expect(rendered.getByText('Modify your schedule')).toBeTruthy()
+      expect(rendered.queryByText('Week schedule')).toBeNull()
       fireEvent.press(rendered.getByTestId('program-view-week'))
       expect(onOpenWeekSchedule).toHaveBeenCalledWith(4)
       fireEvent.press(
@@ -197,10 +304,14 @@ describe('ProgramWeekScheduleScreen', () => {
     // A grip on the workouts that can move; none on the done ones
     expect(rendered.queryByTestId('program-week-day-23-grip')).toBeNull()
     expect(
-      rendered.getByTestId('program-week-day-25-grip', { includeHiddenElements: true })
+      rendered.getByTestId('program-week-day-25-grip', {
+        includeHiddenElements: true,
+      })
     ).toBeTruthy()
     expect(
-      rendered.getByTestId('program-week-day-28-grip', { includeHiddenElements: true })
+      rendered.getByTestId('program-week-day-28-grip', {
+        includeHiddenElements: true,
+      })
     ).toBeTruthy()
     for (const date of [22, 23, 24, 25, 26, 27, 28]) {
       expect(rendered.getByTestId(`program-week-day-${date}`)).toBeTruthy()
@@ -271,7 +382,9 @@ function layOutWeek(rendered: ReturnType<typeof render>, heights: Record<number,
 
 /** Picks Wednesday up by its grip and drags it `dy` down, then lets go. */
 function dragWednesday(rendered: ReturnType<typeof render>, dy: number) {
-  const grip = rendered.getByTestId('program-week-day-25-grip', { includeHiddenElements: true })
+  const grip = rendered.getByTestId('program-week-day-25-grip', {
+    includeHiddenElements: true,
+  })
   act(() => {
     grip.props.onResponderGrant(touchAt(300))
   })
@@ -326,8 +439,14 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
 
     fireEvent.press(rendered.getByTestId('program-week-day-28-target'))
     expect(onMoveTo).toHaveBeenCalledWith(
-      expect.objectContaining({ key: '2026-11-25', name: 'Lower Body Foundation' }),
-      expect.objectContaining({ key: '2026-11-28', name: 'Power & Conditioning' })
+      expect.objectContaining({
+        key: '2026-11-25',
+        name: 'Lower Body Foundation',
+      }),
+      expect.objectContaining({
+        key: '2026-11-28',
+        name: 'Power & Conditioning',
+      })
     )
     fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
     expect(onMoveTo).toHaveBeenLastCalledWith(
@@ -361,7 +480,9 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
       'Swap with Power & Conditioning'
     )
     expect(
-      rendered.getByTestId('program-week-day-25-origin', { includeHiddenElements: true })
+      rendered.getByTestId('program-week-day-25-origin', {
+        includeHiddenElements: true,
+      })
     ).toBeTruthy()
     swap.release()
     expect(onMoveTo).toHaveBeenCalledWith(
@@ -443,7 +564,9 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     )
     expect(rendered.getByTestId('program-week-day-25-in-progress')).toHaveTextContent('In progress')
     expect(
-      rendered.queryByTestId('program-week-day-25-grip', { includeHiddenElements: true })
+      rendered.queryByTestId('program-week-day-25-grip', {
+        includeHiddenElements: true,
+      })
     ).toBeNull()
     expect(rendered.queryByTestId('program-week-day-25-move')).toBeNull()
     fireEvent(rendered.getByTestId('program-week-day-25-open'), 'longPress')
@@ -470,7 +593,11 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     expect(row.props.accessibilityActions).toEqual([
       { name: 'moveLater', label: 'Move later: Move to Thu, Nov 26' },
     ])
-    act(() => row.props.onAccessibilityAction({ nativeEvent: { actionName: 'moveLater' } }))
+    act(() =>
+      row.props.onAccessibilityAction({
+        nativeEvent: { actionName: 'moveLater' },
+      })
+    )
     expect(onMoveTo).toHaveBeenCalledWith(
       expect.objectContaining({ key: '2026-11-25' }),
       expect.objectContaining({ key: '2026-11-26' })
@@ -538,7 +665,9 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
       nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 760 } },
     })
     fireEvent(scroll, 'contentSizeChange', 402, 1600)
-    fireEvent(scroll, 'scroll', { nativeEvent: { contentOffset: { x: 0, y: 300 } } })
+    fireEvent(scroll, 'scroll', {
+      nativeEvent: { contentOffset: { x: 0, y: 300 } },
+    })
     const list = rendered.UNSAFE_getByType(ScrollView).instance as unknown as {
       measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void
       scrollTo: jest.Mock
@@ -547,7 +676,9 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     list.measureInWindow = (cb) => cb(0, 0, 402, 760)
     const scrollTo = jest.fn()
     list.scrollTo = scrollTo
-    const grip = rendered.getByTestId('program-week-day-25-grip', { includeHiddenElements: true })
+    const grip = rendered.getByTestId('program-week-day-25-grip', {
+      includeHiddenElements: true,
+    })
     act(() => grip.props.onResponderGrant(touchAt(400)))
     // The middle of the list: no scroll
     act(() => grip.props.onResponderMove(touchAt(420, 400, 400)))
@@ -603,9 +734,9 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     expect(onNotice).toHaveBeenLastCalledWith(WEEK_SAVING)
     // Screen reader
     act(() =>
-      rendered
-        .getByTestId('program-week-day-25-open')
-        .props.onAccessibilityAction({ nativeEvent: { actionName: 'moveLater' } })
+      rendered.getByTestId('program-week-day-25-open').props.onAccessibilityAction({
+        nativeEvent: { actionName: 'moveLater' },
+      })
     )
     // Tap, while picked up with Move
     rendered.rerender(
@@ -657,7 +788,9 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
       wrap
     )
     layOutWeek(rendered)
-    const grip = rendered.getByTestId('program-week-day-25-grip', { includeHiddenElements: true })
+    const grip = rendered.getByTestId('program-week-day-25-grip', {
+      includeHiddenElements: true,
+    })
     act(() => grip.props.onResponderGrant(touchAt(300)))
     act(() => grip.props.onResponderMove(touchAt(360, 300, 300)))
     expect(rendered.getByTestId('program-week-day-28-target')).toBeTruthy()
@@ -668,7 +801,12 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
         {...WEEK_SCHEDULE}
         days={WEEK_SCHEDULE.days.map((d) =>
           d.key === '2026-11-25' && d.kind === 'session'
-            ? { ...d, status: 'done' as const, canMove: false, fixed: 'done' as const }
+            ? {
+                ...d,
+                status: 'done' as const,
+                canMove: false,
+                fixed: 'done' as const,
+              }
             : d
         )}
         onMoveTo={jest.fn()}
@@ -893,12 +1031,18 @@ describe('Program: lock tip, the way back, no finish word', () => {
     expect(flatStyle(rendered.getByTestId('program-this-week')).minHeight).toBe(44)
   })
 
-  it('fades the way back in, and just shows it under Reduce Motion', () => {
-    const moving = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+  it('fades the way back in after a scrub, and just shows it under Reduce Motion', () => {
+    const scrub = (r: ReturnType<typeof render>) =>
+      fireEvent.press(r.getByTestId('program-season-tap', { includeHiddenElements: true }), {
+        nativeEvent: { locationX: 185 + 3 * 34 },
+      })
+    const moving = render(<ProgramScreen {...PROGRAM} />, wrap)
+    scrub(moving)
     // The first frame of the fade (the stand-in never re-renders mid-animation)
     expect(flatStyle(moving.getByTestId('program-this-week-fade')).opacity).toBe(0)
     mockReduced.value = true
-    const still = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    const still = render(<ProgramScreen {...PROGRAM} />, wrap)
+    scrub(still)
     expect(flatStyle(still.getByTestId('program-this-week-fade')).opacity).toBe(1)
   })
 
@@ -920,7 +1064,7 @@ describe('Program worst cases', () => {
   it('shows the welcome line and a first week that runs into December, with nothing Done', () => {
     const rendered = render(<ProgramScreen {...PROGRAM_FIRST_WEEK} />, wrap)
     expect(rendered.getByText('Up next · Tomorrow · Lower Body Foundation')).toBeTruthy()
-    expect(rendered.getByText('Week 1 · Nov 26 – Dec 2')).toBeTruthy()
+    expect(rendered.getByText('Nov 26 – Dec 2')).toBeTruthy()
     expect(rendered.getByLabelText(/^Mon, Nov 30, Power & Conditioning/)).toBeTruthy()
     expect(rendered.queryByText(/Done/)).toBeNull()
     expectNoForbiddenCopy(rendered)
@@ -952,13 +1096,13 @@ describe('Program worst cases', () => {
     expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(1)
   })
 
-  it('jumps to the week under a tap on the strip', () => {
+  it('goes to the week under a tap, measured from the caret in the middle', () => {
     const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
-    // At the default 370pt width, week 1's span starts at 16pt and each of the twelve weeks is ~27pt
+    // 370pt wide: the caret is at 185 on week 4, weeks 34pt apart; 340 is 4.6 weeks right
     fireEvent.press(rendered.getByTestId('program-season-tap', { includeHiddenElements: true }), {
       nativeEvent: { locationX: 340 },
     })
-    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(12)
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(9)
   })
 
   it('takes a sideways drag from the scroll but leaves a vertical one alone', () => {
@@ -1011,6 +1155,357 @@ describe('Program worst cases', () => {
     expect(rendered.getByText('Back to this week')).toBeTruthy()
   })
 
+  it('keeps the scorebug on the shown week: words at 0.72 when locked, a tap brings it home', () => {
+    const theme = sportTheme('basketball', 'chalkboard')
+    const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+    stepSeason(rendered, 'increment')
+    // Week 5 is Train, locked: the numeral is in the words at 0.72, never a phase ink
+    expect(
+      rendered.getByTestId('program-scorebug-week-value', { includeHiddenElements: true })
+    ).toHaveTextContent('5')
+    const value = flatStyle(
+      rendered.getByTestId('program-scorebug-week-value', { includeHiddenElements: true })
+    )
+    expect(value.color).toBe(theme.chalk.hex)
+    expect(value.opacity).toBe(MUTED_ALPHA)
+    // A keyboard or reader step swaps the number with no wipe
+    expect(
+      rendered.queryByTestId('program-scorebug-week-value-leaving', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
+    // The card drops "Week 5": the scorebug says it. The reader still hears it.
+    expect(rendered.getByText('Nov 30 – Dec 6')).toBeTruthy()
+    expect(rendered.getByTestId('program-week-title').props.accessibilityLabel).toBe(
+      'Week 5 · Nov 30 – Dec 6, locked'
+    )
+    const bug = rendered.getByTestId('program-scorebug')
+    expect(bug.props.accessibilityLabel).toBe('Week 5. Back to this week.')
+    expect(
+      rendered.queryByTestId('program-scorebug-chevron', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
+    fireEvent.press(bug)
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+    expect(rendered.getByTestId('program-scorebug').props.accessibilityLabel).toBe('Week 4.')
+  })
+
+  it("gives the locked week's tally mark the phase ink, and everything else on it the words", () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} week={6} />, wrap)
+    const tally = rendered.getByTestId('program-season-tally', {
+      includeHiddenElements: true,
+    })
+    const train = phaseMarker('basketball', 'chalkboard', 'Train').hex
+    const words = sportTheme('basketball', 'chalkboard').chalk.hex
+    // Both passes of the tally carry Train's ink, though Train is locked
+    expect(tally.findAll((n) => n.props.stroke === train).length).toBeGreaterThanOrEqual(2)
+    expect(tally.findAll((n) => n.props.stroke === words)).toHaveLength(0)
+    // The trail is cut by phase: locked Train in the words at 0.52, unlocked Build in its ink
+    const trainTrail = rendered.getByTestId('program-season-trail-train', {
+      includeHiddenElements: true,
+    })
+    expect(flatStyle(trainTrail).backgroundColor).toBe(words)
+    expect(flatStyle(trainTrail).opacity).toBe(0.52)
+    const buildTrail = rendered.getByTestId('program-season-trail-build', {
+      includeHiddenElements: true,
+    })
+    expect(flatStyle(buildTrail).backgroundColor).toBe(
+      phaseMarker('basketball', 'chalkboard', 'Build').hex
+    )
+  })
+
+  it('keeps words you read on a locked phase at 0.72, never fainter', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+    const words = sportTheme('basketball', 'chalkboard').chalk.hex
+    const tape = rendered.getByTestId('program-season-tape-words', {
+      includeHiddenElements: true,
+    })
+    const wordsText = tape.findAll(
+      (n) => n.props.fill === words && typeof n.props.fillOpacity === 'number'
+    )
+    // Phase names and week numbers: at least TRAIN, SHARPEN and the locked weeks
+    expect(wordsText.length).toBeGreaterThan(8)
+    expect(Math.min(...wordsText.map((n) => n.props.fillOpacity as number))).toBeGreaterThanOrEqual(
+      MUTED_ALPHA
+    )
+  })
+
+  it('steps a week with a sideways swipe on the week card, and the ruler follows', () => {
+    // dx from touch-down; a short quick flick counts too; vertical and tiny moves don't
+    expect(cardSwipeWeek(4, -80, 0, 1, 12)).toBe(5)
+    expect(cardSwipeWeek(4, 80, 0, 1, 12)).toBe(3)
+    expect(cardSwipeWeek(4, -55, 0, 1, 12)).toBe(5)
+    expect(cardSwipeWeek(4, -30, -0.6, 1, 12)).toBe(5)
+    expect(cardSwipeWeek(4, -30, -0.1, 1, 12)).toBe(4)
+    expect(cardSwipeWeek(4, -20, -2, 1, 12)).toBe(4)
+    expect(cardSwipeWeek(12, -80, 0, 1, 12)).toBe(12)
+    expect(cardSwipeWeek(1, 80, 0, 1, 12)).toBe(1)
+
+    const onShowWeek = jest.fn()
+    const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+    const card = () => rendered.getByTestId('program-week-swipe').props
+    // A 55pt flick to the left: the card takes it after 12pt, and the
+    // whole 55 from touch-down counts, not the 40 after the take.
+    act(() => {
+      card().onStartShouldSetResponderCapture(fingerAt(200, 100, 0))
+    })
+    expect(card().onMoveShouldSetResponder(fingerAt(185, 101, 16))).toBe(true)
+    act(() => {
+      card().onResponderGrant(fingerAt(185, 101, 16))
+      card().onResponderMove(fingerAt(150, 101, 40))
+      card().onResponderRelease(fingerAt(145, 101, 44))
+    })
+    expect(onShowWeek).toHaveBeenLastCalledWith(5)
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(5)
+
+    // A vertical swipe stays the scroll's
+    onShowWeek.mockClear()
+    act(() => {
+      card().onStartShouldSetResponderCapture(fingerAt(200, 100, 100))
+    })
+    expect(card().onMoveShouldSetResponder(fingerAt(206, 170, 130))).toBe(false)
+    expect(onShowWeek).not.toHaveBeenCalled()
+  })
+
+  it('jumps to the week under a web click that has no locationX, and never emits NaN', () => {
+    const onShowWeek = jest.fn()
+    const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+    const tap = () => rendered.getByTestId('program-season-tap', { includeHiddenElements: true })
+    // 370pt wide: the caret at 185 is on week 4; 300 is 115pt right, three weeks and a bit
+    fireEvent.press(tap(), {
+      nativeEvent: { clientX: 320 },
+      currentTarget: { getBoundingClientRect: () => ({ left: 20 }) },
+    })
+    expect(onShowWeek).toHaveBeenLastCalledWith(7)
+    // No coordinates at all: nothing happens
+    onShowWeek.mockClear()
+    fireEvent.press(tap(), { nativeEvent: {} })
+    expect(onShowWeek).not.toHaveBeenCalled()
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(7)
+  })
+
+  it('moves with no motion after a keyboard or screen-reader step, and traces after a touch', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+    const fade = () =>
+      flatStyle(rendered.getByTestId('program-this-week-fade', { includeHiddenElements: true }))
+    const passOffset = () =>
+      rendered
+        .getByTestId('program-season-tally', { includeHiddenElements: true })
+        .findAll((n) => typeof n.props.strokeDashoffset === 'number')[0]?.props.strokeDashoffset
+    // A screen-reader step: Back to this week shows at once, the tally is already drawn
+    stepSeason(rendered, 'increment')
+    expect(fade().opacity).toBe(1)
+    expect(passOffset()).toBe(0)
+    // A keyboard press on Back to this week: no cross-fade, no wipe
+    fireEvent.press(rendered.getByText('Back to this week'), { nativeEvent: { type: 'keyup' } })
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+    expect(
+      rendered.queryAllByTestId('cross-fade-leaving', { includeHiddenElements: true })
+    ).toEqual([])
+    expect(
+      rendered.queryByTestId('program-scorebug-week-value-leaving', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
+    // A tap: the tally traces from its start, the card cross-fades, the number wipes
+    fireEvent.press(rendered.getByTestId('program-season-tap', { includeHiddenElements: true }), {
+      nativeEvent: { locationX: 185 + 34 },
+    })
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(5)
+    expect(passOffset()).toBeGreaterThan(0)
+    expect(fade().opacity).toBe(0)
+    expect(
+      rendered.queryAllByTestId('cross-fade-leaving', { includeHiddenElements: true }).length
+    ).toBeGreaterThan(0)
+    expect(
+      rendered.getByTestId('program-scorebug-week-value-leaving', { includeHiddenElements: true })
+    ).toHaveTextContent('4')
+    // A touch on Back to this week (from outside the ruler) traces the Double Pass too
+    fireEvent.press(rendered.getByText('Back to this week'), { nativeEvent: { type: 'press' } })
+    expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+    expect(passOffset()).toBeGreaterThan(0)
+  })
+
+  it('writes Back to this week in the live phase ink, already shown when Program opens away', () => {
+    const rendered = render(<ProgramScreen {...PROGRAM} week={7} />, wrap)
+    expect(flatStyle(rendered.getByText('Back to this week')).color).toBe(
+      phaseMarker('basketball', 'chalkboard', 'Build').hex
+    )
+    // Back from a schedule on week 7: the way home is there, not fading in
+    expect(
+      flatStyle(rendered.getByTestId('program-this-week-fade', { includeHiddenElements: true }))
+        .opacity
+    ).toBe(1)
+    expect(WEEK_PITCH).toBe(34)
+  })
+
+  it('snaps with a 220ms ease-out that never overshoots, even retargeted mid-flight', () => {
+    expect(SNAP_MS).toBeLessThan(300)
+    // y control points in [0, 1]: the curve can't leave its range
+    expect([SNAP_BEZIER[1], SNAP_BEZIER[3]].every((y) => y >= 0 && y <= 1)).toBe(true)
+    const ease = cubicBezier(...SNAP_BEZIER)
+    // withTiming: from where the tape is to the target over SNAP_MS, with no carried velocity
+    const run = (from: number, to: number, ms: number) =>
+      Array.from({ length: ms + 1 }, (_, t) => from + (to - from) * ease(Math.min(1, t / SNAP_MS)))
+    // Uninterrupted, 4 to 7: lands at 220ms, never past 7
+    const straight = run(4, 7, SNAP_MS)
+    expect(Math.max(...straight)).toBeLessThanOrEqual(7 + 1e-9)
+    expect(straight[SNAP_MS]).toBeCloseTo(7, 6)
+    // Retargeted at 60ms to 5: starts again from where it is, lands 220ms later, never past 5
+    const before = run(4, 7, 60)
+    const at = before[60]
+    const after = run(at, 5, SNAP_MS)
+    expect(after[SNAP_MS]).toBeCloseTo(5, 6)
+    const overshoot = Math.max(0, ...after.map((v) => (at > 5 ? 5 - v : v - 5)))
+    expect(overshoot).toBeLessThan(1e-9)
+  })
+
+  it('ignores the click a mouse drag leaves behind, and still takes a plain tap', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000)
+    try {
+      const onShowWeek = jest.fn()
+      const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+      const strip = () => rendered.getByTestId('program-season').props
+      const tap = () => rendered.getByTestId('program-season-tap', { includeHiddenElements: true })
+      // Drag left from week 4 to week 7, slowing to a stop before letting go
+      act(() => {
+        strip().onStartShouldSetResponderCapture(dragAt(200, 200, 0, 0))
+        strip().onResponderGrant(dragAt(200, 200, 10, 10))
+        strip().onResponderMove(dragAt(150, 200, 20, 10))
+        strip().onResponderMove(dragAt(98, 150, 30, 20))
+        strip().onResponderMove(dragAt(98, 98, 300, 30))
+        strip().onResponderRelease(dragAt(98, 98, 300, 300))
+      })
+      expect(onShowWeek).toHaveBeenLastCalledWith(7)
+      // The browser's trailing click lands on the tape's left side: ignored
+      onShowWeek.mockClear()
+      fireEvent.press(tap(), { nativeEvent: { locationX: 20 } })
+      expect(onShowWeek).not.toHaveBeenCalled()
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(7)
+      // A plain tap a moment later works: 20 is 4.9 weeks left of the caret on week 7
+      now.mockReturnValue(10_500)
+      fireEvent.press(tap(), { nativeEvent: { locationX: 20 } })
+      expect(onShowWeek).toHaveBeenLastCalledWith(2)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('steps a week on a 24pt flick in 20ms with a single move', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(5_000)
+    try {
+      const onShowWeek = jest.fn()
+      const rendered = render(<ProgramScreen {...PROGRAM} onShowWeek={onShowWeek} />, wrap)
+      const card = () => rendered.getByTestId('program-week-swipe').props
+      act(() => {
+        card().onStartShouldSetResponderCapture(fingerAt(200, 100, 0))
+      })
+      now.mockReturnValue(5_020)
+      expect(card().onMoveShouldSetResponder(fingerAt(176, 101, 20))).toBe(true)
+      act(() => {
+        card().onResponderGrant(fingerAt(176, 101, 20))
+        card().onResponderRelease(fingerAt(176, 101, 20))
+      })
+      expect(onShowWeek).toHaveBeenLastCalledWith(5)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('tells a keyboard press from a click, and keeps the trail tapered and the words clear of the fade', () => {
+    expect(pressedByKeyboard({ nativeEvent: { type: 'keyup' } })).toBe(true)
+    expect(pressedByKeyboard({ nativeEvent: { type: 'click', detail: 0 } })).toBe(true)
+    expect(pressedByKeyboard({ nativeEvent: { type: 'click', detail: 1 } })).toBe(false)
+    expect(pressedByKeyboard({ nativeEvent: {} })).toBe(false)
+    // Broad when slow, sleek when fast, within bounds
+    expect(trailTaper(0)).toBeGreaterThan(trailTaper(1))
+    expect(trailTaper(0)).toBeLessThanOrEqual(1.25)
+    expect(trailTaper(-10)).toBeGreaterThanOrEqual(0.55)
+    // The fade is narrow and covers only the marks: the words are a layer above it
+    expect(EDGE_FADE).toBeLessThanOrEqual(18)
+    const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+    const marks = rendered.getByTestId('program-season-tape', { includeHiddenElements: true })
+    const wordsLayer = rendered.getByTestId('program-season-tape-words', {
+      includeHiddenElements: true,
+    })
+    const hasNumber = (n: { props: { children?: unknown } }) => n.props.children === '4'
+    expect(marks.findAll(hasNumber)).toHaveLength(0)
+    expect(wordsLayer.findAll(hasNumber).length).toBeGreaterThan(0)
+    // A keyboard step leaves no trail behind
+    stepSeason(rendered, 'increment')
+    const trail = rendered.getByTestId('program-season-trail-build', {
+      includeHiddenElements: true,
+    })
+    expect(flatStyle(trail).width).toBe(0)
+  })
+
+  it('clears an in-flight drag trail at once when returning home by keyboard', () => {
+    const reanimated =
+      jest.requireMock<typeof import('../../../../jest/reanimatedMock')>('react-native-reanimated')
+    const cancelSpy = jest.spyOn(reanimated, 'cancelAnimation')
+    // Keep trailTail mid-flight (lagging behind trailHead) when its 270ms wipe runs.
+    const timingSpy = jest
+      .spyOn(reanimated, 'withTiming')
+      .mockImplementation((to: unknown, cfg?: { duration?: number }) => {
+        return typeof to === 'number' && cfg?.duration === 270 && to > 5 ? 4.5 : to
+      })
+    try {
+      const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
+      const strip = () => rendered.getByTestId('program-season').props
+      const dragToWeek7 = () => {
+        act(() => {
+          strip().onStartShouldSetResponderCapture(dragAt(200, 200, 0, 0))
+          strip().onResponderGrant(dragAt(200, 200, 10, 10))
+          strip().onResponderMove(dragAt(150, 200, 20, 10))
+          strip().onResponderMove(dragAt(98, 150, 30, 20))
+          strip().onResponderMove(dragAt(98, 98, 300, 30))
+          strip().onResponderRelease(dragAt(98, 98, 300, 300))
+        })
+      }
+      const trailWidths = () => [
+        flatStyle(
+          rendered.getByTestId('program-season-trail-build', { includeHiddenElements: true })
+        ).width,
+        flatStyle(
+          rendered.getByTestId('program-season-trail-train', { includeHiddenElements: true })
+        ).width,
+      ]
+
+      // Drag from Week 4 to Week 7: a trail is mid-flight across Train
+      dragToWeek7()
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(7)
+      expect(Math.max(...trailWidths().map((w) => Number(w ?? 0)))).toBeGreaterThan(0)
+
+      // Keyboard activation (detail: 0) on Back to this week clears the in-flight trail immediately
+      cancelSpy.mockClear()
+      fireEvent.press(rendered.getByText('Back to this week'), {
+        nativeEvent: { type: 'click', detail: 0 },
+      })
+      // Re-render so the Jest Reanimated mock re-evaluates useAnimatedStyle after the effect ran.
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+      expect(cancelSpy).toHaveBeenCalled()
+      expect(trailWidths()).toEqual([0, 0])
+
+      // Same when returning home via keyboard on the Scorebug
+      dragToWeek7()
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(Math.max(...trailWidths().map((w) => Number(w ?? 0)))).toBeGreaterThan(0)
+      cancelSpy.mockClear()
+      fireEvent.press(rendered.getByTestId('program-scorebug'), {
+        nativeEvent: { type: 'click', detail: 0 },
+      })
+      rendered.rerender(<ProgramScreen {...PROGRAM} />)
+      expect(rendered.getByTestId('program-season').props.accessibilityValue.now).toBe(4)
+      expect(cancelSpy).toHaveBeenCalled()
+      expect(trailWidths()).toEqual([0, 0])
+    } finally {
+      timingSpy.mockRestore()
+      cancelSpy.mockRestore()
+    }
+  })
+
   it('brings the slider home from "Back to this week" and from the Program tab', () => {
     const onSelectTab = jest.fn()
     const rendered = render(<ProgramScreen {...PROGRAM} onSelectTab={onSelectTab} />, wrap)
@@ -1047,7 +1542,9 @@ describe('Program worst cases', () => {
     expect(rendered.getByTestId('program-week-title').props.accessibilityLabel).toBe(
       'Week 9 · Dec 28 – Jan 3, locked'
     )
-    const lock = rendered.getByTestId('program-week-lock', { includeHiddenElements: true })
+    const lock = rendered.getByTestId('program-week-lock', {
+      includeHiddenElements: true,
+    })
     // The words colour, never the marker
     expect(String(lock.props.stroke ?? lock.props.color)).toBe(theme.ink.hex)
     expect(String(lock.props.stroke ?? lock.props.color)).not.toBe(theme.marker.hex)
@@ -1076,10 +1573,17 @@ describe('Program worst cases', () => {
   it('cross-fades a tap on the strip, and just swaps a screen-reader step or under Reduce Motion', () => {
     const rendered = render(<ProgramScreen {...PROGRAM} />, wrap)
     const titles = () =>
-      rendered.getAllByTestId('program-week-title', { includeHiddenElements: true })
-    fireEvent.press(rendered.getByTestId('program-season-tap', { includeHiddenElements: true }), {
-      nativeEvent: { locationX: 340 },
-    })
+      rendered.getAllByTestId('program-week-title', {
+        includeHiddenElements: true,
+      })
+    fireEvent.press(
+      rendered.getByTestId('program-season-tap', {
+        includeHiddenElements: true,
+      }),
+      {
+        nativeEvent: { locationX: 340 },
+      }
+    )
     // The week it left fades out above, hidden from touch and the screen reader
     expect(titles()).toHaveLength(2)
     expect(rendered.getAllByTestId('program-week-title')).toHaveLength(1)
@@ -1093,7 +1597,9 @@ describe('Program worst cases', () => {
       nativeEvent: { locationX: 340 },
     })
     expect(
-      still.getAllByTestId('program-week-title', { includeHiddenElements: true })
+      still.getAllByTestId('program-week-title', {
+        includeHiddenElements: true,
+      })
     ).toHaveLength(1)
   })
 
@@ -1112,18 +1618,27 @@ describe('Program worst cases', () => {
     const overflow = (node: { props: { style?: StyleProp<ViewStyle> } }) =>
       StyleSheet.flatten(node.props.style)?.overflow
     expect(frames().map(overflow)).toEqual(['visible', 'visible'])
-    fireEvent.press(rendered.getByTestId('program-season-tap', { includeHiddenElements: true }), {
-      nativeEvent: { locationX: 340 },
-    })
+    fireEvent.press(
+      rendered.getByTestId('program-season-tap', {
+        includeHiddenElements: true,
+      }),
+      {
+        nativeEvent: { locationX: 340 },
+      }
+    )
     // While the old week fades out over the new one, the frame (sized by the
     // week coming in, the one layer in the flow) hides what spills past it
     expect(
-      rendered.getAllByTestId('cross-fade-leaving', { includeHiddenElements: true })
+      rendered.getAllByTestId('cross-fade-leaving', {
+        includeHiddenElements: true,
+      })
     ).toHaveLength(2)
     expect(frames().map(overflow)).toEqual(['hidden', 'hidden'])
     act(() => jest.advanceTimersByTime(500))
     expect(
-      rendered.queryAllByTestId('cross-fade-leaving', { includeHiddenElements: true })
+      rendered.queryAllByTestId('cross-fade-leaving', {
+        includeHiddenElements: true,
+      })
     ).toHaveLength(0)
     expect(frames().map(overflow)).toEqual(['visible', 'visible'])
   }
@@ -1133,7 +1648,11 @@ describe('Program worst cases', () => {
     expect(rendered.getByTestId('program-week-title').props.accessibilityLabel).toBe(
       'Week 2 · Nov 9 – Nov 15'
     )
-    expect(rendered.queryByTestId('program-week-lock', { includeHiddenElements: true })).toBeNull()
+    expect(
+      rendered.queryByTestId('program-week-lock', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
     expect(rendered.queryByTestId('program-week-locked')).toBeNull()
   })
 

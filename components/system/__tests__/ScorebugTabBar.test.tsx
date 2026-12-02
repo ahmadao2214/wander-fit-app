@@ -3,8 +3,8 @@ import { Animated, StyleSheet } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { MUTED_ALPHA, sportTheme } from '../../../lib/sportTokens'
-import { Scorebug } from '../Scorebug'
+import { MUTED_ALPHA, phaseMarker, sportTheme } from '../../../lib/sportTokens'
+import { Scorebug, WIPE_FAST_MS, WIPE_MS } from '../Scorebug'
 import { selectionFeedback } from '../../../lib/haptics'
 import { SYSTEM_TABS, TAB_ACTIVATE, TabBar, resetTabActivation } from '../TabBar'
 
@@ -40,10 +40,12 @@ describe('Scorebug', () => {
       { wrapper: AllTheProviders }
     )
 
-    expect(getByText('WEEK')).toBeTruthy()
-    expect(getByText('4')).toBeTruthy()
-    expect(flatStyle(getByText('WEEK')).color).toBe(theme.chalk.hex)
-    expect(flatStyle(getByText('WEEK')).opacity).toBe(MUTED_ALPHA)
+    expect(getByText('WEEK', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByText('4', { includeHiddenElements: true })).toBeTruthy()
+    expect(flatStyle(getByText('WEEK', { includeHiddenElements: true })).color).toBe(
+      theme.chalk.hex
+    )
+    expect(flatStyle(getByText('WEEK', { includeHiddenElements: true })).opacity).toBe(MUTED_ALPHA)
     // The phase lives on Program's slider and week card, not here.
     expect(queryByText('PHASE')).toBeNull()
     expect(queryByText(/Build|Train|Sharpen/)).toBeNull()
@@ -52,15 +54,17 @@ describe('Scorebug', () => {
     expect(queryByText('SEASON')).toBeNull()
     expect(queryByText('1ST GAME')).toBeNull()
 
-    const weekStyle = flatStyle(getByTestId('bug-week-value'))
+    const weekStyle = flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true }))
     expect(weekStyle.color).toBe(theme.marker.hex)
     expect(weekStyle.fontFamily).toBe('BarlowCondensedBold')
     expect(weekStyle.fontVariant).toEqual(['tabular-nums'])
     // The label and the number share a baseline
-    expect(flatStyle(getByTestId('bug-week')).alignItems).toBe('baseline')
+    expect(flatStyle(getByTestId('bug-week', { includeHiddenElements: true })).alignItems).toBe(
+      'baseline'
+    )
 
     // No box: no border, no fill of its own; 44pt tall, as on Program
-    const surfaceStyle = flatStyle(getByTestId('bug-surface'))
+    const surfaceStyle = flatStyle(getByTestId('bug-surface', { includeHiddenElements: true }))
     expect(surfaceStyle.borderWidth ?? 0).toBe(0)
     expect(surfaceStyle.backgroundColor).toBeUndefined()
     expect(surfaceStyle.minHeight).toBe(44)
@@ -90,6 +94,137 @@ describe('Scorebug', () => {
     expect(summary.props.accessibilityLabel).toBe('Week 11.')
     expect(flatStyle(summary).minHeight).toBe(44)
     expect(queryByTestId('bug-summary-chevron', { includeHiddenElements: true })).toBeNull()
+  })
+})
+
+describe('Scorebug on Program (alive)', () => {
+  beforeEach(() => {
+    mockReducedMotion.value = false
+  })
+
+  it('colours the numeral with the phase marker, or the words at 0.72 when locked', () => {
+    const theme = sportTheme('soccer', 'whiteboard')
+    const { getByTestId, rerender } = render(
+      <Scorebug sport="soccer" scheme="whiteboard" week={2} phase="Build" testID="bug" />,
+      { wrapper: AllTheProviders }
+    )
+    expect(flatStyle(getByTestId('bug-week-value')).color).toBe(
+      phaseMarker('soccer', 'whiteboard', 'Build').hex
+    )
+    rerender(
+      <Scorebug sport="soccer" scheme="whiteboard" week={6} phase="Train" locked testID="bug" />
+    )
+    const locked = flatStyle(getByTestId('bug-week-value'))
+    expect(locked.color).toBe(theme.ink.hex)
+    expect(locked.opacity).toBe(MUTED_ALPHA)
+  })
+
+  it('wipes from the old number to the new one, and not under Reduce Motion or for a step', () => {
+    const props = {
+      sport: 'basketball',
+      scheme: 'chalkboard' as const,
+      phase: 'Build' as const,
+      testID: 'bug',
+    }
+    const { getByTestId, queryByTestId, rerender } = render(<Scorebug {...props} week={3} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+    rerender(<Scorebug {...props} week={4} />)
+    // The old number is still there, hidden from the reader, under the slash
+    const leaving = getByTestId('bug-week-value-leaving', { includeHiddenElements: true })
+    expect(leaving).toHaveTextContent('3')
+    expect(getByTestId('bug-week-value-slash', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByTestId('bug-week-value')).toHaveTextContent('4')
+
+    // A keyboard or reader step: no wipe
+    rerender(<Scorebug {...props} week={5} instant />)
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+
+    mockReducedMotion.value = true
+    rerender(<Scorebug {...props} week={6} />)
+    expect(queryByTestId('bug-week-value-leaving', { includeHiddenElements: true })).toBeNull()
+    expect(getByTestId('bug-week-value')).toHaveTextContent('6')
+  })
+
+  it('wipes leaving this week and coming back: one tree, button or not, clipped to the digits', () => {
+    const base = { sport: 'basketball', scheme: 'chalkboard' as const, testID: 'bug' }
+    const home = jest.fn()
+    const { getByTestId, rerender } = render(<Scorebug {...base} week={4} phase="Build" />, {
+      wrapper: AllTheProviders,
+    })
+    const leaving = () => getByTestId('bug-week-value-leaving', { includeHiddenElements: true })
+    // Week 4 (a summary) to locked week 5 (a button home): the numeral stays mounted and wipes
+    rerender(
+      <Scorebug
+        {...base}
+        week={5}
+        phase="Train"
+        locked
+        onPress={home}
+        actionLabel="Back to this week."
+        chevron={false}
+      />
+    )
+    expect(leaving()).toHaveTextContent('4')
+    expect(getByTestId('bug').props.accessibilityLabel).toBe('Week 5. Back to this week.')
+    // The new number writes in locked: the words at 0.72
+    const theme = sportTheme('basketball', 'chalkboard')
+    expect(flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true })).color).toBe(
+      theme.chalk.hex
+    )
+    expect(flatStyle(getByTestId('bug-week-value', { includeHiddenElements: true })).opacity).toBe(
+      MUTED_ALPHA
+    )
+    // And home again: wipes back
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
+    expect(leaving()).toHaveTextContent('5')
+    expect(getByTestId('bug').props.accessibilityRole).toBe('summary')
+    // The numeral's host is the same instance throughout: nothing above it changed element
+    const stage = getByTestId('bug-week-value-stage', { includeHiddenElements: true })
+    rerender(<Scorebug {...base} week={5} phase="Train" locked onPress={home} />)
+    expect(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).toBe(stage)
+    expect(leaving()).toHaveTextContent('4')
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
+    expect(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).toBe(stage)
+    expect(leaving()).toHaveTextContent('5')
+    // The readout keeps one role either way; the button is a sibling over it
+    rerender(<Scorebug {...base} week={4} phase="Build" onPress={home} />)
+    expect(
+      getByTestId('bug-surface', { includeHiddenElements: true }).props.accessibilityRole
+    ).toBe('summary')
+    expect(getByTestId('bug').props.accessibilityRole).toBe('button')
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
+    // The stage clips the slash and its flecks to the digits
+    expect(
+      flatStyle(getByTestId('bug-week-value-stage', { includeHiddenElements: true })).overflow
+    ).toBe('hidden')
+  })
+
+  it('stays inside 300ms, and goes back to this week from a button with no chevron', () => {
+    expect(WIPE_MS).toBeLessThan(300)
+    expect(WIPE_FAST_MS).toBeLessThan(WIPE_MS)
+    const onPress = jest.fn()
+    const { getByTestId, queryByTestId, queryByText } = render(
+      <Scorebug
+        sport="basketball"
+        scheme="chalkboard"
+        week={7}
+        phase="Sharpen"
+        locked
+        onPress={onPress}
+        actionLabel="Back to this week."
+        chevron={false}
+        testID="bug"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(getByTestId('bug').props.accessibilityLabel).toBe('Week 7. Back to this week.')
+    expect(queryByTestId('bug-chevron', { includeHiddenElements: true })).toBeNull()
+    // No phase badge: the ruler and the week card own the phase
+    expect(queryByText(/Build|Train|Sharpen/i)).toBeNull()
+    fireEvent.press(getByTestId('bug'))
+    expect(onPress).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -201,7 +336,8 @@ describe('TabBar activation', () => {
 
   it('keeps an inactive icon muted and still, and the active one in full', () => {
     const rendered = render(bar('today'), { wrapper: AllTheProviders })
-    const icon = (id: string) => flatStyle(rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true }))
+    const icon = (id: string) =>
+      flatStyle(rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true }))
     const motion = (id: string) =>
       flatStyle(rendered.getByTestId(`tab-${id}-icon-motion`, { includeHiddenElements: true }))
     expect(icon('today').opacity).toBe(1)
@@ -215,7 +351,8 @@ describe('TabBar activation', () => {
 
   it('mutes an icon again when its tab goes inactive, without swapping the animated view', () => {
     const rendered = render(bar('program'), { wrapper: AllTheProviders })
-    const node = (id: string) => rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true })
+    const node = (id: string) =>
+      rendered.getByTestId(`tab-${id}-icon`, { includeHiddenElements: true })
     expect(flatStyle(node('program')).opacity).toBe(1)
     rendered.rerender(bar('today'))
     expect(flatStyle(node('program')).opacity).toBe(MUTED_ALPHA)
@@ -238,8 +375,12 @@ describe('TabBar activation', () => {
     expect(timing).not.toHaveBeenCalled()
     expect(selectionFeedback).toHaveBeenCalledTimes(1)
     rendered.rerender(bar('program'))
-    const icon = flatStyle(rendered.getByTestId('tab-program-icon', { includeHiddenElements: true }))
-    const motion = flatStyle(rendered.getByTestId('tab-program-icon-motion', { includeHiddenElements: true }))
+    const icon = flatStyle(
+      rendered.getByTestId('tab-program-icon', { includeHiddenElements: true })
+    )
+    const motion = flatStyle(
+      rendered.getByTestId('tab-program-icon-motion', { includeHiddenElements: true })
+    )
     expect(icon.opacity).toBe(1)
     expect(motion.opacity).toBe(1)
     expect(motion.transform).toEqual([{ scale: 1 }])

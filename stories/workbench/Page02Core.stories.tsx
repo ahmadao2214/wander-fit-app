@@ -17,7 +17,13 @@ import {
   WorkoutDetailScreen,
   WorkoutReviewScreen,
 } from '../../components/screens/training'
-import { resolveSportSlug, sportTheme, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import {
+  phaseMarker,
+  resolveSportSlug,
+  sportTheme,
+  type Scheme,
+  type SportSlug,
+} from '../../lib/sportTokens'
 import { figmaDesign } from './frame/design'
 import * as workout from './fixtures/workout'
 import { useFrame } from './frame/StoryFrame'
@@ -177,7 +183,9 @@ function WeekScheduleStory({
       scheme={scheme}
       {...week}
       heldDrag={heldDrag}
-      onMoveWorkout={(day) => setWeek((w) => ({ ...w, moving: true, movingKey: day.key, notice: null }))}
+      onMoveWorkout={(day) =>
+        setWeek((w) => ({ ...w, moving: true, movingKey: day.key, notice: null }))
+      }
       onCancelMove={() => setWeek((w) => ({ ...w, moving: false, movingKey: null }))}
       onMoveTo={(source, target) => setWeek((w) => weekAfterMove(w, source, target))}
       onNotice={(notice) => setWeek((w) => ({ ...w, notice }))}
@@ -336,9 +344,7 @@ export const Today: Story = {
     // No scorebug: the week sits on the date row, one heading; the card has no week line or bars.
     expect(canvas.queryByTestId('today-scorebug')).toBeNull()
     await expect(canvas.getByTestId('today-week')).toHaveTextContent('Week 4')
-    await expect(
-      canvas.getByRole('heading', { name: 'Wednesday, Nov 25, week 4' })
-    ).toBeTruthy()
+    await expect(canvas.getByRole('heading', { name: 'Wednesday, Nov 25, week 4' })).toBeTruthy()
     const date = canvas.getByTestId('today-date').getBoundingClientRect()
     const week = canvas.getByTestId('today-week').getBoundingClientRect()
     expect(Math.abs(date.top - week.top)).toBeLessThan(2)
@@ -397,7 +403,7 @@ export const Program: Story = {
       'Program',
       'WEEK',
       'This week · Nov 23 – Nov 29',
-      'Week schedule',
+      'Modify your schedule',
       'Lower Body Foundation',
       '45 min · 5 exercises · Done',
       'Upper Push/Pull',
@@ -421,17 +427,20 @@ export const Program: Story = {
     expect(canvasElement.textContent).not.toMatch(/first (game|meet)/i)
     assertNoForbiddenCopy(canvasElement)
     assertGround(canvas.getByTestId('program'), theme.boardSurface.hex)
+    const buildInk = phaseMarker(sport, scheme, 'Build').hex
     await expect(canvas.getByTestId('program-scorebug-week-value')).toHaveTextContent('4')
+    expect(window.getComputedStyle(canvas.getByTestId('program-scorebug-week-value')).color).toBe(
+      hexToRgbString(buildInk)
+    )
 
     const slider = seasonSlider(canvasElement)
     await expect(slider).toHaveAttribute('aria-valuetext', 'Week 4, Build, this week')
     expect(slider.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    // The thumb ring is filled with the board, so the dashed line stops at it.
-    const thumb = canvas.getByTestId('program-season-thumb')
-    expect(window.getComputedStyle(thumb).backgroundColor).toBe(
-      hexToRgbString(theme.boardSurface.hex)
+    // Centered caret over the tape, and the Today dot in Build's phase ink.
+    expect(canvas.getByTestId('program-season-thumb')).toBeTruthy()
+    expect(window.getComputedStyle(canvas.getByTestId('program-season-here')).backgroundColor).toBe(
+      hexToRgbString(buildInk)
     )
-    expect(window.getComputedStyle(thumb).borderTopColor).toBe(hexToRgbString(theme.marker.hex))
     // Board screen: the one action is text; no filled button.
     expect(canvas.queryByTestId('program-primary')).toBeNull()
     await expect(canvas.getByTestId('tab-program')).toHaveAttribute('aria-selected', 'true')
@@ -448,8 +457,8 @@ export const ProgramLockedWeek: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     assertCopy(canvasElement, [
-      'Week 9 · Dec 28 – Jan 3',
-      'Week schedule',
+      'Dec 28 – Jan 3',
+      'Modify your schedule',
       'Unlocks after your Train check-in.',
       'Back to this week',
       'Lower Body Foundation',
@@ -467,7 +476,7 @@ export const ProgramLockedWeek: Story = {
         name: 'Mon, Dec 28, Lower Body Foundation, 45 min · 5 exercises, locked. Open workout.',
       })
     ).toBeTruthy()
-    // "Back to this week" sits in the title row, before the sessions; Week schedule after them.
+    // "Back to this week" sits in the title row, before the sessions; Modify your schedule after them.
     const order = (id: string) => canvas.getByTestId(id)
     const before = (a: HTMLElement, b: HTMLElement) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -503,12 +512,12 @@ export const ProgramSeasonSlider: Story = {
     await userEvent.keyboard('{ArrowRight}')
     await expect(slider).toHaveAttribute('aria-valuetext', 'Week 5, Train, locked')
     await waitFor(() =>
-      assertCopy(canvasElement, ['Week 5 · Nov 30 – Dec 6', 'Unlocks after your Build check-in.'])
+      assertCopy(canvasElement, ['Nov 30 – Dec 6', 'Unlocks after your Build check-in.'])
     )
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
     await expect(slider).toHaveAttribute('aria-valuetext', 'Week 3, Build')
     await waitFor(() =>
-      assertCopy(canvasElement, ['Week 3 · Nov 16 – Nov 22', '45 min · 5 exercises · Done'])
+      assertCopy(canvasElement, ['Nov 16 – Nov 22', '45 min · 5 exercises · Done'])
     )
     await userEvent.keyboard('{End}')
     await expect(slider).toHaveAttribute('aria-valuenow', '12')
@@ -729,7 +738,9 @@ export const TodayLive: Story = {
     const { sport, scheme } = resolveGlobals(globals)
     assertCopy(canvasElement, ['Live', 'Now', 'Single-Leg Romanian Deadlift', 'Resume Workout'])
     const tag = canvas.getByTestId('today-paused-status')
-    expect(window.getComputedStyle(tag).backgroundColor).toBe(hexToRgbString(sportTheme(sport, scheme).marker.hex))
+    expect(window.getComputedStyle(tag).backgroundColor).toBe(
+      hexToRgbString(sportTheme(sport, scheme).marker.hex)
+    )
     await expect(canvas.getByLabelText(/^Clock, \d+ minutes$/)).toBeTruthy()
     assertNoForbiddenCopy(canvasElement)
   },
@@ -744,14 +755,22 @@ export const TodayLocked: Story = {
         sport={sport}
         scheme={scheme}
         {...TODAY}
-        locked={{ text: 'Complete your reassessment to unlock Train workouts', actionLabel: 'Take Assessment' }}
+        locked={{
+          text: 'Complete your reassessment to unlock Train workouts',
+          actionLabel: 'Take Assessment',
+        }}
         onOpenCheckIn={() => {}}
       />
     )
   },
   play: async ({ canvasElement }) => {
     await settled()
-    assertCopy(canvasElement, ['Preview', 'Complete your reassessment to unlock Train workouts', 'View Workout', 'Take Assessment'])
+    assertCopy(canvasElement, [
+      'Preview',
+      'Complete your reassessment to unlock Train workouts',
+      'View Workout',
+      'Take Assessment',
+    ])
     expect(canvasElement.textContent).not.toContain('Start Workout')
   },
 }
@@ -774,7 +793,7 @@ export const ProgramFirstWeek: Story = {
   play: async ({ canvasElement }) => {
     assertCopy(canvasElement, [
       'Up next · Tomorrow · Lower Body Foundation',
-      'Week 1 · Nov 26 – Dec 2',
+      'Nov 26 – Dec 2',
       'Lower Body Foundation',
       'Upper Push/Pull',
       'Power & Conditioning',
@@ -820,13 +839,17 @@ export const ProgramWeekScheduleMoving: Story = {
     })
     expect(swap.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     // A tap on a free day moves it there, and the mode ends
-    await userEvent.click(canvas.getByRole('button', { name: 'Move Lower Body Foundation to Thu, Nov 26' }))
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Move Lower Body Foundation to Thu, Nov 26' })
+    )
     await waitFor(() =>
       expect(canvas.getByTestId('program-week-helper')).toHaveTextContent(
         'Drag a workout to another day, or tap Move.'
       )
     )
-    await expect(canvas.getByTestId('program-week-day-26')).toHaveTextContent(/Lower Body Foundation/)
+    await expect(canvas.getByTestId('program-week-day-26')).toHaveTextContent(
+      /Lower Body Foundation/
+    )
     await expect(canvas.getByTestId('program-week-day-25')).toHaveTextContent(/Rest/)
     assertNoForbiddenCopy(canvasElement)
   },
@@ -858,9 +881,9 @@ export const ProgramWeekScheduleHeldSwap: Story = {
     expect(window.getComputedStyle(over).borderTopColor).toBe(hexToRgbString(theme.marker.hex))
     assertCopy(canvasElement, ['Swap with Power & Conditioning', 'Move to Thu, Nov 26'])
     // The held card covers Saturday's box, so it says what letting go does
-    await expect(within(canvasElement).getByTestId('program-week-day-25-lift-note')).toHaveTextContent(
-      'Swap with Power & Conditioning'
-    )
+    await expect(
+      within(canvasElement).getByTestId('program-week-day-25-lift-note')
+    ).toHaveTextContent('Swap with Power & Conditioning')
   },
 }
 
@@ -991,14 +1014,7 @@ export const Execute: Story = {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
     const theme = sportTheme(sport, scheme)
-    assertCopy(canvasElement, [
-      'Back Squat',
-      'reps',
-      'lb',
-      'Log Set',
-      'Trap Bar Deadlift',
-      '1/5',
-    ])
+    assertCopy(canvasElement, ['Back Squat', 'reps', 'lb', 'Log Set', 'Trap Bar Deadlift', '1/5'])
     // No "Set 2 of 4" under the lift: the highlighted set row is the set in hand
     expect(canvas.queryByText('Set 2 of 4')).toBeNull()
     // The header is Exit and the workout clock: the drawer opens from the edge tab only
@@ -1022,9 +1038,7 @@ export const Execute: Story = {
       canvas.getByTestId('execute-set-2-edit').getBoundingClientRect().height
     ).toBeGreaterThanOrEqual(44)
     // The arrow opens the lift's cues
-    await expect(
-      canvas.getByRole('button', { name: 'Back Squat. Coaching cues.' })
-    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Back Squat. Coaching cues.' })).toBeVisible()
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     assertGround(canvas.getByTestId('execute'), theme.instrumentBackground.hex)

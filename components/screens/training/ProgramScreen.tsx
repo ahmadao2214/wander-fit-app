@@ -1,5 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, useWindowDimensions } from 'react-native'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  AccessibilityInfo,
+  PanResponder,
+  Platform,
+  Pressable,
+  useWindowDimensions,
+  type GestureResponderEvent,
+} from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -7,9 +14,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { Check, ChevronRight } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { DEFAULT_SPORT, phaseMarker, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   seasonWeekCard,
   type ScorebugData,
@@ -45,7 +52,7 @@ export interface ProgramScreenProps {
   onShowWeek?: (week: number) => void
   /** A one-off line under the scorebug, such as the welcome visit's "Up next". */
   notice?: string | null
-  /** "Week schedule": opens the shown week's schedule, by plan week. */
+  /** "Modify your schedule": opens the shown week's schedule, by plan week. */
   onOpenWeekSchedule?: (week: number) => void
   /** A session row: opens its workout. */
   onOpenSession?: (templateId: string) => void
@@ -59,6 +66,70 @@ const SESSION_ROW_MIN = 64
 const FADE_IN_MS = 150
 const FADE_OUT_MS = 120
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
+/** The week card's swipe: claimed past this many points sideways. */
+const CARD_SWIPE_SLOP = 12
+/** A swipe this far from touch-down steps a week… */
+const CARD_SWIPE_MIN = 40
+/** …and so does a shorter flick, this far at this speed (points per ms). */
+const CARD_FLICK_MIN = 24
+const CARD_FLICK_SPEED = 0.3
+
+/**
+ * The week a sideways swipe on the card lands on: left goes a week later,
+ * right a week earlier. `dx` is from touch-down, not from when the card took
+ * the touch; `vx` is the release speed.
+ */
+export function cardSwipeWeek(
+  week: number,
+  dx: number,
+  vx: number,
+  firstWeek: number,
+  lastWeek: number
+): number {
+  const far = Math.abs(dx) >= CARD_SWIPE_MIN
+  const flick = Math.abs(dx) >= CARD_FLICK_MIN && Math.abs(vx) >= CARD_FLICK_SPEED
+  if (!far && !flick) return week
+  return Math.min(lastWeek, Math.max(firstWeek, week + (dx < 0 ? 1 : -1)))
+}
+
+/**
+ * Whether a press came from the keyboard (react-native-web hands Pressable
+ * the key event) rather than a touch or a click.
+ */
+export function pressedByKeyboard(e?: { nativeEvent?: unknown; type?: unknown }): boolean {
+  const native = e?.nativeEvent as { type?: unknown; detail?: unknown } | undefined
+  const type = native?.type ?? e?.type
+  if (typeof type === 'string' && type.startsWith('key')) return true
+  // Enter or Space on a <button> fires a click with no clicks counted.
+  return type === 'click' && native?.detail === 0
+}
+
+/**
+ * Whether a screen reader is on (iOS and Android): its activations move with
+ * no motion, like the keyboard's. Not on the web: react-native-web always
+ * answers yes, which would still every mouse click. There the press event
+ * tells a keyboard press from a click.
+ */
+function useScreenReader(): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    let live = true
+    AccessibilityInfo.isScreenReaderEnabled?.()
+      .then((value) => {
+        if (live && value) setOn(true)
+      })
+      .catch(() => {})
+    const sub = AccessibilityInfo.addEventListener?.('screenReaderChanged', (value: boolean) =>
+      setOn(value)
+    )
+    return () => {
+      live = false
+      sub?.remove()
+    }
+  }, [])
+  return on
+}
 
 /**
  * Two layers: the shown content in the flow, and for one fade the content it
@@ -78,7 +149,10 @@ function CrossFade({
   children: ReactNode
 }) {
   const reduced = useReducedMotion()
-  const [leaving, setLeaving] = useState<{ key: string | number; node: ReactNode } | null>(null)
+  const [leaving, setLeaving] = useState<{
+    key: string | number
+    node: ReactNode
+  } | null>(null)
   const shown = useRef({ key: fadeKey, node: children })
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inOpacity = useSharedValue(1)
@@ -193,8 +267,10 @@ function SessionRow({
 }
 
 /**
- * The card's title: "THIS WEEK · NOV 29 – DEC 5", and on a locked week the
- * lock glyph after it, a button that opens a tip saying when and why.
+ * The card's title: "THIS WEEK · NOV 29 – DEC 5" on the athlete's own week,
+ * just "DEC 6 – DEC 12" on another (the scorebug shows its number; the
+ * screen reader still hears "Week 7 · …"), and on a locked week the lock
+ * glyph after it, a button that opens a tip saying when and why.
  */
 function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
   return (
@@ -203,7 +279,7 @@ function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
         shrink={1}
         accessible
         accessibilityRole="header"
-        accessibilityLabel={card.locked ? `${card.title}, locked` : card.title}
+        accessibilityLabel={card.locked ? `${card.label}, locked` : card.label}
         testID={`${testID}-week-title`}
       >
         <Overline numeric>{card.title}</Overline>
@@ -218,24 +294,31 @@ function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
 /**
  * "Back to this week", at the end of the card's title row: right under the
  * slider, where the athlete scrubbed away. The row is 44pt tall either way,
- * so it fades in without moving anything. Under Reduce Motion it just shows.
+ * so it fades in without moving anything. Under Reduce Motion, or after a
+ * keyboard or screen-reader step, it just shows. Its label is in the live
+ * phase's marker, so the way home stands out.
  */
 function BackToThisWeek({
   onPress,
   sport,
   scheme,
+  color,
+  instant,
   testID,
 }: {
-  onPress: () => void
+  onPress: (e: GestureResponderEvent) => void
   sport: Sport | string
   scheme: Scheme
+  color: ColorTokens
+  instant: boolean
   testID: string
 }) {
   const reduced = useReducedMotion()
-  const opacity = useSharedValue(reduced === false ? 0 : 1)
+  const still = instant || reduced !== false
+  const opacity = useSharedValue(still ? 1 : 0)
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }))
   useEffect(() => {
-    if (reduced !== false) {
+    if (still) {
       opacity.set(1)
       return
     }
@@ -249,6 +332,7 @@ function BackToThisWeek({
         onPress={onPress}
         sport={sport}
         scheme={scheme}
+        color={color}
         testID={testID}
       />
     </Animated.View>
@@ -314,15 +398,64 @@ function ProgramInner({
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)
+  // Opening Program already on another week (back from a schedule): nothing enters, it is there.
+  const [opened, setOpened] = useState(false)
+  useEffect(() => setOpened(true), [])
   // Past this text size the week title and "Back to this week" don't fit on one row
   const stackTitle = useWindowDimensions().fontScale > 1.15
   const week = controlledWeek ?? ownWeek
+  const screenReader = useScreenReader()
   const showWeek = (next: number, via: 'gesture' | 'step' = 'gesture') => {
     setStepped(via === 'step')
     if (controlledWeek === undefined) setOwnWeek(next)
     onShowWeek?.(next)
   }
+  /** Home to the athlete's week: with no motion from the keyboard or a screen reader. */
+  const goHome = (e?: GestureResponderEvent) =>
+    showWeek(season.currentWeek, screenReader || pressedByKeyboard(e) ? 'step' : 'gesture')
   const card = seasonWeekCard(season, week)
+  const phaseOfWeek = season.phases.find((p) => card.week >= p.from && card.week <= p.to)?.phase
+  const lastWeek = season.phases[season.phases.length - 1]?.to ?? season.currentWeek
+  const firstWeek = season.phases[0]?.from ?? 1
+  const currentPhase =
+    season.phases.find((p) => season.currentWeek >= p.from && season.currentWeek <= p.to)?.phase ??
+    'GPP'
+  const homeInk = phaseMarker(sport, scheme, currentPhase).hex as ColorTokens
+
+  // A sideways swipe on the week card steps a week; the ruler follows it. The
+  // distance counts from touch-down: the responder resets dx when it takes
+  // the touch, which would lose the first 12pt of a short flick.
+  const swipe = useRef({ week, showWeek, startX: Number.NaN, startT: 0 })
+  swipe.current.week = week
+  swipe.current.showWeek = showWeek
+  const cardSwipe = useMemo(() => {
+    const fromStart = (e: GestureResponderEvent, fallback: number) => {
+      const dx = e.nativeEvent.pageX - swipe.current.startX
+      return Number.isFinite(dx) ? dx : fallback
+    }
+    return PanResponder.create({
+      // Only notes where the finger went down; the rows keep their taps.
+      onStartShouldSetPanResponderCapture: (e) => {
+        swipe.current.startX = e.nativeEvent.pageX
+        swipe.current.startT = Date.now()
+        return false
+      },
+      onMoveShouldSetPanResponder: (e, g) => {
+        const dx = fromStart(e, g.dx)
+        return Math.abs(dx) > CARD_SWIPE_SLOP && Math.abs(dx) > Math.abs(g.dy) * 1.5
+      },
+      onPanResponderRelease: (e, g) => {
+        const { week: at, showWeek: show } = swipe.current
+        const dx = fromStart(e, g.dx)
+        // With one move event the responder's vx understates a quick flick:
+        // the average speed since touch-down backs it up.
+        const average = Math.abs(dx) / Math.max(1, Date.now() - swipe.current.startT)
+        const speed = Math.max(Math.abs(g.vx), average)
+        const next = cardSwipeWeek(at, dx, speed, firstWeek, lastWeek)
+        if (next !== at) show(next)
+      },
+    })
+  }, [firstWeek, lastWeek])
 
   return (
     <TrainingScreen
@@ -339,10 +472,21 @@ function ProgramInner({
     >
       {/* No screen title: the tab bar already says Program. The phase lives on the slider. */}
       <YStack gap="$3">
+        {/*
+          Alive on Program: the week the ruler is on, its numeral in that
+          phase's marker (the words at 0.72 when locked). Away from this
+          week, a tap brings the ruler home.
+        */}
         <Scorebug
           sport={sport}
           scheme={scheme}
-          week={scorebug.week}
+          week={card.week}
+          phase={phaseOfWeek}
+          locked={card.locked}
+          instant={stepped}
+          onPress={card.thisWeek ? undefined : goHome}
+          actionLabel="Back to this week."
+          chevron={false}
           testID={`${testID}-scorebug`}
         />
         {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
@@ -355,6 +499,7 @@ function ProgramInner({
         currentWeek={season.currentWeek}
         week={card.week}
         onWeek={showWeek}
+        instant={stepped}
         spokenValue={card.spoken}
         testID={`${testID}-season`}
       />
@@ -378,25 +523,29 @@ function ProgramInner({
           </YStack>
           {card.thisWeek ? null : (
             <BackToThisWeek
-              onPress={() => showWeek(season.currentWeek)}
+              onPress={goHome}
               sport={sport}
               scheme={scheme}
+              color={homeInk}
+              instant={stepped || !opened}
               testID={`${testID}-this-week`}
             />
           )}
         </XStack>
-        <CrossFade fadeKey={card.week} instant={stepped}>
-          <WeekBody
-            card={card}
-            sport={sport}
-            scheme={scheme}
-            onOpenSession={onOpenSession}
-            testID={testID}
-          />
-        </CrossFade>
-        {/* Under the card: the title row keeps its end for the way back. */}
+        <YStack {...cardSwipe.panHandlers} testID={`${testID}-week-swipe`}>
+          <CrossFade fadeKey={card.week} instant={stepped}>
+            <WeekBody
+              card={card}
+              sport={sport}
+              scheme={scheme}
+              onOpenSession={onOpenSession}
+              testID={testID}
+            />
+          </CrossFade>
+        </YStack>
+        {/* Under the card: the title row keeps its end for the way back. A plain text action, no chevron. */}
         <TextAction
-          label="Week schedule"
+          label="Modify your schedule"
           onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
           sport={sport}
           scheme={scheme}

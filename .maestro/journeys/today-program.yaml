@@ -59,20 +59,32 @@ url: ${VERIFY_URL}
 - assertVisible: "Program"
 - assertVisible:
     id: "program-week-title|This week · .*"
-- assertVisible: "Week schedule"
+- assertVisible: "Modify your schedule"
 - assertNotVisible: "Start Workout"
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
-# A tap on the middle of the strip jumps to a Train week, locked until the
-# Build check-in: the lock line appears under its card, and the way back at
-# the end of the card's title row, right under the strip.
-- tapOn:
-    id: "program-season|Season"
+# The ruler is a tape under a fixed caret, so a tap on its middle stays on
+# this week. A drag left along the ruler scrolls later weeks under the caret,
+# into a phase still locked for a persona on Build (Train, or Sharpen if it
+# carries far): the lock line appears under its card, and the way back at the
+# end of the card's title row, right under the ruler.
+# Explicit start/end: Maestro web ignores `from: id` + `direction` and
+# scrolls the window, but sends start/end as a touch drag (flow-layout.md).
+# The 88pt ruler sits under the 44pt scorebug: about 72-160px down on the
+# 625px web viewport (104-192 with the welcome line) and 131-219pt on an
+# iPhone, so 22% is on it in every case.
+- swipe:
+    start: 85%, 22%
+    end: 15%, 22%
+    duration: 500
 - extendedWaitUntil:
-    visible: "Unlocks after your Build check-in."
+    visible: "Unlocks after your (Build|Train) check-in\\."
     timeout: 10000
 - assertVisible:
     id: "program-week-title|Week \\d+ · .*, locked"
+# The scorebug follows the ruler: the scrubbed week's number, and a tap on it goes home.
+- assertVisible:
+    id: "program-scorebug|Week \\d+\\. Back to this week\\."
 - assertVisible:
     id: "program-this-week|Back to this week"
 - takeScreenshot: 02b-locked-week
@@ -81,7 +93,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "program-week-lock-button|Why is this week locked\\?"
 - extendedWaitUntil:
-    visible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    visible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
     timeout: 10000
 - takeScreenshot: 02c-lock-tip
 # Near the bottom edge: the tip sits over the middle of the dismiss area on a
@@ -89,7 +101,7 @@ url: ${VERIFY_URL}
 - tapOn:
     point: "50%,96%"
 - extendedWaitUntil:
-    notVisible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    notVisible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
     timeout: 10000
 - tapOn:
     id: "program-this-week|Back to this week"
@@ -97,10 +109,10 @@ url: ${VERIFY_URL}
     visible:
       id: "program-week-title|This week · .*"
     timeout: 10000
-- assertNotVisible: "Unlocks after your Build check-in."
-# Week schedule opens this week's calendar week; Back returns to the slider.
+- assertNotVisible: "Unlocks after your (Build|Train) check-in\\."
+# Modify your schedule opens this week's calendar week; Back returns to the slider.
 - tapOn:
-    id: "program-view-week|Week schedule"
+    id: "program-view-week|Modify your schedule"
 - extendedWaitUntil:
     visible: "Drag a workout to another day, or tap Move."
     timeout: 10000

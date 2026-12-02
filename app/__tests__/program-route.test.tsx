@@ -401,7 +401,7 @@ describe('Program route', () => {
     const { getByTestId, getByText } = rendered
     stepSeason(rendered, 'increment')
     // Week 3 starts Mon Nov 30
-    expect(getByText('Week 3 · Nov 30 – Dec 6')).toBeTruthy()
+    expect(getByText('Nov 30 – Dec 6')).toBeTruthy()
     expect(getByText('Back to this week')).toBeTruthy()
     fireEvent.press(getByTestId('program-view-week'))
     expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
@@ -410,7 +410,7 @@ describe('Program route', () => {
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
     stepSeason(rendered, 'decrement')
     stepSeason(rendered, 'decrement')
-    expect(getByText('Week 1 · Nov 16 – Nov 22')).toBeTruthy()
+    expect(getByText('Nov 16 – Nov 22')).toBeTruthy()
     fireEvent.press(getByTestId('program-view-week'))
     expect(getByText('Nov 15 – 21, 2026')).toBeTruthy()
   })
@@ -430,7 +430,7 @@ describe('Program route', () => {
     const rendered = render(<ProgramRoute />, { wrapper })
     const { getByTestId, getByText } = rendered
     stepSeason(rendered, 'increment')
-    expect(getByText('Week 3 · Nov 30 – Dec 6')).toBeTruthy()
+    expect(getByText('Nov 30 – Dec 6')).toBeTruthy()
     // Another tab, or Today: the tab stays mounted
     blur()
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
@@ -510,7 +510,7 @@ describe('Program route', () => {
     expect(getByTestId('program-season').props.accessibilityValue.text).toBe(
       'Week 4, Train, locked'
     )
-    expect(getByText('Week 4 · Dec 7 – Dec 13')).toBeTruthy()
+    expect(getByText('Dec 7 – Dec 13')).toBeTruthy()
     expect(getByTestId('program-week-locked')).toHaveTextContent(
       'Unlocks after your Build check-in.'
     )

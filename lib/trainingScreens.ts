@@ -184,10 +184,14 @@ export interface SeasonWeekCard {
   readonly thisWeek: boolean
   /**
    * "This week · Nov 29 – Dec 5" on the athlete's own week while today falls
-   * in its dates; "Week 7 · Jan 4 – Jan 10" on any other, and on the
-   * athlete's own week once the calendar has moved past it or not reached it.
+   * in its dates; just "Jan 4 – Jan 10" on any other (and on the athlete's
+   * own week once the calendar has moved past it or not reached it): the
+   * scorebug above already shows the week's number. "Week 7" when the week
+   * has no dates.
    */
   readonly title: string
+  /** The title as a screen reader hears it, with the week's number: "Week 7 · Jan 4 – Jan 10". */
+  readonly label: string
   readonly word: PhaseName
   readonly status: SeasonWeekStatus
   readonly locked: boolean
@@ -448,8 +452,14 @@ export function isoDate(date: Date): string {
  * device's date and its UTC offset, so "today" and "the past" are the
  * athlete's, not the server's (UTC) day.
  */
-export function athleteDayOf(now: Date): { today: string; timezoneOffsetMinutes: number } {
-  return { today: isoDate(now), timezoneOffsetMinutes: now.getTimezoneOffset() }
+export function athleteDayOf(now: Date): {
+  today: string
+  timezoneOffsetMinutes: number
+} {
+  return {
+    today: isoDate(now),
+    timezoneOffsetMinutes: now.getTimezoneOffset(),
+  }
 }
 
 function fromISO(iso: string): Date {
@@ -789,7 +799,9 @@ export function todayPausedFrom(input: {
     clock: {
       startedAt: session.startedAt,
       ...(typeof session.pausedAt === 'number' ? { pausedAt: session.pausedAt } : null),
-      ...(typeof session.pausedSeconds === 'number' ? { pausedSeconds: session.pausedSeconds } : null),
+      ...(typeof session.pausedSeconds === 'number'
+        ? { pausedSeconds: session.pausedSeconds }
+        : null),
     },
   }
 }
@@ -886,7 +898,11 @@ export function seasonFrom(input: {
       const week = programWeek(phase, w.week, weeksPerPhase)
       // A locked session is never today's: Today can't offer it.
       const locked = !!w.isLocked || !open.includes(phase)
-      const entry = byWeek.get(week) ?? { sessions: [], first: date, last: date }
+      const entry = byWeek.get(week) ?? {
+        sessions: [],
+        first: date,
+        last: date,
+      }
       entry.last = date
       entry.sessions.push({
         key: `${iso}-${week}-${w.day}`,
@@ -895,7 +911,10 @@ export function seasonFrom(input: {
         date: date.getDate(),
         dateLabel: shortDateLabel(date),
         name: w.name,
-        meta: sessionMeta({ minutes: w.estimatedDurationMinutes, exerciseCount: w.exerciseCount }),
+        meta: sessionMeta({
+          minutes: w.estimatedDurationMinutes,
+          exerciseCount: w.exerciseCount,
+        }),
         status: w.isCompleted ? 'done' : iso === todayISO && !locked ? 'today' : null,
       })
       byWeek.set(week, entry)
@@ -943,8 +962,9 @@ export function seasonRangeLabel(start: Date, end: Date): string {
 
 /**
  * The week card for one plan week (clamped to the season): "This week · …"
- * on the athlete's own week while today falls in its dates, "Week 7 · …" on
- * any other. An athlete behind the calendar (or ahead of it) sees their own
+ * on the athlete's own week while today falls in its dates, just the dates
+ * on any other (the living scorebug carries the number; `label` keeps it
+ * for the screen reader). An athlete behind the calendar (or ahead of it) sees their own
  * week by number, like any other week: the card never says "behind".
  */
 export function seasonWeekCard(season: SeasonData, week: number): SeasonWeekCard {
@@ -957,10 +977,12 @@ export function seasonWeekCard(season: SeasonData, week: number): SeasonWeekCard
   const calledThisWeek = thisWeek && (!row?.range || row.holdsToday)
   const lead = calledThisWeek ? 'This week' : `Week ${n}`
   const locked = row?.locked ?? false
+  const label = row?.range ? `${lead} · ${row.range}` : lead
   return {
     week: n,
     thisWeek,
-    title: row?.range ? `${lead} · ${row.range}` : lead,
+    title: calledThisWeek || !row?.range ? label : row.range,
+    label,
     word: phase.word,
     status: row?.status ?? 'upcoming',
     locked,
@@ -1164,7 +1186,11 @@ export function weekScheduleFrom(input: {
         canMove: !fixed,
         ...(fixed ? { fixed } : {}),
         templateId: workout.templateId,
-        slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
+        slot: {
+          phase: toPhase(workout.phase),
+          week: workout.week,
+          day: workout.day,
+        },
       })
     }
   }
@@ -1297,7 +1323,12 @@ export function moveRefusal(
  */
 export function applyScheduleMove(
   calendar: CalendarDataInput,
-  move: { fromISO: string; toISO: string; templateId: string; swapTemplateId?: string }
+  move: {
+    fromISO: string
+    toISO: string
+    templateId: string
+    swapTemplateId?: string
+  }
 ): CalendarDataInput {
   const from = calendar[move.fromISO]?.workouts ?? []
   const to = calendar[move.toISO]?.workouts ?? []
@@ -1402,7 +1433,11 @@ export function monthScheduleFrom(input: {
         exerciseCount: workout.exerciseCount,
       }),
       templateId: workout.templateId,
-      slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
+      slot: {
+        phase: toPhase(workout.phase),
+        week: workout.week,
+        day: workout.day,
+      },
       // The workout under way (or paused) stays on its day, as on the Week view.
       canMove:
         !workout.isCompleted && !workout.isLocked && !workout.isInProgress && iso >= todayISO,

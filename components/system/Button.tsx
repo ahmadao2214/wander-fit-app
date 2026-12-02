@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Platform, Pressable } from 'react-native'
+import { Platform, Pressable, type GestureResponderEvent } from 'react-native'
 import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { Scheme, Sport } from '../../lib/sportTokens'
@@ -150,12 +150,18 @@ export interface TextActionProps {
   label: string
   /** Optional leading icon, 18pt in the words colour. Decorative: the label says it. */
   icon?: TextActionIcon
-  onPress?: () => void
+  /** Gets the press event, so a caller can tell a keyboard press from a touch. */
+  onPress?: (e: GestureResponderEvent) => void
   disabled?: boolean
   sport?: Sport | string
   scheme?: Scheme
   testID?: string
   accessibilityLabel?: string
+  /**
+   * The label's ink, in place of the words. Only for a way back that names a
+   * phase, such as Program's "Back to this week" in the live phase marker.
+   */
+  color?: ColorTokens
 }
 
 /**
@@ -171,8 +177,10 @@ export function TextAction({
   scheme,
   testID,
   accessibilityLabel,
+  color,
 }: TextActionProps) {
   const roles = useSystemRoles({ sport, scheme })
+  const labelInk = color ?? roles.words
 
   return (
     <Pressable
@@ -214,12 +222,12 @@ export function TextAction({
               importantForAccessibility="no-hide-descendants"
               aria-hidden
             >
-              <Icon size={18} color={roles.words} />
+              <Icon size={18} color={labelInk} />
             </YStack>
           ) : null}
           <Body
             fontWeight="600"
-            color={roles.words}
+            color={labelInk}
             maxFontSizeMultiplier={MAX_FONT_SCALE.control}
             selectable={false}
             shrink={1}

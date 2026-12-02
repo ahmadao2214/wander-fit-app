@@ -53,9 +53,7 @@ export type Scheme = (typeof SCHEMES)[number]
 
 export const DEFAULT_SPORT: SportSlug = 'basketball'
 
-const LEGACY_ALIASES: ReadonlyMap<string, SportSlug> = new Map([
-  ['track', 'track-sprints-jumps'],
-])
+const LEGACY_ALIASES: ReadonlyMap<string, SportSlug> = new Map([['track', 'track-sprints-jumps']])
 
 const SLUGS: ReadonlySet<string> = new Set(ALL_SPORTS)
 
@@ -196,8 +194,10 @@ function repairedLightness(foreground: string, background: string, minimum: numb
   const ceiling = maxChroma(source.l, source.h)
   const fraction = ceiling > 1e-8 ? Math.min(1, source.c / ceiling) : 0
   const away = channels(background).l > source.l ? -1 : 1
-  return walk(source.l, away, source.h, fraction, background, minimum)
-    ?? walk(source.l, -away, source.h, fraction, background, minimum)
+  return (
+    walk(source.l, away, source.h, fraction, background, minimum) ??
+    walk(source.l, -away, source.h, fraction, background, minimum)
+  )
 }
 
 function walk(
@@ -206,7 +206,7 @@ function walk(
   h: number,
   fraction: number,
   background: string,
-  minimum: number,
+  minimum: number
 ): number | null {
   for (let step = 1; step <= 100; step++) {
     const l = Math.round((start + direction * step * 0.01) * 100) / 100
@@ -222,7 +222,7 @@ export function contrastFailure(
   pairName: string,
   foreground: string,
   background: string,
-  minimum: number,
+  minimum: number
 ): string | null {
   if (contrastRatio(foreground, background) >= minimum) return null
   const shownFrom = channels(foreground).l.toFixed(2)
@@ -248,7 +248,12 @@ export function blendHex(foreground: string, background: string, alpha: number):
     .join('')}`
 }
 
-export type ContrastPair = readonly [name: string, foreground: string, background: string, minimum: number]
+export type ContrastPair = readonly [
+  name: string,
+  foreground: string,
+  background: string,
+  minimum: number,
+]
 
 /**
  * The AA pairs every sport board must clear: the four sport pairs, then muted
@@ -262,6 +267,60 @@ export function sportContrastPairs(sport: Sport, scheme: Scheme): readonly Contr
     ['body-on-instrument', body, theme.instrumentBackground.hex, 4.5],
     ['marker-line-on-board', theme.marker.hex, theme.boardSurface.hex, 3],
     ['hero-on-instrument', theme.marker.hex, theme.instrumentBackground.hex, 4.5],
-    ['muted-on-board', blendHex(body, theme.boardSurface.hex, MUTED_ALPHA), theme.boardSurface.hex, 4.5],
+    [
+      'muted-on-board',
+      blendHex(body, theme.boardSurface.hex, MUTED_ALPHA),
+      theme.boardSurface.hex,
+      4.5,
+    ],
   ]
+}
+
+/** Build, Train or Sharpen, by stored code or by word. */
+export type PhaseKey = 'GPP' | 'SPP' | 'SSP' | 'Build' | 'Train' | 'Sharpen'
+
+const PHASE_STEP: Readonly<Record<PhaseKey, 0 | 1 | 2>> = {
+  GPP: 0,
+  Build: 0,
+  SPP: 1,
+  Train: 1,
+  SSP: 2,
+  Sharpen: 2,
+}
+
+/**
+ * How far Build and Sharpen move the marker's lightness from Train's, per
+ * scheme. Train is the marker itself. Only lightness moves: the hue and the
+ * chroma fraction stay the sport's.
+ */
+export const PHASE_MARKER_SHIFT: Readonly<Record<Scheme, readonly [number, number, number]>> = {
+  whiteboard: [0.06, 0, -0.14],
+  chalkboard: [-0.08, 0, 0.12],
+}
+
+/** The phase marker clears this against the board: it colours a numeral and a tally mark. */
+export const PHASE_MARKER_MINIMUM = 4.5
+
+/**
+ * Program's one phase allowance (DESIGN.md): the sport's marker, stepped in
+ * lightness across Build, Train and Sharpen on the sport's one hue. Used only
+ * by the season ruler and the scorebug's numeral; never a phase fill. Every
+ * step is repaired, lightness only, until it reads at 4.5:1 on the board.
+ */
+export function phaseMarker(sport: Sport | string, scheme: Scheme, phase: PhaseKey): Token {
+  const slug = resolveSportSlug(sport)
+  const theme = sportTheme(slug, scheme)
+  const recipe = RECIPE[scheme]
+  const shift = PHASE_MARKER_SHIFT[scheme][PHASE_STEP[phase] ?? 1]
+  const l = Math.round((recipe.markerL + shift) * 1000) / 1000
+  const shifted = shift === 0 ? theme.marker : sportColor(l, recipe.markerFraction, theme.marker.h)
+  const board = theme.boardSurface.hex
+  if (contrastRatio(shifted.hex, board) >= PHASE_MARKER_MINIMUM) return shifted
+  // Walk lightness away from the board, with the same recipe the colour is made from.
+  const away = theme.boardSurface.l > l ? -1 : 1
+  const h = theme.marker.h
+  const repaired =
+    walk(l, away, h, recipe.markerFraction, board, PHASE_MARKER_MINIMUM) ??
+    walk(l, -away, h, recipe.markerFraction, board, PHASE_MARKER_MINIMUM)
+  return repaired === null ? shifted : sportColor(repaired, recipe.markerFraction, h)
 }

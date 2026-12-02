@@ -68,7 +68,7 @@ function QueueRow({
               justifyContent: 'center',
               paddingLeft: 10,
               paddingRight: 4,
-              cursor: Platform.OS === 'web' ? 'grab' : 'auto',
+              cursor: (Platform.OS === 'web' ? 'grab' : 'auto') as unknown as 'auto',
             }}
           >
             <YStack aria-hidden pointerEvents="none">

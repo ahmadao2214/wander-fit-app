@@ -68,7 +68,7 @@ export function SessionRow({
               justifyContent: 'center',
               paddingLeft: 12,
               paddingRight: 4,
-              cursor: Platform.OS === 'web' ? 'grab' : 'auto',
+              cursor: (Platform.OS === 'web' ? 'grab' : 'auto') as unknown as 'auto',
             }}
           >
             <YStack aria-hidden pointerEvents="none">
