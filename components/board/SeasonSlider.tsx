@@ -16,8 +16,9 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated'
-import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg'
+import Svg, { Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import * as Haptics from 'expo-haptics'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { boardLettering } from '../../lib/sportBoards'
@@ -34,7 +35,10 @@ import type { SeasonPhase } from '../../lib/trainingScreens'
 
 /** The ruler's height in points: well above the 44pt touch minimum, so it needs no hit slop. */
 export const SEASON_STRIP_HEIGHT = 88
-const PAD_X = 16
+/** One week on the tape, whatever the season's length: a thumb's width apart. */
+export const WEEK_PITCH = 34
+/** Tape before the first week and after the last, so the end walls and words have room. */
+const TAPE_PAD = 24
 /** Phase words along the top, the rail with its ticks, the week numbers under it. */
 const LABEL_Y = 16
 const LABEL_SIZE = 12
@@ -53,34 +57,71 @@ export const DOUBLE_PASS_MS = 210
 export const TRAIL_MS = 270
 /** The athlete's own week: a small solid dot under its tick. */
 const HERE_R = 2.6
-/** The caret over the ruler's week. */
+/** The caret over the middle of the ruler: the playhead. */
 const CARET = 7
-/** Locked phases: the words at these opacities, never a phase ink (DESIGN.md). */
+/** The soft fade at each edge of the tape. */
+const EDGE_FADE = 40
+/**
+ * Locked phases stay in the words, never a phase ink (DESIGN.md). Words you
+ * read (phase names, week numbers) keep the muted 0.72, which clears AA on
+ * every board; the marks are drawn fainter.
+ */
+const LOCKED_TEXT = MUTED_ALPHA
 const LOCKED_RAIL = { active: 0.44, rest: 0.28 } as const
-const LOCKED_TEXT = { active: MUTED_ALPHA, rest: 0.42 } as const
+const LOCKED_TICK = 0.36
 const LOCKED_TRAIL = 0.52
+const LOCKED_CARET = 0.55
 const HATCH_GAP = 6.5
 /** How far a finger moves sideways before the strip takes the drag from the scroll. */
 const DRAG_SLOP = 8
-/** The snap after a release or a tap: critically damped, no bounce. */
-const SNAP = { duration: 220, dampingRatio: 1 } as const
+/** A release carries on this long at its speed before it picks a week. */
+const MOMENTUM_MS = 120
+/**
+ * The snap after a release or a tap: critically damped, no bounce. Reanimated
+ * settles a spring about 1.5× its `duration`, so 170 lands near 255ms.
+ */
+export const SNAP = { duration: 170, dampingRatio: 1 } as const
 
-/** Where things sit on the strip at a given width. */
-export function seasonStripGeometry(phases: readonly SeasonPhase[], width: number) {
+/** Where things sit on the tape, and where the tape sits in a ruler `width` wide. */
+export function rulerGeometry(phases: readonly SeasonPhase[], width: number) {
   const firstWeek = phases[0]?.from ?? 1
   const lastWeek = phases[phases.length - 1]?.to ?? firstWeek
   const totalWeeks = Math.max(1, lastWeek - firstWeek + 1)
-  const x0 = PAD_X
-  const x1 = Math.max(x0 + 1, width - PAD_X)
-  const xAt = (weeksIn: number) => x0 + ((x1 - x0) * weeksIn) / totalWeeks
-  /** The centre of a week's span: where its tick and the caret sit. */
-  const weekX = (week: number) => xAt(week - firstWeek + 0.5)
-  /** The week whose span holds x, clamped to the season. */
-  const weekAt = (x: number) => {
-    const raw = Math.floor(((x - x0) / (x1 - x0)) * totalWeeks)
-    return firstWeek + Math.max(0, Math.min(totalWeeks - 1, raw))
+  const tapeWidth = TAPE_PAD * 2 + (totalWeeks - 1) * WEEK_PITCH
+  /** A week (or a point between weeks) along the tape. */
+  const tapeX = (week: number) => TAPE_PAD + (week - firstWeek) * WEEK_PITCH
+  const center = width / 2
+  const clampWeek = (week: number) => Math.max(firstWeek, Math.min(lastWeek, week))
+  /** The week under x (from the ruler's left edge) while the ruler is on `shown`. */
+  const weekAtTap = (x: number, shown: number) =>
+    clampWeek(Math.round(shown + (x - center) / WEEK_PITCH))
+  return { firstWeek, lastWeek, totalWeeks, tapeWidth, tapeX, center, clampWeek, weekAtTap }
+}
+
+/**
+ * Where a press landed, from the ruler's left edge. Native presses carry
+ * `locationX`; react-native-web clicks may not, so they measure `clientX`
+ * against the element. Not a finite number: the press is ignored.
+ */
+export function pressX(e: GestureResponderEvent, fallback?: Element | null): number {
+  const ne = e.nativeEvent as unknown as {
+    locationX?: number
+    clientX?: number
+    pageX?: number
   }
-  return { x0, x1, xAt, weekX, weekAt, firstWeek, lastWeek, totalWeeks }
+  const target = (e as unknown as { currentTarget?: unknown }).currentTarget as
+    | { getBoundingClientRect?: () => { left: number } }
+    | null
+    | undefined
+  const rectOf = target?.getBoundingClientRect ? target : (fallback ?? null)
+  const client = ne.clientX ?? ne.pageX
+  if (Platform.OS === 'web' || !Number.isFinite(ne.locationX)) {
+    if (rectOf?.getBoundingClientRect && Number.isFinite(client)) {
+      const x = (client as number) - rectOf.getBoundingClientRect().left
+      if (Number.isFinite(x)) return x
+    }
+  }
+  return Number.isFinite(ne.locationX) ? (ne.locationX as number) : Number.NaN
 }
 
 /** One light selection tick per week crossed. Native only; the web has no haptics. */
@@ -98,6 +139,18 @@ export function rulerInks(sport: Sport | string, scheme: Scheme) {
     words: scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex,
     phase: (phase: SeasonPhase['phase']) => phaseMarker(slug, scheme, phase).hex,
   }
+}
+
+/** A phase's bracket on the tape: from half a week before its first week to half after its last. */
+function phaseSpan(
+  geo: ReturnType<typeof rulerGeometry>,
+  phase: SeasonPhase,
+  index: number,
+  count: number
+) {
+  const xL = index === 0 ? geo.tapeX(phase.from) - 10 : geo.tapeX(phase.from - 0.5)
+  const xR = index === count - 1 ? geo.tapeX(phase.to) + 10 : geo.tapeX(phase.to + 0.5)
+  return { xL, xR }
 }
 
 /** A padlock, drawn only: the phase word beside it already says "locked" to the reader. */
@@ -126,40 +179,35 @@ function Padlock({
 }
 
 /**
- * The season as a ruler: Build, Train and Sharpen end to end, each phase a
- * bracket that joins its week ticks along one baseline, an upright wall
- * between phases. An unlocked phase is a solid bracket in its phase marker; a
- * locked one a hatched rail in the words, with a padlock by its word, and
- * every mark in it stays in the words. Static: it redraws only when the week
- * changes, so nothing runs at rest.
+ * The season's tape: Build, Train and Sharpen, each phase a bracket that joins
+ * its week ticks along one baseline, an upright wall between phases. An
+ * unlocked phase is a solid bracket in its phase marker; a locked one a
+ * hatched rail in the words, with a padlock by its word, and every mark in it
+ * stays in the words. Static: it redraws only when the week changes.
  */
-function RulerArt({
-  sport,
+function TapeArt({
   scheme,
+  ink,
+  geo,
   phases,
   currentWeek,
   week,
-  width,
 }: {
-  sport: Sport | string
   scheme: Scheme
+  ink: ReturnType<typeof rulerInks>
+  geo: ReturnType<typeof rulerGeometry>
   phases: readonly SeasonPhase[]
   currentWeek: number
   week: number
-  width: number
 }) {
-  const ink = rulerInks(sport, scheme)
-  const geo = seasonStripGeometry(phases, width)
   const active = phases.find((p) => week >= p.from && week <= p.to)?.phase
 
   return (
-    <Svg width="100%" height={SEASON_STRIP_HEIGHT}>
-      <Rect x={0} y={0} width={width} height={SEASON_STRIP_HEIGHT} fill={ink.board} />
+    <Svg width={geo.tapeWidth} height={SEASON_STRIP_HEIGHT}>
       {phases.map((phase, index) => {
         const isActive = phase.phase === active
         const last = index === phases.length - 1
-        const xL = index === 0 ? geo.xAt(0) : geo.xAt(phase.from - geo.firstWeek)
-        const xR = geo.xAt(phase.to - geo.firstWeek + 1)
+        const { xL, xR } = phaseSpan(geo, phase, index, phases.length)
         const color = phase.locked ? ink.words : ink.phase(phase.phase)
         const railOpacity = phase.locked
           ? isActive
@@ -168,13 +216,7 @@ function RulerArt({
           : isActive
             ? 1
             : MUTED_ALPHA
-        const labelOpacity = phase.locked
-          ? isActive
-            ? LOCKED_TEXT.active
-            : LOCKED_TEXT.rest
-          : isActive
-            ? 1
-            : MUTED_ALPHA
+        const labelOpacity = phase.locked ? LOCKED_TEXT : isActive ? 1 : MUTED_ALPHA
         const label = boardLettering(phase.word)
         const hatches = phase.locked
           ? Array.from(
@@ -230,22 +272,17 @@ function RulerArt({
       {Array.from({ length: geo.totalWeeks }, (_, k) => geo.firstWeek + k).map((w) => {
         const phase = phases.find((p) => w >= p.from && w <= p.to)
         const locked = phase?.locked ?? false
-        const x = geo.weekX(w)
+        const x = geo.tapeX(w)
         const selected = w === week
         const here = w === currentWeek
         const h = phase && w === phase.from ? TICK_PHASE_START : TICK
         const pInk = phase ? ink.phase(phase.phase) : ink.words
         // The athlete's own week keeps its phase ink, unless that phase is locked.
         const tickInk = here && !locked ? pInk : ink.words
-        const tickOpacity = here && !locked ? 1 : w < currentWeek ? 0.78 : locked ? 0.36 : 0.48
+        const tickOpacity =
+          here && !locked ? 1 : w < currentWeek ? 0.78 : locked ? LOCKED_TICK : 0.48
         const numberInk = !locked && (selected || here) ? pInk : ink.words
-        const numberOpacity = locked
-          ? selected
-            ? LOCKED_TEXT.active
-            : LOCKED_TEXT.rest
-          : selected || here
-            ? 1
-            : MUTED_ALPHA
+        const numberOpacity = locked ? LOCKED_TEXT : selected || here ? 1 : MUTED_ALPHA
         return (
           <G key={w}>
             {selected ? null : (
@@ -273,6 +310,70 @@ function RulerArt({
         )
       })}
     </Svg>
+  )
+}
+
+/**
+ * One phase's piece of the drag trail, clipped to that phase's bracket, so a
+ * trail that crosses a wall keeps each phase's own ink: the phase marker where
+ * it is unlocked, the words at 0.52 where it is locked.
+ */
+function TrailSegment({
+  xL,
+  xR,
+  color,
+  opacity,
+  scheme,
+  head,
+  tail,
+  tapeX0,
+  testID,
+}: {
+  xL: number
+  xR: number
+  color: string
+  opacity: number
+  scheme: Scheme
+  head: SharedValue<number>
+  tail: SharedValue<number>
+  /** The tape x of week 0, so a week value maps to the tape in the worklet. */
+  tapeX0: number
+  testID: string
+}) {
+  const h = scheme === 'chalkboard' ? 3 : 5
+  const style = useAnimatedStyle(() => {
+    const a = tapeX0 + Math.min(head.get(), tail.get()) * WEEK_PITCH
+    const b = tapeX0 + Math.max(head.get(), tail.get()) * WEEK_PITCH
+    return { transform: [{ translateX: a - xL }], width: b - a }
+  })
+  return (
+    <RNView
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: xL,
+        width: xR - xL,
+        top: RAIL_Y - h / 2,
+        height: h,
+        overflow: 'hidden',
+      }}
+    >
+      <Animated.View
+        testID={testID}
+        style={[
+          {
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            height: h,
+            borderRadius: h / 2,
+            backgroundColor: color,
+            opacity,
+          },
+          style,
+        ]}
+      />
+    </RNView>
   )
 }
 
@@ -304,12 +405,7 @@ function DoublePass({
       return
     }
     progress.set(0)
-    progress.set(
-      withTiming(1, {
-        duration: DOUBLE_PASS_MS,
-        easing: Easing.out(Easing.cubic),
-      })
-    )
+    progress.set(withTiming(1, { duration: DOUBLE_PASS_MS, easing: Easing.out(Easing.cubic) }))
     // A new week remounts this mark (keyed by week), so it runs once per landing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -349,6 +445,27 @@ function DoublePass({
   )
 }
 
+/** The soft fade where the tape runs under each edge, in the board's own colour. */
+function EdgeFade({ side, board, id }: { side: 'left' | 'right'; board: string; id: string }) {
+  const left = side === 'left'
+  return (
+    <Svg
+      width={EDGE_FADE}
+      height={SEASON_STRIP_HEIGHT}
+      pointerEvents="none"
+      style={{ position: 'absolute', top: 0, [side]: 0 }}
+    >
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={board} stopOpacity={left ? 1 : 0} />
+          <Stop offset="1" stopColor={board} stopOpacity={left ? 0 : 1} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={EDGE_FADE} height={SEASON_STRIP_HEIGHT} fill={`url(#${id})`} />
+    </Svg>
+  )
+}
+
 /** react-native-web forwards onKeyDown to the DOM; the native typings don't list it. */
 type WebKeyEvent = { key: string; preventDefault: () => void }
 
@@ -356,33 +473,36 @@ export interface SeasonSliderProps {
   sport: Sport | string
   scheme: Scheme
   phases: readonly SeasonPhase[]
-  /** The athlete's own plan week: the filled dot. */
+  /** The athlete's own plan week: the dot under its tick. */
   currentWeek: number
-  /** The plan week the thumb is on. */
+  /** The plan week under the caret. */
   week: number
   /** `step` is a keyboard or assistive step: what follows it shouldn't animate either. */
   onWeek: (week: number, via: 'gesture' | 'step') => void
-  /** Spoken value for the thumb's week: "Week 7, Sharpen, locked". */
+  /** The last change to `week` came from the keyboard or a screen reader: move with no motion. */
+  instant?: boolean
+  /** Spoken value for the caret's week: "Week 7, Sharpen, locked". */
   spokenValue: string
   testID: string
 }
 
 /**
- * The season as a ruler you scrub. Drag along it (or tap a week) and the
- * caret rides the finger, a short trail wiping up behind it, and each week it
- * lands on traces its Double Pass tally mark; the small dot stays under the
- * athlete's own week. A release snaps to the week, critically damped.
+ * The season as a tape under a fixed caret. Weeks sit 34pt apart whatever the
+ * season's length; drag the tape sideways (or tap a week) and it scrolls
+ * under the caret, a short trail wiping up behind, each week it lands on
+ * tracing its Double Pass tally. A release snaps to the nearest week,
+ * critically damped. The small dot stays under the athlete's own week.
  *
  * Gesture: a sideways drag only. The strip claims the touch (capture phase)
  * once the finger has moved DRAG_SLOP sideways and more sideways than up or
  * down; before that the touch belongs to the tap target inside it, which
  * gives way to the screen's scroll, so a vertical swipe that starts on the
- * strip still scrolls. A tap jumps to the week under the finger.
+ * strip still scrolls. A tap goes to the week under the finger.
  *
- * Adjustable for VoiceOver and TalkBack (swipe up or down steps a week) and
- * the arrow keys on the web; the drawing is hidden from them. Keyboard and
- * assistive steps, and Reduce Motion, jump with no motion. Every motion is
- * under 300ms, and nothing runs at rest.
+ * One stop for the keyboard and the screen reader: adjustable (swipe up or
+ * down steps a week; arrows, Home and End on the web), the drawing hidden.
+ * Keyboard and assistive steps, opening the screen, and Reduce Motion move
+ * with no motion. Every motion is under 300ms, and nothing runs at rest.
  */
 export function SeasonSlider({
   sport,
@@ -391,6 +511,7 @@ export function SeasonSlider({
   currentWeek,
   week,
   onWeek,
+  instant = false,
   spokenValue,
   testID,
 }: SeasonSliderProps) {
@@ -399,69 +520,65 @@ export function SeasonSlider({
   const reduced = useReducedMotion()
   // Unknown (native, first tick) counts as reduced: never start moving before we know.
   const still = reduced !== false
-  const geo = seasonStripGeometry(phases, width)
+  const geo = rulerGeometry(phases, width)
   const weekPhase = phases.find((p) => week >= p.from && week <= p.to)
   const weekLocked = weekPhase?.locked ?? false
   // The landed week's tally carries its phase ink even in a locked phase: the one spark there.
   const tallyInk = weekPhase ? ink.phase(weekPhase.phase) : ink.words
-  // Caret and trail: the phase ink when unlocked, the words when locked.
+  // The caret: the phase ink when unlocked, the words when locked.
   const caretInk = weekLocked ? ink.words : tallyInk
 
-  const thumbX = useSharedValue(geo.weekX(week))
-  const thumbStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: thumbX.get() - CARET }],
+  // Where the tape is, in weeks (fractional while it moves), and half the ruler's width.
+  const pos = useSharedValue(week)
+  const half = useSharedValue(width / 2)
+  const tapeX0 = geo.tapeX(0)
+  const tapeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: half.get() - (tapeX0 + pos.get() * WEEK_PITCH) }],
   }))
-  // The drag trail: from its tail to the finger, the tail catching up in 270ms.
-  const trailHead = useSharedValue(geo.weekX(week))
-  const trailTail = useSharedValue(geo.weekX(week))
-  const trailStyle = useAnimatedStyle(() => {
-    const a = Math.min(trailHead.get(), trailTail.get())
-    const b = Math.max(trailHead.get(), trailTail.get())
-    return { transform: [{ translateX: a }], width: b - a }
-  })
+  // The drag trail, in weeks: from its tail to the caret, the tail catching up in 270ms.
+  const trailHead = useSharedValue(week)
+  const trailTail = useSharedValue(week)
 
+  // Double Pass: a new week traces its tally, unless the change was a keyboard or reader step.
+  const [pass, setPass] = useState({ week, animate: false })
+  if (pass.week !== week) setPass({ week, animate: !instant && !still })
+
+  const containerRef = useRef<React.ComponentRef<typeof RNView>>(null)
+  /** The week the ruler last chose or was given; changed only by events and effects. */
+  const selected = useRef(week)
+  /** The week the tape last headed for, so a snap isn't started twice. */
+  const target = useRef(week)
   // The responder is built once; it reads the latest values through this ref.
-  const live = useRef({
-    geo,
-    week,
-    onWeek,
-    still,
-    startX: 0,
-    dragging: false,
-    instant: false,
-  })
-  live.current = { ...live.current, geo, week, onWeek, still }
-  // Whether the week's last change should trace its Double Pass (not for keyboard or reader steps).
-  const [passAnimates, setPassAnimates] = useState(false)
+  const live = useRef({ geo, onWeek, still, startPos: week, dragging: false })
+  live.current.geo = geo
+  live.current.onWeek = onWeek
+  live.current.still = still
 
-  const snapTo = (x: number, animate: boolean) => {
-    thumbX.set(animate && !live.current.still ? withSpring(x, SNAP) : x)
+  const snapTo = (to: number, animate: boolean) => {
+    target.current = to
+    pos.set(animate && !live.current.still ? withSpring(to, SNAP) : to)
   }
 
   /** Moves the chosen week, with one tick when it changes. */
   const select = (next: number, via: 'gesture' | 'step' = 'gesture') => {
-    const { geo: g, week: was } = live.current
-    const clamped = Math.max(g.firstWeek, Math.min(g.lastWeek, next))
-    if (clamped !== was) {
-      live.current.week = clamped
+    const clamped = live.current.geo.clampWeek(next)
+    if (clamped !== selected.current) {
+      selected.current = clamped
       tick()
-      setPassAnimates(via === 'gesture' && !live.current.still)
       live.current.onWeek(clamped, via)
     }
     return clamped
   }
 
-  // A week chosen from outside ("Back to this week") or a new width moves the thumb.
+  // A week chosen from outside ("Back to this week", the card's swipe, the
+  // scorebug) moves the tape: a snap, or no motion after a keyboard or reader
+  // step. Opening the screen starts on the week: target already matches.
   useEffect(() => {
-    if (live.current.dragging) return
-    const instant = live.current.instant
-    live.current.instant = false
-    // From outside ("Back to this week", the card's swipe): pass when it moved, if motion is on.
-    if (week !== live.current.week) setPassAnimates(!instant && !still)
-    live.current.week = week
-    snapTo(geo.weekX(week), !instant)
+    selected.current = week
+    if (live.current.dragging || target.current === week) return
+    snapTo(week, !instant)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [week, width])
+  }, [week])
 
   const responder = useMemo(
     () =>
@@ -470,61 +587,65 @@ export function SeasonSlider({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponderCapture: (_, g) =>
           Math.abs(g.dx) > DRAG_SLOP && Math.abs(g.dx) > Math.abs(g.dy),
-        onPanResponderGrant: (e: GestureResponderEvent, g) => {
-          // Where the finger went down, on the strip.
-          live.current.startX = e.nativeEvent.locationX - g.dx
+        onPanResponderGrant: () => {
+          const now = pos.get()
+          pos.set(now) // stops a snap still running
+          live.current.startPos = now
           live.current.dragging = true
-          trailHead.set(live.current.startX)
-          trailTail.set(live.current.startX)
+          trailHead.set(now)
+          trailTail.set(now)
         },
         onPanResponderMove: (_, g) => {
-          const { geo: gm } = live.current
-          const x = Math.max(
-            gm.weekX(gm.firstWeek),
-            Math.min(gm.weekX(gm.lastWeek), live.current.startX + g.dx)
-          )
-          thumbX.set(x) // 1:1 with the finger
-          trailHead.set(x)
-          // The tail wipes up behind the finger: gone 270ms after the finger stops.
-          trailTail.set(live.current.still ? x : withTiming(x, { duration: TRAIL_MS }))
-          select(gm.weekAt(x))
+          const { geo: gm, startPos } = live.current
+          // The tape follows the finger 1:1: dragging left brings later weeks under the caret.
+          const p = Math.max(gm.firstWeek, Math.min(gm.lastWeek, startPos - g.dx / WEEK_PITCH))
+          pos.set(p)
+          trailHead.set(p)
+          // The tail wipes up behind: gone 270ms after the finger stops.
+          trailTail.set(live.current.still ? p : withTiming(p, { duration: TRAIL_MS }))
+          select(Math.round(p))
         },
         // Once the drag is the strip's, the scroll can't take it back.
         onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: () => endDrag(),
-        onPanResponderTerminate: () => endDrag(),
+        onPanResponderRelease: (_, g) => endDrag(g.vx),
+        onPanResponderTerminate: () => endDrag(0),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
 
-  function endDrag() {
+  function endDrag(vx: number) {
     live.current.dragging = false
+    const { geo: g, still: s } = live.current
+    // A flick carries on a little at its speed (vx is points per ms).
+    const projected = pos.get() - (vx * MOMENTUM_MS) / WEEK_PITCH
+    const to = select(g.clampWeek(Math.round(projected)))
     const head = trailHead.get()
-    trailTail.set(live.current.still ? head : withTiming(head, { duration: TRAIL_MS }))
-    snapTo(live.current.geo.weekX(live.current.week), true)
+    trailTail.set(s ? head : withTiming(head, { duration: TRAIL_MS }))
+    snapTo(to, true)
   }
 
   const onTap = (e: GestureResponderEvent) => {
-    const w = select(live.current.geo.weekAt(e.nativeEvent.locationX))
-    snapTo(live.current.geo.weekX(w), true)
+    const x = pressX(e, containerRef.current as unknown as Element | null)
+    if (!Number.isFinite(x)) return
+    const to = select(live.current.geo.weekAtTap(x, selected.current))
+    snapTo(to, true)
   }
 
   // Keyboard and assistive steps: no motion.
   const step = (to: number) => {
-    const was = live.current.week
     const w = select(to, 'step')
-    if (w !== was) live.current.instant = true
-    thumbX.set(live.current.geo.weekX(w))
+    snapTo(w, false)
   }
 
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
-    if (e.nativeEvent.actionName === 'increment') step(live.current.week + 1)
-    else if (e.nativeEvent.actionName === 'decrement') step(live.current.week - 1)
+    if (e.nativeEvent.actionName === 'increment') step(selected.current + 1)
+    else if (e.nativeEvent.actionName === 'decrement') step(selected.current - 1)
   }
 
   const onKeyDown = (e: WebKeyEvent) => {
-    const { geo: g, week: w } = live.current
+    const { geo: g } = live.current
+    const w = selected.current
     const to =
       e.key === 'ArrowRight' || e.key === 'ArrowUp'
         ? w + 1
@@ -540,9 +661,13 @@ export function SeasonSlider({
     step(to)
   }
 
+  // A new width places the tape at once: no motion on open or on a resize.
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width)
-    if (w > 0 && w !== width) setWidth(w)
+    if (w > 0 && w !== width) {
+      half.set(w / 2)
+      setWidth(w)
+    }
   }
 
   // The browser keeps vertical panning; the strip handles sideways drags.
@@ -557,6 +682,7 @@ export function SeasonSlider({
 
   return (
     <RNView
+      ref={containerRef}
       testID={testID}
       onLayout={onLayout}
       accessible
@@ -590,83 +716,96 @@ export function SeasonSlider({
         webOnly,
       ]}
     >
+      {/* Not a second tab stop: the strip itself is the one focusable control. */}
       <Pressable
         testID={`${testID}-tap`}
         onPress={onTap}
         accessible={false}
         focusable={false}
+        tabIndex={-1}
         importantForAccessibility="no"
         style={{ flex: 1 }}
       >
         <RNView style={{ flex: 1 }} pointerEvents="none" aria-hidden>
-          <RulerArt
-            sport={sport}
-            scheme={scheme}
-            phases={phases}
-            currentWeek={currentWeek}
-            week={week}
-            width={width}
-          />
+          <Animated.View
+            testID={`${testID}-tape`}
+            style={[
+              {
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: geo.tapeWidth,
+                height: SEASON_STRIP_HEIGHT,
+              },
+              tapeStyle,
+            ]}
+          >
+            <TapeArt
+              scheme={scheme}
+              ink={ink}
+              geo={geo}
+              phases={phases}
+              currentWeek={currentWeek}
+              week={week}
+            />
+            {phases.map((phase, index) => {
+              const { xL, xR } = phaseSpan(geo, phase, index, phases.length)
+              return (
+                <TrailSegment
+                  key={phase.phase}
+                  xL={xL}
+                  xR={xR}
+                  color={phase.locked ? ink.words : ink.phase(phase.phase)}
+                  opacity={phase.locked ? LOCKED_TRAIL : scheme === 'chalkboard' ? 0.9 : 0.55}
+                  scheme={scheme}
+                  head={trailHead}
+                  tail={trailTail}
+                  tapeX0={tapeX0}
+                  testID={`${testID}-trail-${phase.word.toLowerCase()}`}
+                />
+              )
+            })}
+            <DoublePass
+              key={pass.week}
+              x={geo.tapeX(pass.week)}
+              color={tallyInk}
+              scheme={scheme}
+              animate={pass.animate}
+              testID={`${testID}-tally`}
+            />
+            {/* The athlete's own week: a small solid dot under its tick, in its phase ink. */}
+            <RNView
+              testID={`${testID}-here`}
+              style={{
+                position: 'absolute',
+                left: geo.tapeX(currentWeek) - HERE_R,
+                top: RAIL_Y + 4,
+                width: HERE_R * 2,
+                height: HERE_R * 2,
+                borderRadius: HERE_R,
+                backgroundColor: ink.phase(
+                  phases.find((p) => currentWeek >= p.from && currentWeek <= p.to)?.phase ?? 'SPP'
+                ),
+              }}
+            />
+          </Animated.View>
+          <EdgeFade side="left" board={ink.board} id={`${testID}-fade-left`} />
+          <EdgeFade side="right" board={ink.board} id={`${testID}-fade-right`} />
+          {/* The caret: fixed over the middle, the playhead the tape runs under. */}
+          <RNView
+            testID={`${testID}-thumb`}
+            style={{ position: 'absolute', left: width / 2 - CARET, top: LABEL_Y + 8 }}
+          >
+            <Svg width={CARET * 2} height={CARET}>
+              <Path
+                d={`M${CARET / 2} 0L${CARET * 1.5} 0L${CARET} ${CARET * 0.65}Z`}
+                fill={caretInk}
+                fillOpacity={weekLocked ? LOCKED_CARET : 0.95}
+              />
+            </Svg>
+          </RNView>
         </RNView>
       </Pressable>
-      {/* The drag trail along the rail: a chisel ribbon or a chalk stroke. */}
-      <Animated.View
-        pointerEvents="none"
-        aria-hidden
-        testID={`${testID}-trail`}
-        style={[
-          {
-            position: 'absolute',
-            left: 0,
-            top: RAIL_Y - (scheme === 'chalkboard' ? 1.5 : 2.5),
-            height: scheme === 'chalkboard' ? 3 : 5,
-            borderRadius: 2.5,
-            backgroundColor: caretInk,
-            opacity: weekLocked ? LOCKED_TRAIL : scheme === 'chalkboard' ? 0.9 : 0.55,
-          },
-          trailStyle,
-        ]}
-      />
-      <DoublePass
-        key={week}
-        x={geo.weekX(week)}
-        color={tallyInk}
-        scheme={scheme}
-        animate={passAnimates}
-        testID={`${testID}-tally`}
-      />
-      {/* The caret over the ruler's week: it rides the finger, then snaps. */}
-      <Animated.View
-        pointerEvents="none"
-        aria-hidden
-        testID={`${testID}-thumb`}
-        style={[{ position: 'absolute', left: 0, top: LABEL_Y + 8 }, thumbStyle]}
-      >
-        <Svg width={CARET * 2} height={CARET}>
-          <Path
-            d={`M${CARET / 2} 0L${CARET * 1.5} 0L${CARET} ${CARET * 0.65}Z`}
-            fill={caretInk}
-            fillOpacity={weekLocked ? 0.55 : 0.95}
-          />
-        </Svg>
-      </Animated.View>
-      {/* The athlete's own week: a small solid dot under its tick, in its phase ink. */}
-      <RNView
-        pointerEvents="none"
-        aria-hidden
-        testID={`${testID}-here`}
-        style={{
-          position: 'absolute',
-          left: geo.weekX(currentWeek) - HERE_R,
-          top: RAIL_Y + 4,
-          width: HERE_R * 2,
-          height: HERE_R * 2,
-          borderRadius: HERE_R,
-          backgroundColor: ink.phase(
-            phases.find((p) => currentWeek >= p.from && currentWeek <= p.to)?.phase ?? 'SPP'
-          ),
-        }}
-      />
     </RNView>
   )
 }

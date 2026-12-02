@@ -143,6 +143,39 @@ describe('Scorebug on Program (alive)', () => {
     expect(getByTestId('bug-week-value')).toHaveTextContent('6')
   })
 
+  it('wipes leaving this week and coming back: one tree, button or not, clipped to the digits', () => {
+    const base = { sport: 'basketball', scheme: 'chalkboard' as const, testID: 'bug' }
+    const home = jest.fn()
+    const { getByTestId, rerender } = render(<Scorebug {...base} week={4} phase="Build" />, {
+      wrapper: AllTheProviders,
+    })
+    const leaving = () => getByTestId('bug-week-value-leaving', { includeHiddenElements: true })
+    // Week 4 (a summary) to locked week 5 (a button home): the numeral stays mounted and wipes
+    rerender(
+      <Scorebug
+        {...base}
+        week={5}
+        phase="Train"
+        locked
+        onPress={home}
+        actionLabel="Back to this week."
+        chevron={false}
+      />
+    )
+    expect(leaving()).toHaveTextContent('4')
+    expect(getByTestId('bug').props.accessibilityLabel).toBe('Week 5. Back to this week.')
+    // The new number writes in locked: the words at 0.72
+    const theme = sportTheme('basketball', 'chalkboard')
+    expect(flatStyle(getByTestId('bug-week-value')).color).toBe(theme.chalk.hex)
+    expect(flatStyle(getByTestId('bug-week-value')).opacity).toBe(MUTED_ALPHA)
+    // And home again: wipes back
+    rerender(<Scorebug {...base} week={4} phase="Build" />)
+    expect(leaving()).toHaveTextContent('5')
+    expect(getByTestId('bug').props.accessibilityRole).toBe('summary')
+    // The stage clips the slash and its flecks to the digits
+    expect(flatStyle(getByTestId('bug-week-value-stage')).overflow).toBe('hidden')
+  })
+
   it('stays inside 300ms, and goes back to this week from a button with no chevron', () => {
     expect(WIPE_MS).toBeLessThan(300)
     expect(WIPE_FAST_MS).toBeLessThan(WIPE_MS)

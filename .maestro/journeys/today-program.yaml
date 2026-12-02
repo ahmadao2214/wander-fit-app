@@ -63,13 +63,18 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Start Workout"
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
-# A tap on the middle of the strip jumps to a Train week, locked until the
-# Build check-in: the lock line appears under its card, and the way back at
-# the end of the card's title row, right under the strip.
-- tapOn:
-    id: "program-season|Season"
+# The ruler is a tape under a fixed caret, so a tap on its middle stays on
+# this week. A swipe left from the ruler scrolls later weeks under the caret,
+# into a phase still locked for a persona on Build (Train, or Sharpen if the
+# flick carries far): the lock line appears under its card, and the way back
+# at the end of the card's title row, right under the ruler.
+- swipe:
+    from:
+      id: "program-season|Season"
+    direction: LEFT
+    duration: 400
 - extendedWaitUntil:
-    visible: "Unlocks after your Build check-in."
+    visible: "Unlocks after your (Build|Train) check-in\\."
     timeout: 10000
 - assertVisible:
     id: "program-week-title|Week \\d+ · .*, locked"
@@ -84,7 +89,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "program-week-lock-button|Why is this week locked\\?"
 - extendedWaitUntil:
-    visible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    visible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
     timeout: 10000
 - takeScreenshot: 02c-lock-tip
 # Near the bottom edge: the tip sits over the middle of the dismiss area on a
@@ -92,7 +97,7 @@ url: ${VERIFY_URL}
 - tapOn:
     point: "50%,96%"
 - extendedWaitUntil:
-    notVisible: "Each phase builds on the one before, so Train opens once you finish your Build check-in."
+    notVisible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
     timeout: 10000
 - tapOn:
     id: "program-this-week|Back to this week"
@@ -100,7 +105,7 @@ url: ${VERIFY_URL}
     visible:
       id: "program-week-title|This week · .*"
     timeout: 10000
-- assertNotVisible: "Unlocks after your Build check-in."
+- assertNotVisible: "Unlocks after your (Build|Train) check-in\\."
 # Modify your schedule opens this week's calendar week; Back returns to the slider.
 - tapOn:
     id: "program-view-week|Modify your schedule"

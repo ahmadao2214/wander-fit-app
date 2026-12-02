@@ -208,7 +208,7 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - A control already on screen is 180 ms, ease `cubic-bezier(0.65, 0, 0.35, 1)`. Repeated feedback stays under 300 ms.
 - Reduced motion is 0 ms. The board is already drawn, fades included. `button.press` animation is `none`.
 - Bounce is 0.
-- Program's Week Ruler moves only under the finger: the caret rides it, a trail wipes up behind it in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps, critically damped. Nothing runs at rest.
+- Program's Week Ruler is a tape under a fixed caret, weeks 34 pt apart, soft-faded at both edges. It moves only under the finger: a trail wipes up behind in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps, critically damped, settling in under 300 ms. Opening the screen, keyboard and screen-reader steps move it with no motion. Nothing runs at rest. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
 

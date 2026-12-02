@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   View,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native'
@@ -52,8 +53,8 @@ export interface ScorebugProps {
   locked?: boolean
   /** The change came from the keyboard or the screen reader: swap with no wipe. */
   instant?: boolean
-  /** The readout is one button (Today: opens Program; Program: back to this week). */
-  onPress?: () => void
+  /** The readout is one button (Today: opens Program; Program: back to this week). Gets the press event. */
+  onPress?: (e: GestureResponderEvent) => void
   /** What the button does, spoken after the week. Default "Open Program." */
   actionLabel?: string
   /** A chevron after the readout. Default: on whenever it is a button. */
@@ -292,7 +293,12 @@ function WipeNumeral({
   )
 
   return (
-    <View style={{ position: 'relative' }}>
+    // The digit stage clips everything to the numeral's bounds: the slash, its
+    // flecks and the wiper's widening never bleed past the digits.
+    <View
+      testID={`${testID}-stage`}
+      style={{ position: 'relative', overflow: 'hidden', minWidth: moving ? W : undefined }}
+    >
       <Animated.View
         style={[{ overflow: moving ? 'hidden' : 'visible' }, inClip]}
         onLayout={onLayout}
@@ -365,72 +371,67 @@ export function Scorebug({
   const accessibilityLabel = onPress ? `${summary} ${actionLabel}` : summary
   const baseId = testID ?? 'scorebug'
 
-  const readout = (
-    <XStack
-      testID={onPress ? `${baseId}-surface` : baseId}
-      accessible={!onPress}
-      accessibilityRole={onPress ? undefined : 'summary'}
-      accessibilityLabel={onPress ? undefined : accessibilityLabel}
-      self="flex-start"
-      minH={SCOREBUG_HEIGHT}
-      items="center"
-      gap="$1.5"
-    >
-      <XStack testID={`${baseId}-week`} items="baseline" gap="$2">
-        <Text
-          fontFamily="$body"
-          fontSize={labelType.fontSize}
-          lineHeight={labelType.lineHeight}
-          maxFontSizeMultiplier={MAX_FONT_SCALE.overline}
-          fontWeight="700"
-          letterSpacing={LABEL_TRACKING}
-          color={words as ColorTokens}
-          opacity={MUTED_ALPHA}
-        >
-          WEEK
-        </Text>
-        <WipeNumeral
-          week={week}
-          ink={ink}
-          scheme={scheme}
-          slashColor={slashColor}
-          instant={instant}
-          fontSize={valueType.fontSize}
-          lineHeight={valueType.lineHeight}
-          testID={`${baseId}-week-value`}
-        />
-      </XStack>
-      {showChevron ? (
-        <YStack aria-hidden opacity={MUTED_ALPHA} testID={`${baseId}-chevron`}>
-          <ChevronRight size={CHEVRON} color={words as ColorTokens} />
-        </YStack>
-      ) : null}
-    </XStack>
-  )
-
-  if (!onPress) {
-    return readout
-  }
-
+  // One tree whether or not it is a button, so leaving this week (and coming
+  // back) keeps the numeral mounted and plays its wipe.
+  const pressable = Boolean(onPress)
   return (
     <Pressable
       onPress={onPress}
       testID={baseId}
-      accessibilityRole="button"
+      accessibilityRole={pressable ? 'button' : 'summary'}
       accessibilityLabel={accessibilityLabel}
+      // Not a tab stop while it does nothing.
+      focusable={pressable}
+      tabIndex={pressable ? 0 : -1}
       style={({ pressed }): ViewStyle => ({
         alignSelf: 'flex-start',
         minHeight: SCOREBUG_HEIGHT,
         minWidth: SCOREBUG_HEIGHT,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-        ...(pressed
+        cursor: Platform.OS === 'web' && pressable ? 'pointer' : 'auto',
+        ...(pressed && pressable
           ? reducedMotion === false
             ? { opacity: 0.88, transform: [{ scale: 0.97 }] }
             : { opacity: 0.88 }
           : {}),
       })}
     >
-      {readout}
+      <XStack
+        testID={`${baseId}-surface`}
+        self="flex-start"
+        minH={SCOREBUG_HEIGHT}
+        items="center"
+        gap="$1.5"
+      >
+        <XStack testID={`${baseId}-week`} items="baseline" gap="$2">
+          <Text
+            fontFamily="$body"
+            fontSize={labelType.fontSize}
+            lineHeight={labelType.lineHeight}
+            maxFontSizeMultiplier={MAX_FONT_SCALE.overline}
+            fontWeight="700"
+            letterSpacing={LABEL_TRACKING}
+            color={words as ColorTokens}
+            opacity={MUTED_ALPHA}
+          >
+            WEEK
+          </Text>
+          <WipeNumeral
+            week={week}
+            ink={ink}
+            scheme={scheme}
+            slashColor={slashColor}
+            instant={instant}
+            fontSize={valueType.fontSize}
+            lineHeight={valueType.lineHeight}
+            testID={`${baseId}-week-value`}
+          />
+        </XStack>
+        {showChevron ? (
+          <YStack aria-hidden opacity={MUTED_ALPHA} testID={`${baseId}-chevron`}>
+            <ChevronRight size={CHEVRON} color={words as ColorTokens} />
+          </YStack>
+        ) : null}
+      </XStack>
     </Pressable>
   )
 }

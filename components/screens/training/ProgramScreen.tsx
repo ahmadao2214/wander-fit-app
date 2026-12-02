@@ -1,5 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { PanResponder, Pressable, useWindowDimensions } from 'react-native'
+import {
+  AccessibilityInfo,
+  PanResponder,
+  Pressable,
+  useWindowDimensions,
+  type GestureResponderEvent,
+} from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -7,9 +13,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { Check, ChevronRight } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { DEFAULT_SPORT, phaseMarker, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   seasonWeekCard,
   type ScorebugData,
@@ -59,19 +65,61 @@ const SESSION_ROW_MIN = 64
 const FADE_IN_MS = 150
 const FADE_OUT_MS = 120
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
-/** The week card's swipe: claimed past this many points sideways, a step past the second. */
+/** The week card's swipe: claimed past this many points sideways. */
 const CARD_SWIPE_SLOP = 12
+/** A swipe this far from touch-down steps a week… */
 const CARD_SWIPE_MIN = 40
+/** …and so does a shorter flick, this far at this speed (points per ms). */
+const CARD_FLICK_MIN = 24
+const CARD_FLICK_SPEED = 0.3
 
-/** The week a sideways swipe on the card lands on: left goes a week later, right a week earlier. */
+/**
+ * The week a sideways swipe on the card lands on: left goes a week later,
+ * right a week earlier. `dx` is from touch-down, not from when the card took
+ * the touch; `vx` is the release speed.
+ */
 export function cardSwipeWeek(
   week: number,
   dx: number,
+  vx: number,
   firstWeek: number,
   lastWeek: number
 ): number {
-  if (Math.abs(dx) < CARD_SWIPE_MIN) return week
+  const far = Math.abs(dx) >= CARD_SWIPE_MIN
+  const flick = Math.abs(dx) >= CARD_FLICK_MIN && Math.abs(vx) >= CARD_FLICK_SPEED
+  if (!far && !flick) return week
   return Math.min(lastWeek, Math.max(firstWeek, week + (dx < 0 ? 1 : -1)))
+}
+
+/**
+ * Whether a press came from the keyboard (react-native-web hands Pressable
+ * the key event) rather than a touch or a click.
+ */
+export function pressedByKeyboard(e?: { nativeEvent?: unknown; type?: unknown }): boolean {
+  const native = e?.nativeEvent as { type?: unknown } | undefined
+  const type = native?.type ?? e?.type
+  return typeof type === 'string' && type.startsWith('key')
+}
+
+/** Whether a screen reader is on: its activations move with no motion, like the keyboard's. */
+function useScreenReader(): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    let live = true
+    AccessibilityInfo.isScreenReaderEnabled?.()
+      .then((value) => {
+        if (live && value) setOn(true)
+      })
+      .catch(() => {})
+    const sub = AccessibilityInfo.addEventListener?.('screenReaderChanged', (value: boolean) =>
+      setOn(value)
+    )
+    return () => {
+      live = false
+      sub?.remove()
+    }
+  }, [])
+  return on
 }
 
 /**
@@ -237,24 +285,31 @@ function WeekTitle({ card, testID }: { card: SeasonWeekCard; testID: string }) {
 /**
  * "Back to this week", at the end of the card's title row: right under the
  * slider, where the athlete scrubbed away. The row is 44pt tall either way,
- * so it fades in without moving anything. Under Reduce Motion it just shows.
+ * so it fades in without moving anything. Under Reduce Motion, or after a
+ * keyboard or screen-reader step, it just shows. Its label is in the live
+ * phase's marker, so the way home stands out.
  */
 function BackToThisWeek({
   onPress,
   sport,
   scheme,
+  color,
+  instant,
   testID,
 }: {
-  onPress: () => void
+  onPress: (e: GestureResponderEvent) => void
   sport: Sport | string
   scheme: Scheme
+  color: ColorTokens
+  instant: boolean
   testID: string
 }) {
   const reduced = useReducedMotion()
-  const opacity = useSharedValue(reduced === false ? 0 : 1)
+  const still = instant || reduced !== false
+  const opacity = useSharedValue(still ? 1 : 0)
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }))
   useEffect(() => {
-    if (reduced !== false) {
+    if (still) {
       opacity.set(1)
       return
     }
@@ -268,6 +323,7 @@ function BackToThisWeek({
         onPress={onPress}
         sport={sport}
         scheme={scheme}
+        color={color}
         testID={testID}
       />
     </Animated.View>
@@ -336,32 +392,52 @@ function ProgramInner({
   // Past this text size the week title and "Back to this week" don't fit on one row
   const stackTitle = useWindowDimensions().fontScale > 1.15
   const week = controlledWeek ?? ownWeek
+  const screenReader = useScreenReader()
   const showWeek = (next: number, via: 'gesture' | 'step' = 'gesture') => {
     setStepped(via === 'step')
     if (controlledWeek === undefined) setOwnWeek(next)
     onShowWeek?.(next)
   }
+  /** Home to the athlete's week: with no motion from the keyboard or a screen reader. */
+  const goHome = (e?: GestureResponderEvent) =>
+    showWeek(season.currentWeek, screenReader || pressedByKeyboard(e) ? 'step' : 'gesture')
   const card = seasonWeekCard(season, week)
   const phaseOfWeek = season.phases.find((p) => card.week >= p.from && card.week <= p.to)?.phase
   const lastWeek = season.phases[season.phases.length - 1]?.to ?? season.currentWeek
   const firstWeek = season.phases[0]?.from ?? 1
+  const currentPhase =
+    season.phases.find((p) => season.currentWeek >= p.from && season.currentWeek <= p.to)?.phase ??
+    'GPP'
+  const homeInk = phaseMarker(sport, scheme, currentPhase).hex as ColorTokens
 
-  // A sideways swipe on the week card steps a week; the ruler follows it.
-  const swipe = useRef({ week, showWeek })
-  swipe.current = { week, showWeek }
-  const cardSwipe = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > CARD_SWIPE_SLOP && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderRelease: (_, g) => {
-          const { week: at, showWeek: show } = swipe.current
-          const next = cardSwipeWeek(at, g.dx, firstWeek, lastWeek)
-          if (next !== at) show(next)
-        },
-      }),
-    [firstWeek, lastWeek]
-  )
+  // A sideways swipe on the week card steps a week; the ruler follows it. The
+  // distance counts from touch-down: the responder resets dx when it takes
+  // the touch, which would lose the first 12pt of a short flick.
+  const swipe = useRef({ week, showWeek, startX: Number.NaN })
+  swipe.current.week = week
+  swipe.current.showWeek = showWeek
+  const cardSwipe = useMemo(() => {
+    const fromStart = (e: GestureResponderEvent, fallback: number) => {
+      const dx = e.nativeEvent.pageX - swipe.current.startX
+      return Number.isFinite(dx) ? dx : fallback
+    }
+    return PanResponder.create({
+      // Only notes where the finger went down; the rows keep their taps.
+      onStartShouldSetPanResponderCapture: (e) => {
+        swipe.current.startX = e.nativeEvent.pageX
+        return false
+      },
+      onMoveShouldSetPanResponder: (e, g) => {
+        const dx = fromStart(e, g.dx)
+        return Math.abs(dx) > CARD_SWIPE_SLOP && Math.abs(dx) > Math.abs(g.dy) * 1.5
+      },
+      onPanResponderRelease: (e, g) => {
+        const { week: at, showWeek: show } = swipe.current
+        const next = cardSwipeWeek(at, fromStart(e, g.dx), g.vx, firstWeek, lastWeek)
+        if (next !== at) show(next)
+      },
+    })
+  }, [firstWeek, lastWeek])
 
   return (
     <TrainingScreen
@@ -390,7 +466,7 @@ function ProgramInner({
           phase={phaseOfWeek}
           locked={card.locked}
           instant={stepped}
-          onPress={card.thisWeek ? undefined : () => showWeek(season.currentWeek)}
+          onPress={card.thisWeek ? undefined : goHome}
           actionLabel="Back to this week."
           chevron={false}
           testID={`${testID}-scorebug`}
@@ -405,6 +481,7 @@ function ProgramInner({
         currentWeek={season.currentWeek}
         week={card.week}
         onWeek={showWeek}
+        instant={stepped}
         spokenValue={card.spoken}
         testID={`${testID}-season`}
       />
@@ -428,9 +505,11 @@ function ProgramInner({
           </YStack>
           {card.thisWeek ? null : (
             <BackToThisWeek
-              onPress={() => showWeek(season.currentWeek)}
+              onPress={goHome}
               sport={sport}
               scheme={scheme}
+              color={homeInk}
+              instant={stepped}
               testID={`${testID}-this-week`}
             />
           )}
