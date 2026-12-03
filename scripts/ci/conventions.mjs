@@ -368,7 +368,8 @@ export function agentDocFiles(repoRoot = root) {
   // Vendored pstack text uses paths relative to the pstack plugin, not this repo.
   // An eval's pre-registration records the repo as it was, so it may name deleted files.
   return out.filter(
-    (f) => !f.startsWith('.claude/docs/') && !f.startsWith('.claude/evals/') && !f.startsWith('landing/')
+    (f) =>
+      !f.startsWith('.claude/docs/') && !f.startsWith('.claude/evals/') && !f.startsWith('landing/')
   )
 }
 
