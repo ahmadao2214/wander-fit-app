@@ -59,4 +59,4 @@ sentry.options.json
 
 
 # Agent worktrees (Claude Code, Cursor)
-.claude/worktrees/
+.claude/worktrees
