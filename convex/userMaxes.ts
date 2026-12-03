@@ -146,6 +146,19 @@ export const getMaxForExerciseBySlug = query({
  */
 export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'] as const
 
+export type CoreLiftSlug = (typeof CORE_LIFT_SLUGS)[number]
+
+/**
+ * What athletes call each core lift, lower-case, for matching typed or spoken
+ * names. "Chest press" means Bench Press in this app: a product decision, even
+ * though gyms also use it for a machine.
+ */
+export const CORE_LIFT_NAMES = {
+  back_squat: ['back squat'],
+  bench_press: ['bench press', 'chest press'],
+  trap_bar_deadlift: ['trap bar deadlift'],
+} as const satisfies Record<CoreLiftSlug, readonly string[]>
+
 /**
  * Get the core lift exercises that support 1RM tracking
  * Returns exercise details with current user's 1RM if set

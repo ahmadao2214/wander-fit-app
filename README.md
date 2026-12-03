@@ -62,7 +62,7 @@ bun run test:ci      # Jest, both projects; CI blocks on it
 bun run typecheck    # tsgo --noEmit; CI blocks on it (typecheck:tsc for tsc fallback)
 ```
 
-`bun run lint` is the third CI gate. Test placement and the screen/sheet conventions are checked by `scripts/ci/conventions.test.mjs`; the judgment calls checks can't make are in [AGENTS.md](AGENTS.md).
+`bun run lint` is the third CI gate. Repo conventions (screen safe area and keyboard handling, sheets, reachable screens, labelled inputs, test placement, template names) are checks in `scripts/ci/conventions.mjs`, run by `scripts/ci/conventions.test.mjs`.
 
 ## Clerk user cleanup
 

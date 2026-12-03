@@ -175,6 +175,129 @@ export function checkSheets(repoRoot = root) {
   return violations
 }
 
+function sourceFiles(repoRoot) {
+  const keep = (f) => /\.(tsx?|mjs)$/.test(f)
+  return ['app', 'components', 'hooks', 'lib'].flatMap((d) => walkDir(path.join(repoRoot, d), keep))
+}
+
+/** The route name a screen is reached by: its last segment that isn't a
+ * group, an index or a dynamic param. Null for app/index.tsx and the like. */
+function routeName(repoRoot, screen) {
+  const segs = rel(repoRoot, screen)
+    .replace(/\.tsx$/, '')
+    .split('/')
+    .slice(1)
+  const named = segs.filter(
+    (s) => !/^\(.*\)$/.test(s) && !/^\[.*\]$/.test(s) && s !== 'index' && !s.startsWith('+')
+  )
+  return named.at(-1) ?? null
+}
+
+/** A tab a layout shows, i.e. one not hidden with tabBarButton: () => null or href: null. */
+function visibleTabs(text) {
+  const tabs = new Set()
+  for (const m of text.matchAll(/<Tabs\.Screen\b([\s\S]*?)\/>/g)) {
+    const name = m[1].match(/name="([^"]+)"/)?.[1]
+    if (name && !/tabBarButton:\s*\(\)\s*=>\s*null|href:\s*null/.test(m[1])) tabs.add(name)
+  }
+  return tabs
+}
+
+/** Every screen has a way in: a path string in a non-layout file (a push, a
+ * Link, a Redirect, a route table) or a visible tab. Registering a screen in a
+ * layout isn't a way in. lib/analyticsRoutes.ts lists every route for
+ * analytics, so it doesn't count either. */
+export function checkReachableScreens(repoRoot = root) {
+  const files = sourceFiles(repoRoot).filter(
+    (f) =>
+      !path.basename(f).startsWith('_layout') && !f.endsWith(path.join('lib', 'analyticsRoutes.ts'))
+  )
+  const texts = new Map(files.map((f) => [f, read(f)]))
+  const tabs = new Set(
+    walkDir(path.join(repoRoot, 'app'), (f) => path.basename(f) === '_layout.tsx').flatMap((f) => [
+      ...visibleTabs(read(f)),
+    ])
+  )
+  const violations = []
+  for (const screen of screenFiles(repoRoot)) {
+    const name = routeName(repoRoot, screen)
+    if (!name || tabs.has(name)) continue
+    const escaped = name.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+    const linked = new RegExp(`['"\`]/[^'"\`\\s]*?\\b${escaped}(?=[/?#'"\`$])`)
+    const hasWayIn = [...texts].some(([f, text]) => f !== screen && linked.test(text))
+    if (!hasWayIn) {
+      violations.push(
+        `${rel(repoRoot, screen)}: nothing links to "${name}"; add a push, Link or tab so athletes can reach it`
+      )
+    }
+  }
+  return violations
+}
+
+/** Inputs that had no accessible label when this check started. The check
+ * fails if a file gains one (label it: accessibilityLabel, aria-label or id
+ * with a <Label htmlFor>) and also when a file loses one, so the number here
+ * only goes down. Adding a label can change what a Maestro flow matches. */
+export const UNLABELED_INPUT_BASELINE = {
+  'app/(reassessment)/maxes.tsx': 1,
+  'app/(reassessment)/self-assessment.tsx': 1,
+  'components/OneRepMaxSheet.tsx': 2,
+  'components/VerificationCodeInput.tsx': 1,
+  'components/feedback/BugReportSheet.tsx': 2,
+  'components/feedback/FeatureRequestSheet.tsx': 2,
+  'components/feedback/RatingFeedbackSheet.tsx': 1,
+  'components/workout/SetEditSheet.tsx': 1,
+}
+
+/** Counts <Input>/<TextInput>/<TextArea> elements with no label prop. */
+export function unlabeledInputs(text) {
+  let count = 0
+  for (const m of text.matchAll(/<(Input|TextInput|TextArea)\b/g)) {
+    let i = m.index + m[0].length
+    let depth = 0
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      else if (ch === '>' && depth === 0) break
+    }
+    const element = text.slice(m.index, i)
+    if (
+      !/\b(accessibilityLabel|aria-label|aria-labelledby|accessibilityLabelledBy|id)=/.test(element)
+    )
+      count++
+  }
+  return count
+}
+
+export function checkInputLabels(repoRoot = root, baseline = UNLABELED_INPUT_BASELINE) {
+  const violations = []
+  const files = ['app', 'components'].flatMap((d) =>
+    walkDir(path.join(repoRoot, d), (f) => f.endsWith('.tsx'))
+  )
+  const seen = new Set()
+  for (const file of files) {
+    const key = rel(repoRoot, file)
+    const count = unlabeledInputs(read(file))
+    const allowed = baseline[key] ?? 0
+    if (count > 0 || allowed > 0) seen.add(key)
+    if (count > allowed) {
+      violations.push(
+        `${key}: ${count - allowed} text field(s) with no accessibilityLabel, aria-label or id`
+      )
+    } else if (count < allowed) {
+      violations.push(
+        `${key}: now has ${count} unlabeled field(s); lower UNLABELED_INPUT_BASELINE in scripts/ci/conventions.mjs to ${count}`
+      )
+    }
+  }
+  for (const key of Object.keys(baseline)) {
+    if (!seen.has(key))
+      violations.push(`${key}: gone or fully labeled; remove it from UNLABELED_INPUT_BASELINE`)
+  }
+  return violations
+}
+
 /** Workout templates get reordered, so a name never carries a day number. */
 export function dayNumberedNames(names) {
   return names.filter((name) => /\bday\s*\d/i.test(name))

@@ -4,6 +4,8 @@ import path from 'node:path'
 import {
   agentDocFiles,
   checkDocPaths,
+  checkInputLabels,
+  checkReachableScreens,
   checkPackageManager,
   checkSafeArea,
   checkScreenKeyboard,
@@ -51,6 +53,14 @@ describe('the repo follows its conventions', () => {
               names.add(generateTemplate(category, phase, skill, week, day).name)
     expect(names.size).toBeGreaterThan(0)
     expect(dayNumberedNames([...names])).toEqual([])
+  })
+
+  it('every screen has a way in', () => {
+    expect(checkReachableScreens()).toEqual([])
+  })
+
+  it('adds no unlabeled text fields, and the baseline only shrinks', () => {
+    expect(checkInputLabels()).toEqual([])
   })
 
   it('runs every tracked test file', () => {
@@ -104,6 +114,43 @@ describe('the checks catch violations', () => {
     expect(checkSheets(dir)).toEqual([
       expect.stringContaining('components/NameSheet.tsx: sheet with a text field doesn'),
       "components/Panel.tsx: renders <Sheet> but isn't named *Sheet.tsx or *SheetFrame.tsx",
+    ])
+  })
+
+  it('flags a screen nothing links to; a push, a visible tab or a route table counts', () => {
+    const dir = fixture({
+      'app/(g)/_layout.tsx': `<Tabs><Tabs.Screen name="home" /><Tabs.Screen name="hidden" options={{ tabBarButton: () => null }} /><Tabs.Screen name="orphan" options={{ href: null }} /></Tabs>`,
+      'app/(g)/home.tsx': `router.push('/(g)/pushed')`,
+      'app/(g)/pushed.tsx': '',
+      'app/(g)/hidden.tsx': '',
+      'app/(g)/orphan.tsx': '',
+      'app/(g)/tabled.tsx': '',
+      'app/(g)/thing/[id].tsx': '',
+      'lib/routes.ts': "export const R = { tabled: '/(g)/tabled', thing: `/thing/${id}` }",
+      'lib/analyticsRoutes.ts': "export const ALL = ['/hidden', '/orphan']",
+    })
+    expect(checkReachableScreens(dir)).toEqual([
+      'app/(g)/hidden.tsx: nothing links to "hidden"; add a push, Link or tab so athletes can reach it',
+      'app/(g)/orphan.tsx: nothing links to "orphan"; add a push, Link or tab so athletes can reach it',
+    ])
+  })
+
+  it('ratchets unlabeled text fields: no new ones, and the baseline must shrink', () => {
+    const dir = fixture({
+      'components/A.tsx': '<Input value={x} />\n<Input accessibilityLabel="Weight" />',
+      'components/B.tsx': '<TextInput id="email" onChangeText={(t) => set(t)} />',
+      'components/C.tsx': '<Input />',
+    })
+    expect(
+      checkInputLabels(dir, {
+        'components/A.tsx': 1,
+        'components/B.tsx': 1,
+        'components/Gone.tsx': 1,
+      })
+    ).toEqual([
+      'components/B.tsx: now has 0 unlabeled field(s); lower UNLABELED_INPUT_BASELINE in scripts/ci/conventions.mjs to 0',
+      'components/C.tsx: 1 text field(s) with no accessibilityLabel, aria-label or id',
+      'components/Gone.tsx: gone or fully labeled; remove it from UNLABELED_INPUT_BASELINE',
     ])
   })
 

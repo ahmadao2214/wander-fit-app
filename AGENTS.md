@@ -1,16 +1,6 @@
 # Wander-Fit
 
-Expo Router + Convex + Tamagui app that builds a training program for athletes. Bun only.
-
-## Before you finish
-
-Run `bun run test:ci && bun run typecheck && bun run lint`; CI blocks on all three. The layout rules (safe area, keyboard handling for screens and sheets with inputs, test placement, template names, paths named in these docs) are checks in `scripts/ci/conventions.mjs`, and their failure messages say what to change.
-
-## Calls no check can make
-
-- A new feature ships with unit tests next to the existing tests for that area.
-- "Chest press" means Bench Press (`bench_press`). The 1RM lifts are `CORE_LIFT_SLUGS` in `convex/userMaxes.ts`. Domain words (athlete, First Run, GPP/SPP/SSP) are in `GLOSSARY.md`.
-- A new journey ships with a Maestro flow and a feature file in `.claude/skills/verify-wander-fit/features/`. A changed journey updates its flow in the same PR, and an escaped bug gets a regression flow. Maestro findings: `.maestro/flow-layout.md`.
+Bun only. Before you finish, run `bun run test:ci && bun run typecheck && bun run lint`; CI blocks on all three.
 
 ## Builds and simulators (paid quota)
 
