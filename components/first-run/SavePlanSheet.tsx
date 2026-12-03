@@ -451,8 +451,8 @@ export function SavePlanSheet({
       modal
       open={open}
       onOpenChange={close}
-      // Steps with inputs open tall enough to sit above the keyboard, so the
-      // sheet doesn't jump (and move the field being tapped) when it opens.
+      // keyboard-safe-snap: steps with inputs open tall enough to sit above the
+      // keyboard, so the sheet doesn't jump (and move the field being tapped).
       snapPoints={snapPoints}
       dismissOnSnapToBottom={step !== 'saving'}
     >

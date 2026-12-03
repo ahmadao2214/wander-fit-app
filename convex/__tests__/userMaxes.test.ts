@@ -1,4 +1,4 @@
-import { CORE_LIFT_SLUGS } from '../userMaxes'
+import { CORE_LIFT_NAMES, CORE_LIFT_SLUGS } from '../coreLifts'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CORE LIFT SLUGS TESTS
@@ -30,6 +30,35 @@ describe('CORE_LIFT_SLUGS', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // 1RM VALIDATION LOGIC TESTS
 // ═══════════════════════════════════════════════════════════════════════════════
+
+describe('CORE_LIFT_NAMES', () => {
+  it('names every core lift, starting with its own name', () => {
+    expect(Object.keys(CORE_LIFT_NAMES).sort()).toEqual([...CORE_LIFT_SLUGS].sort())
+    for (const slug of CORE_LIFT_SLUGS) {
+      expect(CORE_LIFT_NAMES[slug][0]).toBe(slug.replace(/_/g, ' '))
+    }
+  })
+
+  it('records the product decisions: chest press is bench, a bare squat is back squat', () => {
+    expect(CORE_LIFT_NAMES.bench_press).toContain('chest press')
+    expect(CORE_LIFT_NAMES.back_squat).toContain('squat')
+  })
+
+  it("doesn't claim a different lift", () => {
+    const names: readonly string[] = Object.values(CORE_LIFT_NAMES).flat()
+    expect(
+      ['deadlift', 'front squat', 'romanian deadlift', 'incline bench press'].filter((n) =>
+        names.includes(n)
+      )
+    ).toEqual([])
+  })
+
+  it('gives no name to two lifts, and keeps names lower-case', () => {
+    const names = Object.values(CORE_LIFT_NAMES).flat()
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([])
+    expect(names.filter((n) => n !== n.toLowerCase())).toEqual([])
+  })
+})
 
 describe('1RM Validation Boundaries', () => {
   const MIN_VALID_1RM = 1

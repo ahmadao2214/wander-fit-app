@@ -19,7 +19,7 @@ export interface FeedbackSheetFrameProps {
 
 /**
  * Shared keyboard-aware bottom sheet shell for all three feedback flows.
- * Follows AGENTS.md sheet rules: raises snap points when keyboard opens on
+ * Follows the sheet rules in scripts/ci/conventions.mjs: raises snap points when keyboard opens on
  * native, keeps ScrollView `keyboardShouldPersistTaps="handled"`, and respects
  * bottom safe-area insets.
  */

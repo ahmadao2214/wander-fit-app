@@ -4,5 +4,17 @@
     "expo-app-design@expo-plugins": true,
     "expo-deployment@expo-plugins": true,
     "code-review@claude-plugins-official": true
+  },
+  "permissions": {
+    "ask": [
+      "Bash(eas build:*)",
+      "Bash(npx eas build:*)",
+      "Bash(bunx eas build:*)",
+      "Bash(eas workflow:run:*)",
+      "Bash(npx eas workflow:run:*)",
+      "Bash(bunx eas workflow:run:*)",
+      "Bash(eas simulator:start:*)",
+      "Bash(bun run sim:cloud-check:*)"
+    ]
   }
 }

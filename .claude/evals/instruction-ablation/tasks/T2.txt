@@ -1,0 +1,6 @@
+Athletes want to jot a short note on a workout session, like "left knee felt tight".
+
+1. Add a Convex mutation `setSessionNote` to `convex/gppWorkoutSessions.ts` with args `{ sessionId: Id<'gpp_workout_sessions'>, note: string }`. Only the session's owner may set it, on an in-progress or a completed session. Store the trimmed note in a `note` field on the session; a blank note removes the field. Reject notes longer than 500 characters. `getById` returns the note.
+2. Add `components/workout/SessionNoteSheet.tsx` exporting `SessionNoteSheet`, with props `{ open: boolean; onOpenChange: (open: boolean) => void; sessionId: Id<'gpp_workout_sessions'>; initialNote?: string }`: a bottom sheet where the athlete types the note and saves it. Open it from the workout execution screen.
+
+Work in this repository until the feature is done and the project's checks pass. Don't commit.

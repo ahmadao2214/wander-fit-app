@@ -1,5 +1,6 @@
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
+import { CORE_LIFT_SLUGS } from './coreLifts'
 
 /**
  * User Maxes - 1RM (One Rep Max) Tracking
@@ -139,12 +140,6 @@ export const getMaxForExerciseBySlug = query({
     return max
   },
 })
-
-/**
- * Core lifts that support 1RM tracking
- * These are the foundational compound movements used for intensity calculations
- */
-export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'] as const
 
 /**
  * Get the core lift exercises that support 1RM tracking

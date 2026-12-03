@@ -8,7 +8,6 @@ import { EXERCISES } from '../seedData'
  * linked in seedData.ts.
  *
  * See: docs/EXERCISE_PROGRESSION_MATRIX.md
- * See: docs/TDD_PLAN_EXERCISE_EXPANSION.md
  */
 
 // ═══════════════════════════════════════════════════════════════════════════════

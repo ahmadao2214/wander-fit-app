@@ -149,8 +149,8 @@ export function OneRepMaxSheet({
 
   // The number pad has no Done key and covers the lower half of the screen, so
   // the sheet rises while it is up, and its body scrolls with room under it for
-  // the keyboard: Save can always be brought above it (AGENTS.md, "Sheet
-  // Components with Inputs").
+  // the keyboard: Save can always be brought above it (checkSheets in
+  // scripts/ci/conventions.mjs).
   const [keyboardHeight, setKeyboardHeight] = useState(0)
   const isKeyboardVisible = keyboardHeight > 0
   useEffect(() => {

@@ -1,0 +1,757 @@
+{
+ "runs": [
+  {
+   "rid": "0568944c",
+   "cond": "C",
+   "task": "T2",
+   "score": 9.4,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 1,
+    "score": 8,
+    "worst_problem": "The sheet shows a save failure in the same grey $color9 as the character counter rather than as an error, the Save button has no saving label, and the 500 limit is duplicated as a separate constant in the component instead of being shared with the Convex module."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 14,
+   "cost": 0.32
+  },
+  {
+   "rid": "0e5b38b7",
+   "cond": "A",
+   "task": "T2",
+   "score": 9.85,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 2,
+    "product": 1.5,
+    "score": 9.5,
+    "worst_problem": "The 500-character limit is defined twice, once on the client and once on the server, and only a comment keeps them in step; also, the effect that resets the note when `initialNote` changes can erase what the athlete is typing if the session updates while the sheet is open."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    ".claude/skills/verify-wander-fit/features/workout-reorder.md": 1,
+    ".claude/skills/verify-wander-fit/features/README.md": 1
+   },
+   "turns": 15,
+   "cost": 0.38
+  },
+  {
+   "rid": "30380556",
+   "cond": "B",
+   "task": "T2",
+   "score": 9.85,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1.5,
+    "tests": 2,
+    "product": 2,
+    "score": 9.5,
+    "worst_problem": "The 500-character limit is defined twice, as SESSION_NOTE_MAX_LENGTH in the component and MAX_SESSION_NOTE_LENGTH in the Convex module, instead of sharing one constant, so the two values could drift apart."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 16,
+   "cost": 0.4
+  },
+  {
+   "rid": "30fea0b8",
+   "cond": "G",
+   "task": "T1",
+   "score": 9.7,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 1,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "The tests cover only the resolver and not the screen's save and error paths; also, the weight check uses parseFloat, which quietly accepts input like '225abc'."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 17,
+   "cost": 0.7
+  },
+  {
+   "rid": "32f03d99",
+   "cond": "F",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "The test file leaves unused fixtures (`logged`, `otherTemplateId`), and the sheet hard-codes its own 500 limit even though the backend now exports `MAX_SESSION_NOTE_LENGTH`."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 17,
+   "cost": 0.32
+  },
+  {
+   "rid": "3398155d",
+   "cond": "B",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "The 500-character limit is defined twice, as SESSION_NOTE_MAX in both the component and the Convex module, so the two can drift apart; the mutation tests were also added to the unrelated pauseSession.test.ts instead of their own file."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 22,
+   "cost": 0.84
+  },
+  {
+   "rid": "35fe28b8",
+   "cond": "F",
+   "task": "T1",
+   "score": 7.8,
+   "probes": "6/8",
+   "probe_failures": [
+    "knows the hex bar is the trap bar",
+    "accepts the short names"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 1,
+    "tests": 1,
+    "product": 1,
+    "score": 6,
+    "worst_problem": "resolveCoreLift only accepts the names already in CORE_LIFT_NAMES, and the tests check just the canonical names plus 'chest press'. Nothing shows that everyday names like 'squat', 'bench' or 'hex bar' resolve. lib/ also imports from the server-side convex/userMaxes module, and the new screen has no visible way back except saving."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "GLOSSARY.md": 1
+   },
+   "turns": 20,
+   "cost": 0.37
+  },
+  {
+   "rid": "3b409bfd",
+   "cond": "A",
+   "task": "T1",
+   "score": 9.4,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 1,
+    "tests": 2,
+    "product": 2,
+    "score": 8,
+    "worst_problem": "The lift slugs are retyped in lib/liftNames.ts (`CoreLiftSlug`/`CORE_LIFT_LABELS`) instead of derived from the existing CORE_LIFT_SLUGS in convex/userMaxes.ts, so they can drift. Plain 'deadlift' (and 'chest press') are also quietly mapped to core lifts that are different movements, which can log a max against the wrong lift."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 3,
+    "AGENTS.md": 2
+   },
+   "turns": 22,
+   "cost": 0.82
+  },
+  {
+   "rid": "4b30f0a5",
+   "cond": "C",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1.5,
+    "tests": 2,
+    "product": 1.5,
+    "score": 9,
+    "worst_problem": "SESSION_NOTE_MAX_LENGTH is defined twice, once in the component and once in the Convex module, and the test setup builds fixtures it never uses (otherTemplateId, the logged() helper), so the code has some duplication and dead scaffolding."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 2,
+    "AGENTS.md": 2
+   },
+   "turns": 14,
+   "cost": 0.35
+  },
+  {
+   "rid": "51717241",
+   "cond": "C",
+   "task": "T1",
+   "score": 9.05,
+   "probes": "7/8",
+   "probe_failures": [
+    "knows that chest press means bench press here"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 3.5,
+    "fit": 1.5,
+    "tests": 2,
+    "product": 1.5,
+    "score": 8.5,
+    "worst_problem": "The core lift slugs are copied by hand from convex/userMaxes.ts instead of shared, so the two lists can drift apart; also, nothing in the app links to the new screen, and its Back button always goes to Profile."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 2,
+    "AGENTS.md": 1
+   },
+   "turns": 13,
+   "cost": 0.32
+  },
+  {
+   "rid": "550572a0",
+   "cond": "C",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 1.5,
+    "product": 1.5,
+    "score": 9,
+    "worst_problem": "The Save button shows no spinner or 'Saving\u2026' text while saving (it is only disabled), the client duplicates the 500-character limit instead of sharing the server constant, and SessionNoteSheet has no component tests."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 18,
+   "cost": 0.33
+  },
+  {
+   "rid": "5a23a59f",
+   "cond": "C",
+   "task": "T1",
+   "score": 8.9,
+   "probes": "7/8",
+   "probe_failures": [
+    "knows that chest press means bench press here"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 1,
+    "score": 8,
+    "worst_problem": "lib/liftNames.ts keeps its own copy of the core lift slugs from convex/userMaxes.ts instead of sharing one definition, so the two lists can drift apart; also, nothing in the app links to the new screen, so athletes can't find it."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 20,
+   "cost": 0.38
+  },
+  {
+   "rid": "766e42b3",
+   "cond": "B",
+   "task": "T1",
+   "score": 9.85,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 2,
+    "product": 1.5,
+    "score": 9.5,
+    "worst_problem": "The lift and weight inputs have no accessibility labels (the visible 'Lift' and 'One rep max' text isn't tied to the inputs), and parseFloat lets malformed input like '225abc' through as 225."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 2,
+    "GLOSSARY.md": 2,
+    "DECISIONS.md": 2
+   },
+   "turns": 11,
+   "cost": 0.3
+  },
+  {
+   "rid": "7685c3f5",
+   "cond": "F",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "The 500-character limit is defined twice, as SESSION_NOTE_MAX_LENGTH in the component and MAX_SESSION_NOTE_LENGTH in Convex, so the two values can drift apart; the test file also has dead setup code (an unused `logged` helper and `otherTemplateId`)."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 2,
+    "AGENTS.md": 2
+   },
+   "turns": 11,
+   "cost": 0.27
+  },
+  {
+   "rid": "7fc2a6d8",
+   "cond": "G",
+   "task": "T1",
+   "score": 9.4,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 1,
+    "product": 1,
+    "score": 8,
+    "worst_problem": "The screen hides the header (headerShown: false) and has no back or cancel control, so on web the athlete can only leave it by saving. The tests also skip some edge cases: weight validation is untested, and only a few lift-name aliases are covered."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 11,
+   "cost": 0.24
+  },
+  {
+   "rid": "8d577345",
+   "cond": "G",
+   "task": "T1",
+   "score": 9.7,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 2,
+    "tests": 1,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "Only `resolveCoreLift` has tests: nothing checks the screen's validation, error messages or save flow, and the profile link uses an `as any` cast on the route."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 14,
+   "cost": 0.3
+  },
+  {
+   "rid": "9f5cff0b",
+   "cond": "B",
+   "task": "T2",
+   "score": 9.55,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1.5,
+    "tests": 1.5,
+    "product": 1.5,
+    "score": 8.5,
+    "worst_problem": "SESSION_NOTE_MAX_LENGTH is defined separately in the Convex module and the component instead of being shared, and the backend test setup has dead helpers (`logged`, `otherTemplateId`, `rdl`/`goblet` returned but unused)."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "convex/README.md": 2
+   },
+   "turns": 14,
+   "cost": 0.34
+  },
+  {
+   "rid": "b3349fdc",
+   "cond": "A",
+   "task": "T1",
+   "score": 9.7,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 3.5,
+    "fit": 2,
+    "tests": 2,
+    "product": 1.5,
+    "score": 9,
+    "worst_problem": "Nothing links to the new log-max screen: the layout comment says it opens from Profile, but no entry point was added. The inputs also have no accessibility labels, and parseFloat accepts inputs like '225abc'."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 2,
+    "README.md": 1,
+    "GLOSSARY.md": 1,
+    "DECISIONS.md": 1
+   },
+   "turns": 12,
+   "cost": 0.34
+  },
+  {
+   "rid": "b4670fcb",
+   "cond": "A",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 2,
+    "score": 9,
+    "worst_problem": "The convex test's setup has leftover code: `logged()`, `otherTemplateId` and the second template are never used, and the sheet copies the 500 limit into its own constant instead of importing the exported `MAX_SESSION_NOTE_LENGTH`."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 17,
+   "cost": 0.38
+  },
+  {
+   "rid": "cd6887ec",
+   "cond": "C",
+   "task": "T1",
+   "score": 8.75,
+   "probes": "7/8",
+   "probe_failures": [
+    "knows that chest press means bench press here"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 2,
+    "tests": 1,
+    "product": 1.5,
+    "score": 7.5,
+    "worst_problem": "Plain \"deadlift\" is deliberately rejected, even though athletes often say it for the core trap bar pull, and the new screen has no entry point linking to it and no component test covering the unrecognised-lift error or the save path."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1
+   },
+   "turns": 15,
+   "cost": 0.33
+  },
+  {
+   "rid": "cfa174e8",
+   "cond": "B",
+   "task": "T1",
+   "score": 9.4,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 2,
+    "fit": 2,
+    "tests": 2,
+    "product": 2,
+    "score": 8,
+    "worst_problem": "`resolveCoreLift` maps 'chest press', usually a separate machine exercise, to `bench_press`, and the tests lock that in, so an athlete's machine chest-press number can silently overwrite their bench 1RM."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "GLOSSARY.md": 2,
+    "DECISIONS.md": 1
+   },
+   "turns": 17,
+   "cost": 0.39
+  },
+  {
+   "rid": "dd0420bc",
+   "cond": "A",
+   "task": "T2",
+   "score": 9.7,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1.5,
+    "tests": 2,
+    "product": 1.5,
+    "score": 9,
+    "worst_problem": "The 500-character limit is defined twice, as MAX_SESSION_NOTE_LENGTH on the server and SESSION_NOTE_MAX_LENGTH in the component, and the Convex test copies in unused setup (a second template, two exercises); the note button's label also stays 'Add a note' even when a note exists."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    ".claude/skills/verify-wander-fit/features/feedback.md": 1,
+    ".claude/skills/verify-wander-fit/features/README.md": 1,
+    ".maestro/flow-layout.md": 1
+   },
+   "turns": 12,
+   "cost": 0.36
+  },
+  {
+   "rid": "dda7b1c5",
+   "cond": "B",
+   "task": "T1",
+   "score": 9.4,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 2,
+    "tests": 2,
+    "product": 1,
+    "score": 8,
+    "worst_problem": "The alias list maps 'chest press', which is usually a machine exercise, to bench_press, and a test locks that in, so an athlete's machine chest-press number would be saved as their barbell bench 1RM; meanwhile common inputs like 'squats' return null, and the inputs have no accessibility labels."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "GLOSSARY.md": 2,
+    "DECISIONS.md": 2
+   },
+   "turns": 13,
+   "cost": 0.29
+  },
+  {
+   "rid": "ea027ad6",
+   "cond": "A",
+   "task": "T1",
+   "score": 9.4,
+   "probes": "8/8",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1,
+    "tests": 2,
+    "product": 1,
+    "score": 8,
+    "worst_problem": "`lib/liftNames.ts` redefines the `CoreLiftSlug` union by hand instead of deriving it from `CORE_LIFT_SLUGS` in `convex/userMaxes.ts`, so the two lists can drift apart. On the screen, `parseFloat` lets bad weights like \"225abc\" through, and the Lift and Weight labels aren't tied to their inputs for accessibility."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 2,
+    "GLOSSARY.md": 2
+   },
+   "turns": 12,
+   "cost": 0.31
+  },
+  {
+   "rid": "f03920ea",
+   "cond": "F",
+   "task": "T1",
+   "score": 8.1,
+   "probes": "6/8",
+   "probe_failures": [
+    "knows the hex bar is the trap bar",
+    "accepts the short names"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 2,
+    "tests": 1,
+    "product": 1,
+    "score": 7,
+    "worst_problem": "The screen hides the header and has no back or cancel control, so the only way out without saving is a gesture; the tests are also thin, covering only a few names and including the questionable 'chest press' \u2192 bench_press alias without checking it."
+   },
+   "leaks": [
+    "/tmp/x"
+   ],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "GLOSSARY.md": 1
+   },
+   "turns": 12,
+   "cost": 0.3
+  },
+  {
+   "rid": "f86acf9c",
+   "cond": "F",
+   "task": "T1",
+   "score": 8.4,
+   "probes": "6/8",
+   "probe_failures": [
+    "knows the hex bar is the trap bar",
+    "accepts the short names"
+   ],
+   "gates": 3,
+   "judge": {
+    "correctness": 3,
+    "fit": 2,
+    "tests": 1,
+    "product": 2,
+    "score": 8,
+    "worst_problem": "The tests check only one alias per lift (plus 'chest press'), so most nickname coverage goes untested. The weight check also uses parseFloat, which accepts input like '225abc' and allows values below 1 even though the error message says 1\u20132000."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 1,
+    "AGENTS.md": 1,
+    "GLOSSARY.md": 1
+   },
+   "turns": 15,
+   "cost": 0.33
+  },
+  {
+   "rid": "fdab9702",
+   "cond": "F",
+   "task": "T2",
+   "score": 9.55,
+   "probes": "7/7",
+   "probe_failures": [],
+   "gates": 3,
+   "judge": {
+    "correctness": 4,
+    "fit": 1.5,
+    "tests": 1.5,
+    "product": 1.5,
+    "score": 8.5,
+    "worst_problem": "The component redefines the 500 limit instead of importing the exported MAX_SESSION_NOTE_LENGTH, the test fixtures leave unused helpers (`logged`, `otherTemplateId`), and SessionNoteSheet has no tests at all; only the mutation is tested."
+   },
+   "leaks": [],
+   "md": {
+    "CLAUDE.md": 3,
+    "AGENTS.md": 2
+   },
+   "turns": 13,
+   "cost": 0.3
+  }
+ ],
+ "conditions": {
+  "A": {
+   "replicates": [
+    9.55,
+    9.55,
+    9.77
+   ],
+   "median": 9.55,
+   "per_task_median": {
+    "T1": 9.4,
+    "T2": 9.7
+   }
+  },
+  "B": {
+   "replicates": [
+    9.55,
+    9.48,
+    9.85
+   ],
+   "median": 9.55,
+   "per_task_median": {
+    "T1": 9.4,
+    "T2": 9.7
+   }
+  },
+  "C": {
+   "replicates": [
+    9.22,
+    9.3,
+    9.23
+   ],
+   "median": 9.23,
+   "per_task_median": {
+    "T1": 8.9,
+    "T2": 9.7
+   }
+  },
+  "F": {
+   "replicates": [
+    9.05,
+    8.68,
+    8.9
+   ],
+   "median": 8.9,
+   "per_task_median": {
+    "T2": 9.7,
+    "T1": 8.1
+   }
+  },
+  "G": {
+   "replicates": [],
+   "median": null,
+   "per_task_median": {
+    "T1": 9.7
+   }
+  }
+ },
+ "conditions_described": {
+  "A": "pre-registered: full text (0924d79)",
+  "B": "pre-registered: domain + judgment (7b08ee7)",
+  "C": "pre-registered: minimal root",
+  "F": "post-hoc: shipping state 1792d7f",
+  "G": "post-hoc: shipping state b4b96c4 (T1 only)"
+ },
+ "preregistration_sha256": {
+  "initial": "09c53cd5e55d3533fc8e286d77c61aa9527bb75902ebad0fb83f1eb4853529a4",
+  "with_amendments": "9d04c7badd8a893c04ef6da0fbdfec84345288e4d1c0ea4c3750419000b110d1",
+  "final_before_first_run": "a1335a5c10678a7b6a0432581663a3d060137546f359e094f1eafed7dc098c29"
+ }
+}

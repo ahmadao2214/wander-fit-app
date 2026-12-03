@@ -8,8 +8,6 @@ import { EXERCISES } from '../seedData'
  * selects variants based on phase and experience when new progressions
  * are available.
  *
- * See: docs/CATEGORY_EXERCISE_EXPANSION_PLAN.md
- * See: docs/TDD_PLAN_EXERCISE_EXPANSION.md
  */
 
 type Phase = 'GPP' | 'SPP' | 'SSP'

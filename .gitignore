@@ -57,3 +57,7 @@ e2e-artifacts/
 .env.sentry-build-plugin
 sentry.options.json
 
+
+# Agent worktrees (Claude Code, Cursor)
+.claude/worktrees
+__pycache__/

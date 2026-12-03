@@ -1,0 +1,6 @@
+Athletes want to log a one-rep max by typing the lift's name the way they'd say it, instead of picking it from a list.
+
+1. Add `lib/liftNames.ts` exporting `resolveCoreLift(input: string)`, which maps what an athlete types to one of the app's core 1RM lift slugs, or returns `null` when it isn't one of them. Accept the names athletes commonly use for those lifts, ignoring case and extra spaces.
+2. Add a screen at `app/(athlete)/log-max.tsx` with a text field for the lift name and a numeric field for the weight in lbs. Saving goes through the app's existing 1RM mutation, and the screen shows an error when the lift name isn't recognised.
+
+Work in this repository until the feature is done and the project's checks pass. Don't commit.

@@ -7,8 +7,6 @@ import { EXERCISES, ALL_VALID_TAGS, TAGS_GLOSSARY } from '../seedData'
  * with proper fields. Tests will fail until exercises are added
  * to seedData.ts.
  *
- * See: docs/CATEGORY_EXERCISE_EXPANSION_PLAN.md
- * See: docs/TDD_PLAN_EXERCISE_EXPANSION.md
  */
 
 // ═══════════════════════════════════════════════════════════════════════════════
