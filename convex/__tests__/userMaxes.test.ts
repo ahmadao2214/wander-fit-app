@@ -1,4 +1,4 @@
-import { CORE_LIFT_NAMES, CORE_LIFT_SLUGS } from '../userMaxes'
+import { CORE_LIFT_NAMES, CORE_LIFT_SLUGS } from '../coreLifts'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CORE LIFT SLUGS TESTS
@@ -39,8 +39,18 @@ describe('CORE_LIFT_NAMES', () => {
     }
   })
 
-  it('treats chest press as bench press', () => {
+  it('records the product decisions: chest press is bench, a bare squat is back squat', () => {
     expect(CORE_LIFT_NAMES.bench_press).toContain('chest press')
+    expect(CORE_LIFT_NAMES.back_squat).toContain('squat')
+  })
+
+  it("doesn't claim a different lift", () => {
+    const names: readonly string[] = Object.values(CORE_LIFT_NAMES).flat()
+    expect(
+      ['deadlift', 'front squat', 'romanian deadlift', 'incline bench press'].filter((n) =>
+        names.includes(n)
+      )
+    ).toEqual([])
   })
 
   it('gives no name to two lifts, and keeps names lower-case', () => {

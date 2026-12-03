@@ -1,5 +1,6 @@
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
+import { CORE_LIFT_SLUGS } from './coreLifts'
 
 /**
  * User Maxes - 1RM (One Rep Max) Tracking
@@ -139,25 +140,6 @@ export const getMaxForExerciseBySlug = query({
     return max
   },
 })
-
-/**
- * Core lifts that support 1RM tracking
- * These are the foundational compound movements used for intensity calculations
- */
-export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'] as const
-
-export type CoreLiftSlug = (typeof CORE_LIFT_SLUGS)[number]
-
-/**
- * What athletes call each core lift, lower-case, for matching typed or spoken
- * names. "Chest press" means Bench Press in this app: a product decision, even
- * though gyms also use it for a machine.
- */
-export const CORE_LIFT_NAMES = {
-  back_squat: ['back squat'],
-  bench_press: ['bench press', 'chest press'],
-  trap_bar_deadlift: ['trap bar deadlift'],
-} as const satisfies Record<CoreLiftSlug, readonly string[]>
 
 /**
  * Get the core lift exercises that support 1RM tracking
