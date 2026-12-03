@@ -298,6 +298,46 @@ export function checkInputLabels(repoRoot = root, baseline = UNLABELED_INPUT_BAS
   return violations
 }
 
+/** Screens no test in app/__tests__ imported when this check started. Like
+ * the label baseline, it only shrinks: a new screen needs a test, and a listed
+ * screen that gains one must come off the list. */
+export const UNTESTED_SCREEN_BASELINE = [
+  'app/(athlete)/workout/[id].tsx',
+  'app/(auth)/google-save-callback.tsx',
+  'app/(first-run)/index.tsx',
+  'app/(reassessment)/maxes.tsx',
+]
+
+/** Every screen is imported by a test in app/__tests__ (by its path, e.g.
+ * `../(athlete)/profile`). */
+export function checkScreenTests(repoRoot = root, baseline = UNTESTED_SCREEN_BASELINE) {
+  const testDir = path.join(repoRoot, 'app', '__tests__')
+  const tests = fs.existsSync(testDir)
+    ? fs
+        .readdirSync(testDir)
+        .filter((f) => /\.test\.tsx?$/.test(f))
+        .map((f) => read(path.join(testDir, f)))
+        .join('\n')
+    : ''
+  const violations = []
+  const screens = screenFiles(repoRoot).map((f) => rel(repoRoot, f))
+  for (const screen of screens) {
+    const importPath = screen.replace(/^app\//, '').replace(/\.tsx$/, '')
+    const tested = new RegExp(
+      `['"]\\.\\./${importPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`
+    ).test(tests)
+    const listed = baseline.includes(screen)
+    if (!tested && !listed) violations.push(`${screen}: no test in app/__tests__ imports it`)
+    if (tested && listed)
+      violations.push(`${screen}: now tested; remove it from UNTESTED_SCREEN_BASELINE`)
+  }
+  for (const screen of baseline) {
+    if (!screens.includes(screen))
+      violations.push(`${screen}: gone; remove it from UNTESTED_SCREEN_BASELINE`)
+  }
+  return violations
+}
+
 /** Workout templates get reordered, so a name never carries a day number. */
 export function dayNumberedNames(names) {
   return names.filter((name) => /\bday\s*\d/i.test(name))

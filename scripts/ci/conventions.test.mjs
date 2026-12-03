@@ -6,6 +6,7 @@ import {
   checkDocPaths,
   checkInputLabels,
   checkReachableScreens,
+  checkScreenTests,
   checkPackageManager,
   checkSafeArea,
   checkScreenKeyboard,
@@ -61,6 +62,10 @@ describe('the repo follows its conventions', () => {
 
   it('adds no unlabeled text fields, and the baseline only shrinks', () => {
     expect(checkInputLabels()).toEqual([])
+  })
+
+  it('every screen has a test, and the untested baseline only shrinks', () => {
+    expect(checkScreenTests()).toEqual([])
   })
 
   it('runs every tracked test file', () => {
@@ -151,6 +156,24 @@ describe('the checks catch violations', () => {
       'components/B.tsx: now has 0 unlabeled field(s); lower UNLABELED_INPUT_BASELINE in scripts/ci/conventions.mjs to 0',
       'components/C.tsx: 1 text field(s) with no accessibilityLabel, aria-label or id',
       'components/Gone.tsx: gone or fully labeled; remove it from UNLABELED_INPUT_BASELINE',
+    ])
+  })
+
+  it('flags a screen no test imports, and a baseline entry that has gained one', () => {
+    const dir = fixture({
+      'app/(g)/tested.tsx': '',
+      'app/(g)/new.tsx': '',
+      'app/(g)/old.tsx': '',
+      'app/(g)/fixed.tsx': '',
+      'app/__tests__/screens.test.tsx':
+        "import T from '../(g)/tested'\nimport F from '../(g)/fixed'",
+    })
+    expect(
+      checkScreenTests(dir, ['app/(g)/old.tsx', 'app/(g)/fixed.tsx', 'app/(g)/gone.tsx'])
+    ).toEqual([
+      'app/(g)/fixed.tsx: now tested; remove it from UNTESTED_SCREEN_BASELINE',
+      'app/(g)/new.tsx: no test in app/__tests__ imports it',
+      'app/(g)/gone.tsx: gone; remove it from UNTESTED_SCREEN_BASELINE',
     ])
   })
 
