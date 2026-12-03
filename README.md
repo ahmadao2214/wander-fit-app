@@ -18,7 +18,7 @@ Everyone who signs up is an athlete. The earlier trainer/client product (trainer
 ## How a user moves through the app
 
 1. **Sign in / sign up** (`app/(auth)`). A new account gets a Convex `users` row.
-2. **Intake + onboarding** (`app/(intake)`, `app/(onboarding)`), one combined flow: sport, why it works, age group, experience, training days, season timeline, 1RM maxes, results, commitment. The order lives in `COMBINED_FLOW_ROUTES` in `components/IntakeProgressDots.tsx`.
+2. **First Run** (`app/(first-run)`): promise, sport, season, training days, about you, then the program reveal and Save. The step order lives in `STEP_ROUTES` in `lib/firstRunRoutes.ts`.
 3. **Athlete tabs** (`app/(athlete)`): Today, Program (week/month calendar with drag-to-reschedule), History, Profile, plus workout detail, execution and Training Science.
 4. **Reassessment** (`app/(reassessment)`) at the end of a phase, before the next one unlocks.
 
@@ -36,7 +36,7 @@ Youth 14–17, Performance 18–35, Vitality 36+ (`"14-17" | "18-35" | "36+"`). 
 
 ```
 app/            Expo Router screens (route groups above)
-components/     Shared UI: calendar/, workout/, onboarding/, training-science/
+components/     Shared UI: calendar/, workout/, first-run/, training-science/
 convex/         Schema, queries, mutations, seed data, migrations
 hooks/          useAuth, drag reorder, swipe navigation, onboarding analytics
 lib/            Pure logic (calendar, scheduling, intake UI, workout math), unit tested
@@ -62,7 +62,7 @@ bun run test:ci      # Jest, both projects; CI blocks on it
 bun run typecheck    # tsgo --noEmit; CI blocks on it (typecheck:tsc for tsc fallback)
 ```
 
-Testing rules (where tests go, mocks, Maestro journeys, the simulator self-check) are in [AGENTS.md](AGENTS.md).
+`bun run lint` is the third CI gate. Test placement and the screen/sheet conventions are checked by `scripts/ci/conventions.test.mjs`; the judgment calls checks can't make are in [AGENTS.md](AGENTS.md).
 
 ## Clerk user cleanup
 

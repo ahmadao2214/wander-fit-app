@@ -23,8 +23,8 @@ export function listWebFlows(dir = webFlowsDir) {
     .sort()
 }
 
-// Flows too slow for the per-PR web job (AGENTS.md: when the per-PR suite
-// goes over 10 minutes, the slowest flows move to nightly). Pull request runs
+// Flows too slow for the per-PR web job (the rule: when the per-PR suite goes
+// over 10 minutes, the slowest flows move to nightly). Pull request runs
 // leave them out. Main pushes, the nightly run and local runs keep them.
 export const nightlyOnlyFlows = ['workout-loop']
 

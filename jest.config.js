@@ -12,6 +12,8 @@ const modulePathIgnorePatterns = ['<rootDir>/.claude/']
 const moduleNameMapper = {
   // Map convex/_generated paths to the actual files
   '^convex/_generated/(.*)$': '<rootDir>/convex/_generated/$1',
+  // Says how to convert a leftover Vitest test instead of "Cannot find module".
+  '^vitest$': '<rootDir>/jest/vitestStub.js',
   // babel/lucide-direct-imports.js imports each icon's own file, which the package's "exports"
   // doesn't list; point Jest at the file directly.
   '^@tamagui/lucide-icons/dist/esm/icons/(.*)$':

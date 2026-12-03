@@ -1,6 +1,6 @@
 # First Run tasks
 
-Plan: `tasks/plan.md`. Verification commands: `bun run test -- <pattern>`, `bun run test:ci`, `bun run typecheck`.
+Verification commands: `bun run test -- <pattern>`, `bun run test:ci`, `bun run typecheck`.
 
 ## Phase 1: Foundation (PR 1)
 
